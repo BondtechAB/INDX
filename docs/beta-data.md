@@ -1,0 +1,345 @@
+# Beta Data: Print Summary, Support Bundle, Feedback and Little Extras
+
+In this beta nothing leaves the printer by itself. INDX keeps its data in its own log on the printer, and it goes out only in a file you make and send (the support log download, or the support bundle below). Everything here needs the full install (`[indx_clog]`, which loads the two modules `indx_data` and `indx_fun`; an update that has not linked them yet starts without them).
+
+## The Print Summary
+
+One compact JSON line per print in INDX's own log, `~/printer_data/logs/indx_log.jsonl`, with `"type": "summary"`. It is written when the print ends (finished, cancelled, error, or a Klipper shutdown during the print) through the same writer thread as the rest of the log, so it never blocks Klipper's main loop.
+
+It holds what the existing `print` line does not, and nothing twice. The `print` line keeps the extrusion force tables, the clog watch's drops by size (`drops`, `drop_hist`, `steady_s` per tool) and its drop record (below), the seat readings and the changes' timing (below). The summary, the `print` line and the feedback answer for the print all carry the same `ref` (`print_ref` in the feedback line), so they join.
+
+The `print` line's changes, from this beta on (`"v": 4`; a line of version 3 has one object per change, at most 2000):
+
+| Field | What |
+|---|---|
+| `change_keys` | the order of a row: from, to, total_s, park_s, pick_s (seconds), lock_force, lock_g, seat_g, seat_ok, short |
+| `changes` | rows as lists: the first 200 changes of the print, then its last 100 |
+| `changes_head` | how many of the rows are the first changes (row `i` at or past it is change `changes_n - len(changes) + i + 1`) |
+| `changes_n`, `changes_cut` | every change of the print, and the rows between the first and the last ones not kept |
+| `change_stats` | over every change: `total_s`, `park_s`, `pick_s`, `lock_g`, `seat_g` as `[n, mean, sd, min, max]`, and `seat_fail`, `short` counts |
+| `log_cut` | only after a rotation in the print (below): the log lines it dropped, `lines`, `bytes` and `by` (event lines by kind, the others by type) |
+
+The line is written by the log's writer thread, never by Klipper's main loop. Its size grows with the number of tools the print uses, not with the length of the print: about 5 kB a tool (about 4 kB of it the seat rows, about 1 kB the visit fields), up to about 5 kB more a tool with drops (the drop record, below), and about 32 kB for the visit and change rows, which are capped. Measured over 3,000 tool changes: 44 kB with 4 tools, 62 kB with 8, 93 kB with 16. A print with all 64 docks would come to about 360 kB.
+
+**Visits.** A visit is one stay of a tool on the head in a print: from the end of the change that picked it up (or the print's start, for the tool already on the head) to the start of the change that parks it (or the print's end). The `print` line has a row per visit and the per tool fields below. They are logged only: nothing in a tool change, a warning or a stop reads them. Times are the printer's motion clock in seconds; the pickup's end is where the change's moves end, the park where the parking moves end. The temperature and the forces come from what the clog watch already reads (the heater once per load cell batch, the force and extruder speed per sample); nothing is added to a tool change. These fields are new in this beta and leave `"v": 4` as it was: a reader that does not know them skips them.
+
+| Field | What |
+|---|---|
+| `visit_keys` | the order of a row (below) |
+| `visits` | rows as lists: the first 100 visits of the print, then its last 50 |
+| `visits_head` | how many of the rows are the first visits |
+| `visits_n`, `visits_cut` | every visit of the print, and the rows between the first and the last ones not kept |
+| `extrude_factor` | Klipper's extrusion factor (`M221`) at the print's start |
+
+Visit rows:
+
+| Key | What |
+|---|---|
+| `tool` | the tool |
+| `n` | the change that started the visit (its number in the print, as in `changes_n`); 0 for the tool on the head at the print's start |
+| `pick_c` | the nozzle temperature at the pickup: the first reading with the tool on the head, before the pickup heats it; empty for the print's first visit |
+| `dock_s` | seconds in its dock, from its park to this pickup; empty at the tool's first pickup of the print |
+| `heat_s` | seconds from the pickup's end until the heater was within 1 °C of its target (negative: already there before the pickup ended), read once per load cell batch |
+| `ext_s` | seconds from the pickup's end to the visit's first extrusion the clog watch sees (a purge station's push and the latch moves are not counted) |
+| `len_s`, `mm` | the visit's length in seconds, and the filament it moved forward in mm from its first sample the clog watch sees after the pickup's end (deretractions included; the change's own moves and a purge station's push before that sample are not) |
+| `drops`, `drop1_s`, `drops30` | the clog watch's force drops in the visit, seconds from its first extrusion to its first drop (empty with none), and the drops in its first 30 s of extrusion (the rest: `drops` minus `drops30`) |
+| `early_n`, `early_g`, `early_flow` | the samples of steady speed in the first 20 s from the first extrusion (the same samples as the force tables): their count, mean force in grams and mean flow in mm³/s |
+| `late_n`, `late_g`, `late_flow` | the same after the first 20 s |
+| `min_g`, `min_at` | the lowest force under 0 g (a pull on the filament) and what the extruder did then: 1 extruding, -1 retracting, 2 deretracting, 0 not moving (a travel and a standstill are not told apart); empty when the force never went under 0 |
+| `base_g` | the resting force the clog watch measured the visit's forces against, at its first extrusion (the watch does not zero at a pickup: it follows the force at rest, so a shift between visits shows here) |
+| `ef` | Klipper's extrusion factor at the visit's start, only when it changed since the last one written |
+| `stopped` | empty for a whole visit. `pause`: the print was paused in it (a held pickup and the visit its redo begins included); `cancelled`, `error` or `shutdown`: the print ended in it. Its times are not a stay's: leave the row out. A tool that came onto the head with no INDX tool change (a tool manager that does not send INDX's change events, a tool swapped by hand) gives no row |
+
+Per tool, in `tools`:
+
+| Field | What |
+|---|---|
+| `flow` | the slicer's flow ratio for the tool (`FLOWS=` of `INDX_PRINT_START`); empty without it |
+| `pa` | the pressure advance and its smooth time wanted for the tool when its first visit that was not stopped ended |
+| `visit_stats` | over every visit of the tool that was not stopped: `pick_c`, `dock_s`, `heat_s`, `ext_s`, `len_s`, `mm`, `drops`, `drops30`, `drop1_s`, `early_g`, `late_g`, `min_g`, `base_g` as `[n, mean, sd, min, max]` |
+| `drop_t_hist` | the tool's drops by seconds from their visit's first extrusion: under 10, 10 to 30, 30 to 60, 60 to 120, 120 to 300, over 300 |
+| `early`, `late` | the early and late samples of every visit that was not stopped, together: `[n, mean force g, mean flow mm³/s]` |
+
+`FLOWS=` is a comma list per tool like `TEMPS=` (the Print tab's start G-code has it). With a remap it is in docks. A value that is not such a list (a word, 0, 10 or more) is left out without an error, and an older start G-code without it prints as before. INDX Macros accepts it and does nothing with it. Size: about 110 bytes a row, at most 150 rows (some 17 kB), the per tool fields about 1 kB a tool. The condensing of older prints keeps `early`, `late`, `drop_t_hist`, `flow` and `pa` and drops the rows and `visit_stats`.
+
+**Drop record.** What the clog watch's limits for skipping (`drop_g`, `drop_ms`, `skip_count`, `skip_window`) are set from: at what force, speed and moment the drops it counts come. It is logged only: nothing that is flagged, warned or paused reads it. It is built when a drop counts, never per load cell sample, from values already at hand (the heater is read once per load cell batch as before; Z is one read of the motion history per drop). A tool with no drop in the print has none of these fields, and a print with no drop has no `drop_keys`. These fields are new in this beta and leave `"v": 4` as it was.
+
+| Field | What |
+|---|---|
+| `drop_keys` | the order of a drop row (below) |
+
+Per tool, in `tools`, only for a tool with drops:
+
+| Field | What |
+|---|---|
+| `drop_rows` | rows as lists: the tool's first 20 drops of the print, then its last 10 (`drops` counts them all) |
+| `drop_head` | how many of the rows are the first drops |
+| `drop_peak_hist` | every drop of the tool by its peak force, 500 g bins (the key is the bin's start; `10000` is 10000 g and over) |
+| `drop_pct_hist` | every drop by its size as a share of its peak, 10 % bins (`100`: the whole peak or more) |
+| `drop_v_hist` | every drop by the commanded filament speed, in the force table's 0.5 mm/s bins (`50.0` is 50 mm/s and over) |
+| `drop_prime` | the drops in the print start's priming (counted in the histograms and rows too) |
+| `drop_finds` | per skipping finding of the tool, its drops as `[gap s, peak g, drop g]` in print time order, the gap from the drop before it (empty for the first); the first 3 findings, then the last 3, at most 10 drops each |
+| `drop_finds_n` | every skipping finding the drops made (a finding only counts while none is open: a reported one, or the first of the print) |
+
+Drop rows:
+
+| Key | What |
+|---|---|
+| `s` | seconds from the first extrusion of the tool's visit (as `ext_s`); empty when the visit is not known |
+| `peak_g` | the force at the climb's peak before the drop, g |
+| `drop_g` | the fall from the peak to the sample that counted it, g |
+| `fall_ms` | the time from the peak to that sample, ms (at most `drop_ms`) |
+| `v` | the commanded filament speed, mm/s |
+| `temp` | the nozzle temperature of the load cell batch, °C |
+| `steady_ms` | how long the commanded speed had held steady before the drop, ms (a drop counts after `steady_ms`, 150) |
+| `z` | the head's Z at the drop from the motion history; empty when not at hand |
+| `find` | 1: this drop made a finding of skipping (the `skip_count`-th in `skip_window`), else 0 |
+
+Size: about 45 bytes a row, at most 30 rows a tool; the histograms at most 21, 11 and 101 bins; the findings at most 6 of up to 10 drops. With the widest values and every bin and row full that is at most about 5 kB a tool, 40 kB for an 8 tool print, whatever the print's length or its tool changes; a measured 4 tool print of 2,700 changes with drops on every tool grew by 7 kB. The condensing of older prints keeps the histograms, `drop_prime` and `drop_finds_n` and drops `drop_keys`, `drop_rows`, `drop_head` and `drop_finds`.
+
+A print that runs for days never waits for the log to be condensed: each time the live log passes twice its size limit (`log_max_kb`) it is rotated. The first part stays as `indx_log.0.jsonl` (the log before the print and the print's start), the newest as `indx_log.1.jsonl`, and the parts between them go: their lines are counted in the print line's `log_cut`, and when the newest settings line went with them the print end writes it again, so the `print` line's `settings` hash always has its line. Kept: the head, the newest lines (at least twice `log_max_kb`), the print and summary lines. Lost: the lines in between (the per-change pickup, park cooling, re-zero and position lines of the middle of the print, and any other line written then), counted by kind. The lines that matter most are not lost: see the kept copies below. Once the printer is idle the parts are condensed into one log again. `indx_log.state.json` beside it keeps each part's size and line counts, so a start reads only the end of the log.
+
+**Kept copies.** The writer thread also copies, at the moment it appends them, the lines a long print must not lose into a small file of its own, `indx_log_kept.jsonl` (with `indx_log_kept.0.jsonl` as its older part). Each copy has its original time and fields and `"kept":1`. What is copied: every event of level `error`, `stop`, `warn` or `warning` (a failed pickup or park, `hold_stop`, a shutdown, a Klipper error message, a heater watch stop, a retract hold, INDX notifications), the clog watch's findings (event kind `clog_finding`), a Klipper start, feedback and troubleshooting lines, each print's start marker and each settings line. What is not: the per-change lines of a good print, setup steps, and the host stall and memory warnings (they can come at every tick; the print line's `host` counts them). The start marker is the event `print_start`, written once per print when the print begins, with the same `ref` as the print's `summary` and `print` lines. The file is bounded on its own: an eighth of `log_max_kb` (at least 64 kB) in two parts, the live file at most half of it. When the live part is full it becomes the older part and the part before it goes (a hard link, then a new empty file, the way the log rotates, so a crash at any step leaves a readable file and the next start finishes it). It is never read or parsed while it grows, and it is not condensed: the compaction leaves it to its own cap, so a kept line that is no longer in the log is still there. `INDX_SUPPORT_LOG CLEAR=1` removes it with the log.
+
+| Field | What |
+|---|---|
+| `ref`, `start`, `end`, `result` | the print, and how it ended |
+| `secs`, `filament_mm` | print time and filament (print_stats) |
+| `tool0` | the tool on the head at the start |
+| `keys`, `changes` | one row per tool change, in the order of `keys` (below) |
+| `changes_cut` | rows beyond 200 (`max_changes`), counted, not kept |
+| `spot_why` | why the infill spot return was not used, counted |
+| `homes` | the Z home touches the print added (`z_touch_hist`: mm, bed °C, kind 1 scanner seek / 2 load cell / 0 other): the first homes by bed temperature |
+| `scanner` | the print's scanner mesh: bed temperature, points, range, drift, the quality numbers (worst outlier, spread, direction difference) |
+| `host` | Klipper's resident memory (highest seen), its peak, swap, the host's lowest available memory (sampled every 30 s) and total |
+| `stall` | the stall watch's stalls in this print: `n`, `max_s` (the longest), `s` (all together); without the per-print numbers the session's `session_n` and `session_max_s`; left out when there were none |
+| `pellets` | purge station pellets made in the print (a station that counts them) |
+| `refill_loss_mm3`, `park_cool_mode` | the settings these ran with (the refill loss in force at the end of the print, a live `INDX_REFILL_TUNE` value included) |
+
+Change rows:
+
+| Key | What |
+|---|---|
+| `from`, `to` | the tools |
+| `bucket_s` | the purge station visit after the change, from its first to its last mark (a station that marks its visits); empty without a visit |
+| `drag_g`, `flow_g`, `purges` | the station's eject drag, the purge's flow reading, the purges it took |
+| `frozen`, `short_mm` | the lock met frozen filament (`_INDX_LOCK_PAST.frozen`), and how far short of its target the latch stayed |
+| `cool_from_c`, `cool_c`, `cool_s` | the park cooling of the parked tool (`_INDX_PARK_COOL.last`): from, reached, seconds |
+| `refill_mm` | the refill pushed back at the end of the change after a purge station visit (or INDX's own retraction), the refill loss and the tool's adjustment included (`_TC_INFILL.last_refill`); empty when there was none |
+| `spot` | the return over the infill: 1 when the incoming tool's infill line was used, 0 when not |
+
+How it is gathered: a reactor timer reads print_stats, macro variables and module status once a second during a print (every 5 s otherwise). A change is the time `_TOOLCHANGE_VARS.change_busy` is set; its pickup and park cooling are read when it clears, its station visit and infill return when the next change starts or the print ends (they run after `CHANGE_TOOL`). No gcode, no move, no wait and nothing in the tool change macros. Size: about 60 bytes a change, at most 200 rows (some 13 kB), the rest under 1 kB. The log's own condensing keeps summary lines like other lines.
+
+`INDX_PRINT_SUMMARY` shows the last one in short.
+
+## Tool Change Events in the Support Log
+
+Every event line carries `ver`, the INDX version (read once at the start, then kept), and `ld`, whether its tool had filament recorded (1) or not (0); a line without a tool has no `ld`. A start line from an earlier beta also carries the version as `indx`; new start lines carry `ver` only. Each field below is written only where it applies; a field that does not apply is left out, never written as 0. The last column says where a force was read: in the dock (the ooze stopper and the dock magnets act on the tool there) or out of it. A value read in the dock is never compared with one read out of it.
+
+The `pickup` event (one per seat check):
+
+| Field | What | Read |
+|---|---|---|
+| `seat_g` | the seat weight against the empty head | out of the dock |
+| `lock_g`, `lock_pos`, `lock_force` | the lock's force (an empty tool: its clamp peak while closing), where the latch ended, and whether the lock reached its target (1), did not (0) or was not a force lock (-1) | out of the dock |
+| `ok`, `short`, `ambiguous` | the verdict, a lock at its travel limit, a weight that says a tool is there although the check failed | |
+| `pass_g`, `conf_g` | the seat levels in force: the strict pass level (a lock at its travel limit) and the confirm level (a lock that reached its target) | levels for a reading out of the dock |
+| `loose_g`, `loose_t`, `loose_hit` | the loose tool level the check used, whether it was the tool's own (1, from its seat) or `retry_empty_max_g` (0), and on a failed check which side of it the weight was (1 at or over: a tool on the head, 0 under: an empty head) | level for a reading out of the dock |
+| `over_g` | an empty tool: the over-force limit in force (`latch_over_force_mult` times its clamp) | level for a reading out of the dock |
+| `peak_g`, `peak_need_g` | an empty tool's close: its clamp peak while closing and what it had to reach (`close_peak_frac` of its calibrated peak; none while it has none or during a calibration) | out of the dock |
+| `hold_g`, `hold_need_g`, `hold_pos`, `loading` | the close after the peel: the hold standing still after the peel, what it had to hold, the latch position it was read at, a loading pickup | out of the dock |
+| `hold_shift_g` | only when the hold's need came down for it: how far the park before left the load cell shifted (the empty head the hold is read against) | out of the dock |
+| `dock_built_g`, `dock_push_g` | the close after the peel's clamp sense: the force already built where the sensed move started and the largest push before the clamp (the misload sign) | in the dock |
+| `lock_built_g`, `lock_push_g` | only when the close out of the dock was the sensed lock (a tool with filament, a misload suspect, a loading pickup): the force built where it started and the push during it | out of the dock |
+| `latch_stop` | this pickup's own latch homing, mm into its search (only when it homed) | no force |
+| `empty_g`, `empty_park`, `relax_g`, `relax_s` | the empty head the check weighed against (from the park check: `empty_park` 1) and its shift from the last park's | out of the dock |
+| `dock_skew_g` | a dock check's pickup only (`INDX_DOCK_CHECK`): its in-dock reading against the hold | the dock check's own comparison |
+| `sensed`, `lc_mcu` | every sensed latch move since the last pickup line (the first of a close after the peel is the clamp sense in the dock) | as each move |
+| `fast`, `tool_changes_total` | `[indx_tc_fast]` on, the change counter | |
+
+Before this beta the pickup line had `built_g` and `push_g`: on an empty tool they were the clamp sense's, read in the dock, on a tool with filament the lock's, read out of the dock. They are now `dock_built_g`, `dock_push_g`, `lock_built_g` and `lock_push_g`.
+
+The `park` event (one per park check, out of the dock): `change_g` (the load cell change at the park), `limit_g`, `stopper`, `ok`, `own_n` (parks in the dock's own normal), `empty_g`, `stick_g`, `stick_s`, `latch_stop` (this park's latch homing in the dock, mm, no force), and what the check worked out: `under` (1: the change was under the usual limit `min_change_g`), `blind` (1: a weak tool whose release the load cell cannot tell, left to the hanging tool check), `med_g` (the median of the ooze stopper dock's own normal it compared with, once it has one), `oob` (1: this park's latch homing was out of its window, the hanging tool check follows).
+
+Lines of their own:
+
+| Event | Fields | Read |
+|---|---|---|
+| `hold_stop` | the hold after the peel stopped a pickup: `hold_g`, `need_g`, `ref_g` (the seat it came from), `cal` (0: the default `seat_ref_min_g`), `hold_pos`, and `shift_g` when the need had come down for the park's load cell shift | out of the dock |
+| `rezero` | the pickup's load cell re-zero before a probe: `rz_g` (its move), `limit_g` (the jump that counts as a lost tool), `base` (1: against the last seated zero, 0: against the calibration), `weak` | out of the dock |
+| `home_seat` | G28's seat read that passed: `seat_g`, `min_g` | out of the dock |
+| `pickup_pos` | the pickup position check that passed, is still learning, read off once (the tool is picked up again) or only warned: `on_mm` (the clamp onset), `dev_mm`, `lim_mm`, `n`, `v` (ok, learn, off or warn); off and warn also `ses` (the homing sessions in the dock's history, the summarised older ones counted), `why` (limit, hard: over the fixed 1 mm, sessions: warned because the dock has too few homing sessions) and `fin` (1: the confirmation pickup) | latch mm, no force |
+| `wear` | a tool's baseline that starts over because the load cell calibration changed: `cpg_old`, `cpg_new`, `ref_old`, `ref_new` | |
+| `setup_mark` | a setup step marked done by hand (`INDX_SETUP_MARK_DONE`): `step` (xy, z or clean), `src` (hand; none when a hot clean that ran takes the mark back), `tool_changes_total`. The mark itself, with its date, is in `indx_cal` `marks` in the bundle's settings | no force |
+| `lc_weight` | the known-weight calibration's result: `ok`, judged against `used_min` (cycles), `spread_max` (%), `flip_max_g` and `chg_max` (the largest change of counts per gram, 0.3 = 30 %) | head empty and loaded by the weight |
+| `lc_plausible` | a new load cell calibration judged against the one in use: `route` (hand, hand_keep, dock, slide: the latch spring; refine, lock: every tool's seat; weight), `cpg_old`, `cpg_new`, `ratio`, `verdict` (ok; far: beyond `limit`, a ratio of 1.5 either way for the spring, a change of 0.3 for the seats; range: a first calibration outside `lo` to `hi`; weak: the lock hardly moved the load cell and nothing was calibrated, with `pct`, the change in % of the sensor's range), `choice` (auto, ask, keep, again, weight, none), `est` (1: the new value read against the calibration in use before it was applied) | the seat out of the dock |
+| `cam_xy` | an automatic camera XY run on the INDX page, one line per run: `res` (per tool `pass`, `check` when its own check failed, `aside` when no nozzle was found and it was left for you), `ref` (the reference tool), `drift_mm` (its move between its first and last visit), `runfail` (the run-level checks that failed: nothing was saved), `saved` (1: the run's results were saved), `one` (1: a one-tool run) | the camera |
+
+Saved with the lock values of each tool: `t<n>_cal_out`, 1 when `INDX_CAL_LOCK` measured them out of the dock as it does now (after the peel), 0 or missing for an older or unknown way. It follows the tool through the library and shows in the support bundle's settings; no check reads it yet.
+
+## Hot Clean, Filament and Heater Events in the Support Log
+
+What the hot clean's target, the heater model's limits and the filament presets are set from. They are logged only: nothing that passes, warns or stops reads them, and nothing is added to a tool change. Each line carries `ver` and `ld` like every event line, and each field is written only where it applies.
+
+The `hot_clean` event: one per tool and hot clean run (`INDX_HOT_CLEAN`, and `INDX_CAL_CLEAN` in the setup), written with the verdict whether it passed or not. Every value in mm is against the tool's expected contact, the frame of the run's own console lines.
+
+| Field | What |
+|---|---|
+| `done` | the verdict: 1 clean (within `target_mm`), 2 settled (two checks in a row within 0.015 mm, or three within 0.025 mm), 0 neither |
+| `judged` | 0 when its taps still read the bed lower than Z0 after Z homed again: not judged and not marked clean; then also `low_bed_mm`, how much lower |
+| `first_mm` | the first tap: the cold Z check before any pass (within `target_mm` there, the tool is clean with no pass) |
+| `checks_mm` | every pass's cold Z check, in order: one per pass, so never more than the run's pass limit (`hot_clean_passes`, or `PASSES=`), and at most 20 |
+| `hot_mm` | the first pass's hot tap; left out when no pass tapped hot |
+| `growth_mm`, `growth_raw_mm` | how much longer the nozzle is hot than cold as the run used it (held to 0 .. `hot_growth_max_mm`, or the tool's expansion profile) and before holding; left out when it was not measured |
+| `low_mm` | the lowest cold check of the run |
+| `target_mm` | `hot_clean_target_mm` in force |
+| `relative` | 1: the setup (before the Z offsets exist), where agreement counts from the first tap and a settled tool counts as clean |
+| `passes`, `pass_max` | the passes it ran and its limit |
+| `rehomed` | 1: a tap read the bed lower than Z0, so Z homed again and the tool was cleaned once more; the line is that second round's |
+
+The `fil_measure` event: one per filament measurement (`LOAD_FILAMENT MEASURE=1`).
+
+| Field | What |
+|---|---|
+| `material`, `mat_src` | the material measured: `type` when `TYPE=` named it, `recorded` when it is the one recorded for the tool, `none` (CUSTOM) when neither |
+| `fil_hc`, `fil_density`, `fil_dhc` | the heat capacity (J/g/K) and density (g/cm³) as applied, read back from the live heater model, and their product (the heater model uses only the product) |
+| `temp_c` | the load temperature |
+| `applied` | 1: read back and recorded for the tool; 0: the measurement could not be read back (no values then) |
+
+The `heat_watch` event (the heater soft stop's stops, its model gap warning, its heater off guard and the largest deviations of a print, `rule` A, B, M, M-warn or off, none for the print's line) also carries what the heater model's fan and filament terms worked with at that moment:
+
+| Field | What |
+|---|---|
+| `fan` | the part fan's speed, 0 to 1 (the part fan chosen in the hardware checks, else `[fan]`); left out on a machine without part cooling |
+| `material` | the material recorded for the tool on the head (`t<n>_material`; empty for an empty tool); left out with no tool on the head |
+| `fil_density`, `fil_hc`, `fil_dhc` | the filament density and heat capacity in use and their product |
+| `fil_src` | where those came from: `live`, the heater model itself (what it runs with now, the source of truth); `saved`, the tool's `t<n>_fil_density` and `t<n>_fil_hc` (restored at every pickup) when the live model cannot be read |
+
+## The Support Bundle
+
+`INDX_SUPPORT_BUNDLE`, or Make a support bundle on the INDX page (the box button in the header or Support bundle in the footer, on every tab; also Help, Still Stuck?, and Settings, Support log), writes one zip in `~/printer_data/logs/` (`indx_support_<date>-<time>.zip`). The page offers it for download through Moonraker's logs folder. Nothing is uploaded.
+
+| File | What |
+|---|---|
+| `README.txt` | what is in it, what was taken out, the Klipper and INDX versions, the random install id |
+| `indx_log.jsonl` | the support log, a long print's parts joined oldest first (at most 4 MB: then the first part's end and the newest lines, with a `{"type":"cut","bytes":...}` line where lines were left out) |
+| `indx_log_kept.jsonl` | the kept copies (above), redacted like the log; only when there are any. A line can be in both files |
+| `indx_trends.json` | the wear trends, tool names replaced by T numbers |
+| `settings.json` | indx_clog's settings snapshot: the printer.cfg sections INDX reads, the INDX macro variables and page overrides, the saved INDX variables and calibration, the load cell |
+| `klippy.log` | Klipper's log from its start, the whole current file, with the bulk thinned: one `Stats` line in ten is kept (and every one in the minute before an error, a shutdown or a `Timer too close`), the `toolhead: max_velocity:` lines are left out, and a line in the log says how many were left out and where. Tracebacks and error messages are whole. The newest config dump is kept in full (Kalico writes the whole config into the log at every start, about 1 MB) and each earlier one is one line that says how long it was and whether it was the same. A log of more than 24 MB after thinning is cut at its oldest end, with a line that says so and its tracebacks at the end; the newest config dump stays. A log that was rotated while the bundle read it is read as it was when the bundle started. When the log has less than 2 MB of lines (`klippy_kb`, or `KLIPPY_KB=`; it is new, or Klipper was restarted often), the logs before it (`klippy.log.<date>` or `klippy.log.1`, packed `.gz` copies too) are added, thinned the same way, newest first and the oldest on top, each under a line with its name, until the 2 MB are used |
+| `moonraker.log` | its last 1 MB (`moonraker_kb`, or `MOONRAKER_KB=`) |
+
+Taken out of every file, line by line: IPv4 and IPv6 addresses, MAC addresses, URLs, host names (this host's own name and names under common network domains), passwords, tokens and API keys (`key=value`, `"key": "value"`, Bearer headers, 32 hex digit keys, UUIDs), Wi-Fi names and keys (ssid, psk), e-mail addresses, serial device ids, CAN uuids, user names (`/home/<user>` becomes `~`, the login name is replaced), tool names and print file names (`.gcode`, `.bgcode`, `.3mf`, `.stl` and similar, which become a code that is the same for the same file; a name in quotes goes whole, apostrophes inside it included, and so does one after `file`, `printing`, `print`, `opened`, `selected`, `uploaded`, `loading` or `loaded`; an unquoted name with spaces and none of those before it goes from its last space only). Times, versions, git hashes and file names such as printer.cfg stay. Not included: print files, the console history (ask for a console copy), camera images, moonraker.conf.
+
+For a Pi 3B: the files are streamed a line at a time into the zip (no log is held in memory, however long klippy.log is), in a background thread, refused during a print (no heavy IO while printing) and stopped if a print starts or the printer begins to move while it is made (the partial zip is removed and an `INDX >` line says to make it again after the print), and only the newest 3 bundles are kept (`keep`). The support log download is separate; the bundle extends it with the logs support needs alongside it.
+
+Options, in an `[indx_data]` section (not needed): `max_changes` (200), `klippy_kb` (2048), `moonraker_kb` (1024), `keep` (3).
+
+## Feedback per Print
+
+The existing feedback questions (indx_clog, `_INDX_FEEDBACK_ASK`) are the per print prompt: they come only once the printer is idle, never during a print and never over another dialog, so they never block anything. A finished print asks "How did it print?" with Good, Blobs, Starving and Other. Blobs and Starving are the whole answer; Good and Other go on to "Could anything have been better?". Skip and Do not ask again stay, and the setting is the existing one (`_INDX_FEEDBACK.enabled`, Settings, Machine, Console and extras, or `INDX_SETTING MACRO=_INDX_FEEDBACK VAR=enabled VALUE=0`). A cancelled or failed print keeps Good, Had issues, Failed.
+
+The answer is the feedback line in the support log (`kind: feedback`, `sign: blobs|starving|other`), carrying `print_ref`, the `ref` of that print's summary line. By hand: `INDX_FEEDBACK OUTCOME=issues SIGN=blobs`.
+
+## Little Extras
+
+All of them are plain console lines (`INDX > ...`), never part of an error or a warning, and never after a cancelled or failed print. One setting turns them off: Settings, Machine, Console and extras, Easter eggs (`_INDX_FUN.enabled`, `INDX_SETTING MACRO=_INDX_FUN VAR=enabled VALUE=0`).
+
+- At the end of a finished print: the filament it used in grams and in fika units, one kanelbulle being about 65 g (`bun_g`): "about 2 kanelbullar". Grams from print_stats' filament length, 1.75 mm filament and the density of the print's tools (their recorded density, else a table by material).
+- After a print over 3 hours (`fika_h`): "Dags för fika?"
+- At a print's start on 4 October: "Glad kanelbullens dag!"; on Shrove Tuesday (47 days before Easter Sunday): a semla line.
+
+The dates come from the printer's local date; `printer["indx_fun"].occasion` names the day (`national_day`, `midsummer`, `lucia`, `christmas`, `kanelbulle`, `semla` or empty).
+
+## Dated Prime Line Tunes
+
+With the prime line tune on (`_PRIME_SETTINGS.prime_tune`), some days play the day's tune instead of the usual phrase (`_PRIME_TUNES` in `macros/indx_suite_clog.cfg`), with its own setting `_PRIME_SETTINGS.dated_tunes` (Settings, Machine, Console and extras, Dated tunes; on by default):
+
+| When | Tune |
+|---|---|
+| 6 June | Du gamla, du fria: the whole first verse when the line is long enough, else its first line |
+| the week of Midsummer Eve (the Friday from 19 to 25 June), Monday to Sunday | Små grodorna |
+| 13 December | Sankta Lucia |
+| the rest of December | Nu är det jul igen |
+
+Each tune has its whole first verse and its first line. The verse plays when it fits the line at `tune_tempo_max` (4 times the score's tempo) at most; otherwise the first line, which on a short line is cut at its end like the usual phrase. On the 12 mm prime line Små grodorna fits whole; the others play their first line. Everything else of the tune stays: the octave choice, the flow limit, axis aligned lines only, the same start, end and filament. The usual phrase is the closing line of Du gamla, du fria ("Din sol, din himmel...").
+
+The notes are made by `tools/tune_tables.py` from published notation of traditional, public domain melodies; `tools/tune_tables.py --check` compares the table with them. Each tune's own tempo (Du gamla 69, Små grodorna 100, Sankta Lucia 96, Nu är det jul igen 100 quarter notes a minute) is folded into its beats, rests are held by the note before them (the line extrudes all along), grace notes are left out, and each tune is moved by whole octaves into the usual phrase's register.
+
+Sources:
+
+- Du gamla, du fria (melody traditional, Västmanland; words Richard Dybeck 1844): the LilyPond score on Swedish Wikipedia, https://sv.wikipedia.org/wiki/Du_gamla,_du_fria (G major); the B flat score on https://en.wikipedia.org/wiki/Du_gamla,_du_fria has the same intervals and rhythm. Its closing line matches the usual phrase note for note.
+- Små grodorna (traditional, after the French "La Chanson de l'Oignon"): John Chambers' ABC collection, https://trillian.mit.edu/~jc/music/abc/Sweden/barn/Sma_grodorna_C.abc
+- Sankta Lucia (Teodoro Cottrau's Neapolitan "Santa Lucia", 1849): John Chambers' ABC collection, https://trillian.mit.edu/~jc/music/abc/Sweden/xmas/SantaLucia_G.abc (SantaLucia_Gw.abc has the Scandinavian words, one note per syllable).
+- Nu är det jul igen (Danish and Swedish folk melody): Stephen Merrony's arrangement in John Chambers' collection, the melody voice, https://trillian.mit.edu/~jc/music/abc/mirror/www.stephenmerrony.co.uk/nu_er_det_jul_igen.abc ; Swedish Wikipedia names it a folk melody (Julens önskesångbok, 1997).
+
+## Support Log, Print Summary, Bundle and Feedback Overview
+
+### The Support Log
+
+With the full install the printer keeps a support log in `~/printer_data/logs/indx_log.jsonl`.
+
+| Item | Detail |
+|---|---|
+| What is in it | A summary of every print, the setup steps that ran, tool changes and load cell readings, Klipper starts and shutdowns, errors, INDX notifications and a snapshot of the INDX settings and calibration |
+| What is left out | Network values (addresses, host names, passwords, keys), serial numbers, file names and tool names. Home folder paths are cut to `~` |
+| Size | Under 2 MB, by condensing older prints once the printer is idle |
+| Download | The Help tab (Still Stuck?, Download the support log; the note next to the button says what is in it) or Settings, Support log |
+| Sharing | INDX sends it nowhere; there is no upload. Share the file however you like, for example on the Bondtech Discord or with a support ticket. Prepare a support ticket, on the same card, writes a summary of what you tried to go with it |
+| Commands | `INDX_SUPPORT_LOG` shows its size, `INDX_SUPPORT_LOG CLEAR=1` empties it |
+
+A print of many days is never held up by the condensing: its log is split into parts on the way (the first part and the newest stay, a count of the lines between them goes into the print's line) and joined again after the print.
+
+### Print Summary and Support Bundle
+
+Nothing leaves the printer by itself: the data stays in the support log, and goes out only in a file you make and send.
+
+**Print summary.** Each print adds one compact `summary` line (at most 200 change rows, some 13 kB) to the support log when it ends; `INDX_PRINT_SUMMARY` shows the last one. Per tool change: the purge station visit (time, drag, flow, purges, from a station that reports them), whether the lock met frozen filament and how far short it stayed, the park cooling temperatures and the return over the infill. Per print: its Z home touches with the bed temperature, the scanner mesh's quality numbers, the host's memory and, when Klipper stalled, how often and the longest stall. It joins the print's own line and your feedback answer through the same `ref`.
+
+**Support bundle.** Make a support bundle (the box button in the header, Support bundle in the footer, Help, Still Stuck?, or Settings, Support log), or `INDX_SUPPORT_BUNDLE`, writes one zip in the printer's logs folder for download; it is not uploaded. It is made in the background, a line at a time (fine on a Raspberry Pi 3B), not during a print, and the newest 3 are kept. Details: `docs/beta-data.md`.
+
+- **Contents:** the support log, the wear trends, the INDX settings and calibration with the printer.cfg sections INDX reads, klippy.log from its start and 1 MB of moonraker.log.
+- **klippy.log:** the `Stats` lines thinned to one in ten, the toolhead limit lines left out, tracebacks whole, repeated config dumps cut to a line, and the logs before it when this one is short, newest first.
+- **Taken out of every file:** IP and MAC addresses, URLs, host and user names, passwords, tokens and keys, Wi-Fi names and keys, e-mail addresses, serial ids and tool names.
+
+### Little Extras
+
+Friendly console lines, never in an error or a warning and never after a cancelled or failed print:
+
+- at the end of a finished print, the filament it used in fika units (about 65 g to a kanelbulle),
+- "Dags för fika?" after a print over 3 hours,
+- "Glad kanelbullens dag!" at a print's start on 4 October,
+- a semla on Shrove Tuesday.
+
+One setting turns them off: Settings, Machine, Console and extras, Easter eggs (`INDX_SETTING MACRO=_INDX_FUN VAR=enabled VALUE=0`).
+
+### Feedback After Prints (Beta)
+
+With the full install, INDX asks a few questions so beta testers' experience reaches Bondtech.
+
+**After a print** that finished, was cancelled or stopped with an error, and at the first start after Klipper shut down (not after an emergency stop):
+
+| After | Question and answers |
+|---|---|
+| A finished print | "How did it print?" Good, Blobs, Starving or Other. Blobs and Starving are the whole answer |
+| A cancelled or failed print | Good, Had issues or Failed |
+| A shutdown | No problem, or a real problem |
+
+Then "Could anything have been better?": tool change, prime and purge, first layer and Z, print quality, filament and loading, something else, or nothing. A pause during the print is noted and asked about at its end.
+
+**In context**, after an INDX stop outside a print, a setup step that ended with an error, or a troubleshooting session on the INDX page: was the message clear, and did the suggested fix work (it worked, it did not, not tried yet). Each kind of event asks once until Klipper restarts (a stop is the same kind whatever its numbers, so a failed and redone calibration asks once), at most every 15 minutes, and a print question goes first.
+
+**When they appear.** In Mainsail, Fluidd, KlipperScreen and the INDX page, once the printer has been idle 10 s (30 s after a start) with no other dialog open. Never during a print, once per print or event, and they never move or heat anything. Skip closes them; Do not ask again turns off the questions that come by themselves.
+
+**What is recorded.** Each answer is one `feedback` line in the support log, with what INDX already knows: how it ended, the print time, tool changes, pauses, errors and the last error message (or the stop, setup step or troubleshooting problem), the tool change mode and how far setup has come. A skipped question is recorded as skipped. The dialog shows the file name; the log keeps only a hash of it salted with the printer's random install code (`file_hash`), so answers about one print match and the name cannot be read back. The answers are part of the support log, so the Share the log with Bondtech setting covers them: there is no separate consent.
+
+**Commands and settings**
+
+- `INDX_FEEDBACK` opens the questions at any time (not during a print).
+- `INDX_FEEDBACK NOTE="T2 oozed onto the print"` adds a note, also during a print, at most 300 characters, cleaned like the rest of the log (tool names, file names, network addresses, home paths, e-mail addresses).
+- `INDX_FEEDBACK OUTCOME=good|issues|failed [SIGN=blobs|starving|other] [AREA=tool_change|prime|first_layer|quality|filament|other|none]`, `CLEAR=yes|no` and `FIX=worked|failed|untried` record an answer without the dialog.
+- INDX page, Settings, About, Feedback: open the questions, send a note, see what is recorded. The questions that come by themselves are on by default for the beta; turn them off there, in Settings, Machine, Console and extras, or with `INDX_SETTING MACRO=_INDX_FEEDBACK VAR=enabled VALUE=0`.
+
+---
+
+*This documentation can contain errors and may not match your machine: see [About This Documentation](../README.md#about-this-documentation). Found an error? Open an issue on [github.com/BondtechAB/INDX](https://github.com/BondtechAB/INDX) or tell us on [Discord](https://discord.gg/XDX9jDXN6e).*

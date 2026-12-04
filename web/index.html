@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>INDX Setup</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="css/indx.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- [EL-UI-042] the top bar, the offline bar, the two panels and the status line stay in view while the page scrolls; the tabs scroll with the page -->
+<div id="top-sticky" class="top-sticky">
+<header class="top">
+  <div class="brand">
+    <img class="logo" src="img/indx-logo-color-on-dark.svg" alt="INDX by Bondtech" width="142" height="44">
+    <span class="suite-word">Suite</span>
+  </div>
+  <div class="top-right">
+    <p id="conn" class="conn" role="status" aria-live="polite">Not connected</p>
+    <a id="ui-link" class="ui-link" rel="noopener" hidden><img id="ui-link-logo" class="ui-link-logo" alt="" hidden><span id="ui-link-name">Mainsail</span></a>
+    <!-- the support bundle on every tab, as the footer's link (js/help.js) [EL-UI-040] -->
+    <button type="button" id="bundle-btn" class="bell bundle-btn" aria-expanded="false" aria-controls="bundle-panel" aria-label="Support bundle" title="Support bundle">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.5 4.5h17v4h-17zM5 8.5v11h14v-11M10 12h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" id="bell" class="bell" aria-expanded="false" aria-controls="notify-panel" aria-label="No notifications">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.4A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6zm-2.2 15.5a2.3 2.3 0 0 0 4.4 0z" fill="currentColor"/></svg>
+      <span id="bell-count" class="bell-count" hidden></span>
+    </button>
+  </div>
+</header>
+<!-- js/app.js setOffline: the phone lost the connection (screen locked, browser in the background) -->
+<p id="offline" class="offline-bar" role="status" hidden>Reconnecting to the printer… Buttons are off until it is back; a press is not sent and not kept for later.</p>
+<section id="notify-panel" class="notify-panel" tabindex="-1" aria-labelledby="notify-h" hidden>
+  <div class="notify-head">
+    <h2 id="notify-h">Notifications</h2>
+    <button type="button" id="notify-dismiss-all" hidden>Dismiss all</button>
+    <button type="button" id="notify-close">Close</button>
+  </div>
+  <div id="notify-list" class="notify-list" aria-live="polite"></div>
+</section>
+<!-- The support bundle from the header and the footer: the same buttons as on the Help tab and in Settings, Support log (js/help.js bundleUi) [EL-UI-040] -->
+<section id="bundle-panel" class="notify-panel bundle-panel" tabindex="-1" aria-labelledby="bundle-h" hidden>
+  <div class="notify-head">
+    <h2 id="bundle-h">Support Bundle</h2>
+    <button type="button" id="bundle-close">Close</button>
+  </div>
+  <p class="hint">One file with the support log, the INDX settings and the end of the Klipper and Moonraker logs, made on the printer with network and personal values taken out. Nothing is sent anywhere by itself: send it to us with what happened.</p>
+  <div class="row">
+    <button type="button" id="top-bundle-go" class="primary">Make a support bundle</button>
+    <a id="top-bundle-dl" class="button-link" download hidden>Download the bundle</a>
+    <span id="top-bundle-msg" class="hint" role="status"></span>
+  </div>
+  <p id="top-bundle-macros" class="hint" hidden>On INDX Macros: send us <code>klippy.log</code> (in Mainsail or Fluidd under the logs), your <code>printer.cfg</code> and <code>indx/indx.cfg</code>.</p>
+</section>
+
+<!-- [EL-UI-017] one status line on every tab (js/app.js renderStatusLine) -->
+<p id="status-line" class="status-line" role="status" data-level="warn"><span id="status-dot" class="sl-dot" aria-hidden="true"></span><span id="status-text">Not connected.</span><button type="button" id="status-help" class="sl-help" hidden>Open Help</button></p>
+</div>
+
+<!-- [EL-UI-017] five tabs in one row; More opens a second row with Camera, Console and Settings -->
+<nav class="tabs-wrap" aria-label="INDX sections">
+  <div class="tabs" id="tabs-main" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="tab-indx" aria-controls="panel-indx" aria-selected="true">Tools</button>
+    <button type="button" role="tab" id="tab-setup" aria-controls="panel-setup" aria-selected="false" tabindex="-1">Setup</button>
+    <button type="button" role="tab" id="tab-slicer" aria-controls="panel-slicer" aria-selected="false" tabindex="-1">Print</button>
+    <button type="button" role="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1">Help</button>
+    <button type="button" role="tab" id="tab-more" class="tab-more" aria-controls="tabs-more" aria-expanded="false" aria-selected="false" tabindex="-1">More</button>
+  </div>
+  <div class="tabs tabs-more" id="tabs-more" role="tablist" aria-label="More sections" hidden>
+    <button type="button" role="tab" id="tab-camera" aria-controls="panel-camera" aria-selected="false" tabindex="-1">Camera</button>
+    <button type="button" role="tab" id="tab-console" aria-controls="panel-console" aria-selected="false" tabindex="-1">Console</button>
+    <button type="button" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings</button>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+  <div id="alert" class="alert" role="alert"></div>
+  <p id="busy" class="busy" role="status" aria-live="polite"></p>
+
+  <!-- ===================== INDX: everyday use ===================== -->
+  <section id="panel-indx" role="tabpanel" aria-labelledby="tab-indx">
+    <h1>Tools</h1>
+
+    <div class="card dash-card">
+      <h2>At a Glance</h2>
+      <div id="dash" class="dash" role="status" aria-live="polite"></div>
+      <div class="soak-row">
+        <p id="soak-text" class="soak-text" role="status" aria-live="polite" tabindex="-1"></p>
+        <button type="button" id="soak-skip" hidden>Skip soak</button>
+      </div>
+      <p id="u-head" class="hint" hidden></p>
+      <p id="u-temp" class="hint" hidden></p>
+      <div class="row">
+        <button type="button" data-cmd="PARK_TOOL">Park the tool</button>
+        <button type="button" data-cmd="G28">Home all axes</button>
+      </div>
+    </div>
+
+    <!-- [EL-UI-019] Head: by hand. The routines that start from what the person
+         sees on the head. The Setup tab's button and the At a Glance Head row
+         scroll here. head-text, lc-rating, lc-word and lc-why are filled by
+         app.js. -->
+    <section id="head-hand" class="card" aria-labelledby="head-hand-h">
+      <h2 id="head-hand-h">Head: by hand</h2>
+      <p id="head-text">Unknown.</p>
+      <p id="lc-rating" class="lc-rating none" role="status" aria-live="polite"><strong id="lc-word">Load cell</strong> <span id="lc-why">no reading yet.</span></p>
+      <p class="hint">Pick what you see. Each one walks you through it.</p>
+      <div class="hand-rows">
+        <div class="hand-item">
+          <button type="button" class="hand-row" data-cmd="INDX_RELEASE_TOOL_BY_HAND"><b>A tool is on the head and I want it off</b><span>Opens the latch. Away from a dock it needs a magnet on the activation button.</span></button>
+          <details class="hand-where">
+            <summary>Where the activation button is</summary>
+            <div id="hand-art" class="hand-art"></div>
+            <p class="hint">On the head's edge facing the docks, to the left of the nozzle. Away from a dock, hold a magnet there: any magnet, or a pin of another tool (the pins of a tool are magnets). Turn the magnet over if nothing happens.</p>
+          </details>
+        </div>
+        <div class="hand-item">
+          <button type="button" class="hand-row" id="u-seat"><b>I put a tool on the head by hand</b><span>Records it, and locks it if it is loose.</span></button>
+          <div class="hand-pick">
+            <label for="u-seat-tool">Which tool</label>
+            <select id="u-seat-tool" class="u-tool-select"></select>
+          </div>
+        </div>
+        <div class="hand-item">
+          <button type="button" class="hand-row" data-cmd="INDX_FORGET_TOOL"><b>The head is empty, but INDX says a tool is on it</b><span>Resets the head record. Nothing moves.</span></button>
+        </div>
+        <!-- [EL-UI-033] The latch record on its own: the macro asks first and
+             offers only what fits what INDX has recorded (a tool on the head:
+             the routines above) -->
+        <div class="hand-item">
+          <button type="button" class="hand-row" data-cmd="INDX_LATCH_BY_HAND"><b>The latch is not where INDX says it is</b><span>Tells INDX the latch is locked or open. Nothing moves.</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- [EL-UI-019] Upkeep: the routine cards, closed until opened -->
+    <details id="upkeep" class="more upkeep">
+      <summary>Upkeep</summary>
+      <div class="card-cols">
+        <div class="card-col">
+          <div class="card">
+            <h2>Cycle All Tools</h2>
+            <p class="hint">Picks up and parks every tool in turn, cold, to check the docks and the latch. Keep the bed clear and stay near the printer.</p>
+            <label for="u-rounds">Rounds</label>
+            <select id="u-rounds">
+              <option value="1">1</option><option value="5">5</option><option value="20">20</option><option value="0">Until stopped</option>
+            </select>
+            <div class="row">
+              <button type="button" id="u-cycle" class="primary">Start cycling</button>
+              <button type="button" data-cmd="INDX_CYCLE_STOP">Stop after this round</button>
+            </div>
+            <p id="u-cycle-text" role="status" aria-live="polite"></p>
+          </div>
+          <div class="card">
+            <h2>Hot Cleaning</h2>
+            <p class="hint">Picks the tool up cold, brings it to the cleaning spot and heats it, so you can clean the nozzle by hand.</p>
+            <label for="u-clean-tool">Tool</label>
+            <select id="u-clean-tool" class="u-tool-select"></select>
+            <label for="u-clean-temp">Temperature</label>
+            <select id="u-clean-temp"><option value="170">170 °C</option><option value="200">200 °C</option><option value="240">240 °C</option></select>
+            <div class="row">
+              <button type="button" id="u-clean" class="primary" data-plock="cmd:INDX_CLEAN_TOOL">Heat at the cleaning spot</button>
+              <button type="button" data-cmd="INDX_CLEAN_DONE">Done: heater off</button>
+            </div>
+            <p class="hint">Clean all tools brings every tool with heating in turn, at the temperature above.</p>
+            <!-- [EL-UI-042] nozzle taps are experimental (docs/hot-clean.md) -->
+            <p class="hint"><span class="badge-exp">Experimental</span> At the printer, tap the nozzle 3 times for the next tool, 4 times to finish, 2 times for 20 °C more. Brushing does not count. The buttons Next tool and Done: heater off do the same.</p>
+            <div class="row">
+              <button type="button" id="u-clean-all">Clean all tools</button>
+              <button type="button" id="u-clean-next" data-cmd="INDX_CLEAN_NEXT">Next tool</button>
+            </div>
+            <p class="clean-live"><span id="u-clean-exp" class="badge-exp" hidden>Experimental</span> <span id="u-clean-text" role="status" aria-live="polite"></span></p>
+          </div>
+        </div>
+        <div class="card-col">
+          <div class="card">
+            <h2>Maintenance</h2>
+            <p id="u-count"></p>
+            <label for="u-m-tool">Tool</label>
+            <select id="u-m-tool" class="u-tool-select"></select>
+            <div class="row">
+              <button type="button" id="u-nozzle">Nozzle changed</button>
+              <button type="button" id="u-tc-reset">Reset the tool change counter</button>
+            </div>
+            <p class="hint">Nozzle changed marks that tool's Z and XY offsets for redo.</p>
+          </div>
+          <section class="card" aria-labelledby="t-home-h">
+            <h2 id="t-home-h">Machine Checks</h2>
+            <p id="t-homed"></p>
+            <div id="t-home" class="viz-box"></div>
+            <p id="t-home-text"></p>
+            <div class="row"><button type="button" id="t-home-check" data-cmd="INDX_MACHINE_CHECKS">Run the machine checks</button></div>
+          </section>
+        </div>
+      </div>
+    </details>
+
+    <section class="card" aria-labelledby="tt-h">
+      <h2 id="tt-h">Tools</h2>
+      <div id="tool-tiles" class="tool-tiles"></div>
+      <div class="row">
+        <button type="button" id="tt-save" class="primary" disabled>Save</button>
+        <span id="tt-msg" class="hint" role="status"></span>
+        <span class="buy" data-link="nozzle-tools"><a class="shop-link" href="https://www.bondtech.se/product-category/indx/" target="_blank" rel="noopener">Buy new nozzle tools at bondtech.se</a><button type="button" class="buy-hide" aria-label="Hide the nozzle tools link">×</button></span>
+      </div>
+      <div id="tool-stored" class="tool-stored" hidden></div>
+      <div id="dock-add" class="tool-stored dock-add"></div>
+      <p class="dock-files hint">Print your own docks: <a href="https://github.com/BondtechAB/INDX" target="_blank" rel="noopener" title="STL and STEP files of the INDX tool dock in Bondtech's INDX repository on GitHub">dock STL and STEP files ↗</a>, with the <a href="https://www.bondtech.se/product/indx-tool-dock-hardware-accessories/" target="_blank" rel="noopener" title="Magnets, spring and fasteners for one printed dock">dock hardware kit ↗</a>.</p>
+      <p class="buy dock-buy" data-link="tool-docks"><a class="shop-link" href="https://www.bondtech.se/product/indx-tool-holder-2020/" target="_blank" rel="noopener">Buy ready-made tool docks at bondtech.se</a><button type="button" class="buy-hide" aria-label="Hide the tool docks link">×</button></p>
+    </section>
+
+    <div class="card">
+      <h2>First Layer</h2>
+      <p id="trim-text">Trim: unknown.</p>
+      <div class="row" role="group" aria-label="Change the first-layer trim">
+        <button type="button" data-cmd="INDX_FIRST_LAYER ADJUST=-0.02 PROMPT=0">−0.02 mm, lower</button>
+        <button type="button" data-cmd="INDX_FIRST_LAYER ADJUST=-0.005 PROMPT=0">−0.005 mm</button>
+        <button type="button" data-cmd="INDX_FIRST_LAYER ADJUST=0.005 PROMPT=0">+0.005 mm</button>
+        <button type="button" data-cmd="INDX_FIRST_LAYER ADJUST=0.02 PROMPT=0">+0.02 mm, higher</button>
+      </div>
+      <div id="trim-pending" class="pending" role="status" hidden>
+        <p id="trim-pending-text"></p>
+        <div class="row">
+          <button type="button" class="primary" data-cmd="INDX_FIRST_LAYER SAVE=1 PROMPT=0">Save the trim</button>
+          <button type="button" data-cmd="INDX_FIRST_LAYER DISCARD=1 PROMPT=0" aria-label="Discard the trim change">Discard</button>
+        </div>
+      </div>
+      <p class="hint">Changes wait for Save. A live babystep from Mainsail or Fluidd is folded in when you save.</p>
+    </div>
+
+    <!-- Two columns that stack on phones: each card sits right under the one
+         above it, so a tall card leaves no hole beside it. Reading and focus
+         order is the DOM order: the left column, then the right. -->
+    <div class="tele-grid card-cols">
+      <div class="card-col">
+      <section class="card" aria-labelledby="t-map-h">
+        <h2 id="t-map-h">Machine</h2>
+        <div id="t-map" class="viz-box"></div>
+        <div id="t-map-act" class="map-act" role="region" aria-live="polite" aria-label="Map action" hidden></div>
+        <p id="t-pos" class="hint"></p>
+      </section>
+
+      </div>
+
+      <div class="card-col">
+      <section class="card" aria-labelledby="t-temp-h">
+        <h2 id="t-temp-h">Temperatures</h2>
+        <div id="t-chart" class="viz-box"></div>
+        <p class="viz-legend"><span class="key k-noz" aria-hidden="true"></span> Nozzle <span class="key k-bed" aria-hidden="true"></span> Bed <span class="key k-tgt" aria-hidden="true"></span> Target</p>
+        <dl id="t-temps" class="tele"></dl>
+        <details id="t-temps-diag" class="more t-diag" hidden>
+          <summary>Diagnostics: <span id="t-temps-diag-n">sensors</span></summary>
+          <p class="hint">Board and head sensors, for support. A value that cannot be a temperature is marked as such.</p>
+          <dl id="t-temps-diag-list" class="tele"></dl>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="t-lc-h">
+        <h2 id="t-lc-h">Load Cell</h2>
+        <p id="t-lc-live" class="lc-big"></p>
+        <div id="t-gauge-live" class="viz-box"></div>
+        <p id="t-lc" class="lc-big"></p>
+        <div id="t-gauge" class="viz-box"></div>
+        <p class="hint">Live: what the cell reads now. Seat: how hard the latch holds the tool, the reading that is rated.</p>
+        <details class="more">
+          <summary>What the Gauges Show</summary>
+          <p>Seat: how hard the latch holds the tool, counted from the empty-head reading the last pickup took. It stays valid between pickups even though the cell's zero drifts, and it is the reading that is rated.</p>
+          <p>Live: what the cell reads right now against the same empty head, with its sign, on a logarithmic scale. The middle, -1480 g, is the neutral preload of a seated tool. Extruding, probing and anything pressing or pulling on the nozzle move it away from the middle. Use it to watch changes, not to judge the seat.</p>
+          <p>Refine with every tool: each tool is picked up twice, all of them empty, and the mean seating force is taken as the latch spring force. It asks before it applies anything.</p>
+        </details>
+        <div class="row"><button type="button" data-cmd="INDX_CAL_LOADCELL_REFINE" aria-describedby="t-lc-refine">Refine with every tool</button></div>
+        <p id="t-lc-refine" class="hint">Needs 3 or more empty tools. Asks before it applies anything.</p>
+        <div id="lcr-full"></div>
+      </section>
+      </div>
+    </div>
+
+    <!-- Everyday actions: the same two stacking columns -->
+    <div class="card-cols">
+    <div class="card-col">
+    <div class="card">
+      <h2>Tool Change Speed</h2>
+      <div class="mode-wrap">
+      <div id="u-mode" class="mode-grid" role="group" aria-label="Tool change speed">
+        <button type="button" class="mode-opt" data-cmd="MODE_STEALTH" data-mode="stealth" aria-pressed="false"><span class="m-name">Stealth</span><span class="m-sub">20 %, quiet</span></button>
+        <button type="button" class="mode-opt" data-cmd="MODE_NORMAL" data-mode="normal" aria-pressed="false"><span class="m-name">Normal</span><span class="m-sub">70 %, <i lang="sv" title="lagom: Swedish for just right">lagom</i></span><span class="m-tag ok">Recommended</span></button>
+        <button type="button" class="mode-opt" data-cmd="MODE_SPORT" data-mode="sport" aria-pressed="false"><span class="m-name">Sport</span><span class="m-sub">100 %</span></button>
+        <button type="button" class="mode-opt" id="u-mode-race" data-mode="race" aria-pressed="false"><span class="m-name">Race</span><span class="m-sub">100 %</span><span class="m-tag stop">Checks off</span></button>
+      </div>
+      </div>
+      <p id="u-race-warn" class="alert" role="status" hidden>Race mode is on: tool changes run without the seat check, the park check and the latch homing. A missed pickup or park is not noticed and can crash into a dock or the print. Choose Sport or Normal to turn it off.</p>
+    </div>
+
+    </div>
+    <div class="card-col">
+    <section class="card" aria-labelledby="fil-h">
+      <h2 id="fil-h">Filament</h2>
+      <p class="hint">Load and Unload ask first and say what will move. Record only notes what is in a tool, without moving anything.</p>
+      <details class="more">
+        <summary>About Record Only and the Heater Values</summary>
+        <p>Record only is for a tool you loaded by hand, or emptied. The heater model's filament values stay when the tool already has measured ones; a tool without any gets the preset's.</p>
+      </details>
+      <div class="fil-grid">
+        <div><label for="u-fil-tool">Tool</label><select id="u-fil-tool" class="u-tool-select"></select></div>
+        <div><label for="u-fil-mat">Material</label><select id="u-fil-mat"></select></div>
+        <div><label for="u-fil-temp">Temperature (°C)</label><input id="u-fil-temp" type="number" inputmode="numeric" min="150" max="350" step="5"></div>
+        <div><label for="u-fil-color">Color</label><input id="u-fil-color" type="color" value="#d71920"></div>
+      </div>
+      <div class="row">
+        <button type="button" id="u-load" class="primary">Load</button>
+        <button type="button" id="u-unload" data-plock="cmd:INDX_UNLOAD">Unload</button>
+        <button type="button" id="u-unload-all" data-plock="cmd:INDX_UNLOAD" hidden>Unload all</button>
+        <button type="button" id="u-record">Record only</button>
+        <button type="button" id="u-empty" data-plock="empty" data-ptool-sel="u-fil-tool">Mark empty</button>
+      </div>
+      <h3>Load Several Tools</h3>
+      <p class="hint">The recommended way to load. Push the filament into each marked tool in its dock until it stops at the gears, then Load marked tools: INDX loads them in turn, the reference tool last.</p>
+      <div id="u-la-list" class="la-list"></div>
+      <div class="row">
+        <button type="button" id="u-la-go" class="primary" disabled>Load marked tools</button>
+      </div>
+    </section>
+
+    </div>
+    </div>
+  </section>
+
+  <!-- ===================== SETUP ===================== -->
+  <section id="panel-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+    <h1>Setup and Calibration</h1>
+
+    <!-- [EL-UI-018] The first screen: where the setup stands, the next action with what it needs, one button. On a fresh install the checklist takes the place of the progress. -->
+    <div class="card" id="next-card">
+      <p id="progress" class="lead">Waiting for the printer.</p>
+      <div id="next-intro" hidden>
+        <h2 class="card-sub">Before you start</h2>
+        <ul id="setup-check" class="check-list">
+          <li>The head is empty: no tool on it.</li>
+          <li>Every tool sits in its dock, with no filament in it.</li>
+          <li>The bed is clear.</li>
+          <li>Filament for each tool is within reach, for the last step.</li>
+        </ul>
+      </div>
+      <div id="next-run">
+        <div class="meter" id="meter" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><span></span></div>
+        <p id="next-title" class="next-title"></p>
+        <p id="next-text" class="hint"></p>
+        <p id="next-need" class="need-chip" hidden></p>
+      </div>
+      <!-- [EL-UI-042] the next step's prerequisites to tick before Start (js/prereq.js) -->
+      <div id="next-prereq" hidden></div>
+      <div class="row">
+        <button type="button" id="next-btn" class="primary" disabled>Start the next step</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Steps</h2>
+      <p id="scanner-buy" class="addon" data-link="eddy-scanner" hidden><button type="button" class="buy-hide" aria-label="Hide the eddy scanner link">×</button>No eddy scanner configured: this printer runs on the load cell alone. The INDX Eddy Current Scanner adds scanner bed meshes. <a class="shop-link" href="https://www.bondtech.se/product/indx-eddy-scanner/" target="_blank" rel="noopener">INDX Eddy Current Scanner at bondtech.se</a> (with its <a href="https://www.bondtech.se/product/eddy-scanner-mount/" target="_blank" rel="noopener">mount ↗</a>)</p>
+      <p class="hint">Tap a step to see what runs inside it. Each routine asks before it moves. <button type="button" class="more-btn" id="more-setup-steps" data-more-id="more-setup-steps" data-more="tpl-setup-steps" data-more-title="Setup steps" aria-haspopup="dialog" aria-label="More information about setup steps">More information</button></p>
+      <template id="tpl-setup-steps"><p>Tap a step to see what runs inside it. Each routine asks before it moves.A dialog shows the choices; the same commands work from the console. Stuck on a step? <a href="https://discord.com/invite/YX78J235JD" target="_blank" rel="noopener">Ask experienced INDX users on Discord ↗</a></p></template>
+      <ol id="steps" class="steps step-list"></ol>
+    </div>
+
+    <div class="card head-line">
+      <p>Taking a tool off by hand, putting one on and resetting the head record start from what you see.</p>
+      <button type="button" id="head-by-hand-btn">Head: by hand</button>
+    </div>
+
+    <details class="card setup-fold" id="setup-details">
+      <summary>Details</summary>
+      <p id="setup-time" class="hint"></p>
+      <p id="next-cmd" class="cmdtext"></p>
+      <div class="row">
+        <button type="button" id="refresh-btn">Refresh status</button>
+      </div>
+      <h3>Status Details</h3>
+      <ul id="rows" class="rows"></ul>
+      <p id="lc-debug" class="cmdtext" hidden></p>
+      <p id="t-lc-debug" class="cmdtext"></p>
+    </details>
+
+    <details class="card setup-fold" id="values-fold">
+      <summary>Type values in by hand</summary>
+      <p class="hint">For a value you know already, or one a calibration cannot measure on your printer. A value typed in here replaces the calibrated one and is marked Manual until a calibration measures it again.</p>
+      <div id="value-editors"></div>
+    </details>
+
+    <!-- [EL-SET-053] Starting the setup over: away from the everyday buttons; the command asks first in its own dialog. -->
+    <details class="card setup-fold" id="fresh-fold">
+      <summary>Start the setup over</summary>
+      <p class="hint">After the docks were moved or an axis was changed. What the setup measured and decided (docks, offsets, latch and lock calibration, the trigger offset, the step marks) is set aside, and a dated copy of the whole variables file is kept next to it. The head and latch state, filament, tool names, counters and settings stay. Klipper restarts and the setup starts from its first step. Needs the full install, no print, the heaters off and an empty head. It asks first.</p>
+      <p class="hint">Do not edit the variables file by hand: every tool change rewrites it.</p>
+      <div class="row"><button type="button" data-cmd="INDX_SETUP_FRESH">Start the setup over</button></div>
+    </details>
+
+  </section>
+
+  <!-- ===================== CAMERA ===================== -->
+  <section id="panel-camera" role="tabpanel" aria-labelledby="tab-camera" hidden>
+    <h1 class="sr-only">Nozzle Camera</h1>
+
+    <div class="cam-modes">
+      <section class="mode mode-auto" aria-labelledby="auto-h">
+        <h2 id="auto-h"><span class="mode-tag">Automatic</span> <span class="mode-what">The printer moves the head, finds and measures each nozzle. Nothing is saved until you press Save.</span></h2>
+        <div class="row">
+          <button type="button" id="auto-all" class="primary">Calibrate all tools</button>
+          <button type="button" id="ov-cal" class="auto">Calibrate the camera (reference tool)</button>
+          <span class="pair">
+            <select id="auto-tool" aria-label="Tool to calibrate"></select>
+            <button type="button" id="ov-tool" class="auto">Calibrate this tool</button>
+          </span>
+          <button type="button" id="cal-cancel" class="stop" disabled>Stop</button>
+        </div>
+      </section>
+      <section class="mode mode-manual" aria-labelledby="man-h">
+        <h2 id="man-h"><span class="mode-tag">Manual</span> <span class="mode-what">You move the head with the orange arrows on the image until the nozzle sits on the cross, then Save.</span></h2>
+        <div class="row">
+          <span class="pair">
+            <select id="bar-tool" aria-label="Tool to bring to the camera"></select>
+            <button type="button" id="bar-go" class="manual">Go to the camera</button>
+          </span>
+          <button type="button" id="bar-measure" class="manual">Read the offset</button>
+          <button type="button" class="manual" data-cmd="INDX_CAM_LEAVE">Leave the camera</button>
+        </div>
+      </section>
+    </div>
+    <!-- [EL-UI-042] the camera power: only switched with cam_power_device (macros _INDX_CAM_SWITCH, js/camera.js) -->
+    <p class="hint cam-power-note">With cam_power_device set in indx.cfg, the camera is only on while in use: INDX switches it on when a tool goes to the camera for a view or a calibration, and off when the head leaves. A dark camera between uses is normal.</p>
+    <p id="cam-status" class="cam-status" role="status" aria-live="polite">Pick a camera.</p>
+
+    <div class="cam-layout">
+      <div class="cam-view">
+        <div id="viewer" class="viewer" tabindex="0" role="group" aria-roledescription="camera view" aria-label="Camera view" aria-describedby="viewer-help">
+          <canvas id="cam-canvas" role="img" aria-label="Nozzle camera image"></canvas>
+          <div id="auto-banner" class="auto-banner" role="status" aria-live="polite" hidden>
+            <span class="mode-tag">Automatic</span> <span id="auto-banner-text">Running.</span> The printer moves by itself: keep hands clear.
+          </div>
+          <div id="mk-pad" class="mk-pad" role="group" aria-label="Manual: move the head at the camera" hidden>
+            <span class="mk-label mode-tag">Manual</span>
+            <button type="button" class="mk mk-yp" data-hn="0,1" aria-label="Head Y plus">Y+</button>
+            <button type="button" class="mk mk-xm" data-hn="-1,0" aria-label="Head X minus">X−</button>
+            <button type="button" class="mk mk-xp" data-hn="1,0" aria-label="Head X plus">X+</button>
+            <button type="button" class="mk mk-ym" data-hn="0,-1" aria-label="Head Y minus">Y−</button>
+            <button type="button" class="mk mk-step" id="mk-step">0.05 mm</button>
+          </div>
+        </div>
+        <p class="cam-legend"><span class="lg lg-xh" aria-hidden="true">+</span> Camera center <span class="lg lg-mk" aria-hidden="true">◎</span> Nozzle found</p>
+      </div>
+
+      <div class="cam-controls">
+        <section class="result-card" aria-labelledby="res-h">
+          <h2 id="res-h">Result <span id="res-state" class="res-state">nothing measured yet</span></h2>
+          <div id="cam-answer" class="cam-answer" role="status" aria-live="polite">Start with Calibrate the camera (reference tool), then Calibrate all tools. Or by hand: Go to the camera, move with the arrows, Read the offset.</div>
+          <div id="tool-result" class="result" hidden>
+            <p id="tool-result-text"></p>
+            <div class="table-wrap"><table id="all-table" class="all-table" hidden>
+              <thead><tr><th scope="col">Tool</th><th scope="col">New X / Y</th><th scope="col">Saved</th><th scope="col">Diff</th></tr></thead>
+              <tbody></tbody>
+            </table></div>
+            <div class="row">
+              <button type="button" id="tool-save" class="primary">Save</button>
+              <button type="button" id="tool-discard">Discard</button>
+            </div>
+          </div>
+          <details class="cam-details">
+            <summary>Details</summary>
+            <p id="mk-text" class="mono"></p>
+            <p id="xhair-text" class="mono"></p>
+            <p id="find-text"></p>
+            <p id="viewer-help" class="hint">Arrow keys move the head (one step each). Plus and minus zoom, C centers the view on the crosshair.</p>
+          </details>
+        </section>
+
+        <details class="cam-more">
+          <summary>Camera and View</summary>
+          <fieldset>
+            <legend>Camera</legend>
+            <label for="cam-select">Camera</label>
+            <select id="cam-select"></select>
+            <label for="cam-url">Stream or snapshot address</label>
+            <input id="cam-url" type="url" inputmode="url" autocomplete="off" spellcheck="false">
+            <div class="row">
+              <button type="button" id="cam-live" aria-pressed="true">Live</button>
+              <button type="button" id="cam-snap">Take a snapshot</button>
+              <button type="button" id="cam-photo">Save a nozzle photo</button>
+              <button type="button" id="cam-power" aria-pressed="false">Turn the camera on</button>
+            </div>
+            <p id="cam-power-help" class="hint">With cam_power_device set in indx.cfg, INDX turns the camera on when a tool goes to it and off when the head leaves.</p>
+          </fieldset>
+          <fieldset>
+            <legend>View</legend>
+            <label for="cam-rot">Rotation</label>
+            <select id="cam-rot">
+              <option value="0">0°</option><option value="90">90° clockwise</option>
+              <option value="180">180°</option><option value="270">270° clockwise</option>
+            </select>
+            <div class="checks">
+              <label><input type="checkbox" id="cam-fliph"> Flip left to right</label>
+              <label><input type="checkbox" id="cam-flipv"> Flip top to bottom</label>
+            </div>
+            <div class="row">
+              <button type="button" id="zoom-out">Zoom out</button>
+              <button type="button" id="zoom-in">Zoom in</button>
+              <button type="button" id="zoom-centre">Center the view</button>
+              <button type="button" id="zoom-reset">Whole image</button>
+            </div>
+          </fieldset>
+        </details>
+
+        <details class="cam-more">
+          <summary>Single Steps (Troubleshooting)</summary>
+          <p class="hint">The automatic calibrations run these in order. Here each runs on its own, with the head where it is. Find the nozzle does not move anything; the others move the head.</p>
+          <div class="row">
+            <button type="button" id="cal-find">Find the nozzle</button>
+            <button type="button" id="cal-centre" class="auto">Center the nozzle</button>
+            <button type="button" id="cal-focus" class="auto">Focus sweep</button>
+            <button type="button" id="cal-scale" class="auto">Measure scale (±0.5 mm)</button>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="tool-focus"> Focus sweep for each tool in the automatic calibrations</label>
+          </div>
+          <label for="cam-polarity">The nozzle hole looks</label>
+          <select id="cam-polarity"><option value="dark">darker than the nozzle face</option><option value="bright">brighter than the nozzle face</option></select>
+          <label for="cam-roi">Search area for Find the nozzle</label>
+          <select id="cam-roi"><option value="0.2">Small</option><option value="0.35" selected>Medium</option><option value="0.6">Large</option></select>
+          <p id="cal-text"></p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== CONSOLE ===================== -->
+  <section id="panel-console" role="tabpanel" aria-labelledby="tab-console" hidden>
+    <h1>Console</h1>
+    <form id="cmd-form" class="cmd-form">
+      <label for="cmd">Command</label>
+      <div class="row nowrap">
+        <input id="cmd" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="INDX_STATUS">
+        <button type="submit" class="primary">Send</button>
+      </div>
+    </form>
+    <div class="row">
+      <button type="button" data-cmd="INDX_HELP">INDX_HELP</button>
+      <button type="button" data-cmd="INDX_STATUS DETAIL=1">INDX_STATUS DETAIL=1</button>
+      <button type="button" id="log-clear">Clear the log</button>
+    </div>
+    <div id="log" class="log" role="log" aria-label="Console output" tabindex="0"></div>
+  </section>
+
+  <!-- ===================== SLICER (content: js/slicer-content.js) ===================== -->
+  <section id="panel-slicer" role="tabpanel" aria-labelledby="tab-slicer" hidden>
+    <h1>Print</h1>
+
+    <!-- Print start configurator (js/printstart.js): INDX_PRINT_SETUP -->
+    <section class="card" id="ps-card" aria-labelledby="ps-h">
+      <h2 id="ps-h">Print Start</h2>
+      <p class="hint">What INDX_PRINT_START does on this printer before every print. <button type="button" class="more-btn" id="more-ps-intro" data-more-id="more-ps-intro" data-more-title="Print Start" aria-haspopup="dialog" aria-label="More information about Print Start" data-more-text="What INDX_PRINT_START does on this printer before every print. Saved on the printer, so every slicer and every device uses the same.">More information</button></p>
+      <p id="ps-state" class="hint" role="status"></p>
+      <div id="ps-form">
+        <div class="ps-field">
+          <label for="ps-level">Leveling</label>
+          <select id="ps-level" aria-describedby="ps-level-auto">
+            <option value="auto">Automatic</option>
+            <option value="none">None</option>
+            <option value="qgl">Quad gantry level (QUAD_GANTRY_LEVEL)</option>
+            <option value="z_tilt">Z tilt (Z_TILT_ADJUST)</option>
+            <option value="custom">My own command</option>
+          </select>
+          <p id="ps-level-auto" class="hint"></p>
+          <div id="ps-level-cmd-row" class="ps-sub" hidden>
+            <label for="ps-level-cmd">Leveling command</label>
+            <input id="ps-level-cmd" type="text" autocomplete="off" spellcheck="false" aria-describedby="ps-chars">
+          </div>
+        </div>
+        <div class="ps-field">
+          <label for="ps-mesh">Bed mesh</label>
+          <select id="ps-mesh" aria-describedby="ps-mesh-note">
+            <option value="adaptive">Adaptive: only where the print is</option>
+            <option value="full">The full bed</option>
+            <option value="none">None</option>
+            <option value="custom">My own command</option>
+            <option value="scanner">The scanner (INDX eddy scanner, Beacon or Cartographer): one pass over the bed</option>
+          </select>
+          <p id="ps-mesh-note" class="hint"></p>
+          <div id="ps-mesh-scan-row" class="ps-sub" hidden>
+            <button type="button" id="ps-mesh-scan" data-confirm-title="Scan the Bed Now?" data-confirm-text="The head moves over the whole bed at the mesh height with the scanner, about 2 mm above the bed: clear the bed first. Needs the printer homed with a tool on the head, and the scanner twist map (INDX_CAL_SCANNER_TWIST). The new mesh is loaded and saved for the next prints at this bed temperature." data-confirm-ok="Scan">Scan again</button>
+          </div>
+          <div id="ps-mesh-cmd-row" class="ps-sub" hidden>
+            <label for="ps-mesh-cmd">Mesh command</label>
+            <input id="ps-mesh-cmd" type="text" autocomplete="off" spellcheck="false" aria-describedby="ps-chars">
+          </div>
+        </div>
+        <div class="ps-field">
+          <label for="ps-soak">Bed soak before homing</label>
+          <select id="ps-soak">
+            <option value="auto">Automatic: the measured time, else 10 min</option>
+            <option value="min">A fixed time</option>
+          </select>
+          <p id="ps-soak-help" class="hint"><button type="button" class="more-btn" id="more-ps-soak" data-more-id="more-ps-soak" data-more-title="Bed soak before homing" aria-haspopup="dialog" aria-label="More information about bed soak before homing" data-more-text="The bed keeps growing for minutes after it reaches its temperature. Z is homed once it has stopped.">More information</button></p>
+          <div id="ps-soak-min-row" class="ps-sub row nowrap" hidden>
+            <label for="ps-soak-min">Minutes</label>
+            <input id="ps-soak-min" type="number" min="0" max="120" step="1" inputmode="numeric">
+          </div>
+        </div>
+        <div class="ps-field">
+          <label for="ps-soak-hot">When the bed is already at the print temperature</label>
+          <select id="ps-soak-hot">
+            <option value="skip">Skip the soak: it counts as soaked</option>
+            <option value="full">Soak in full anyway</option>
+          </select>
+        </div>
+        <div class="ps-field checks">
+          <label><input type="checkbox" id="ps-end-park"> Park the tool at the print end</label>
+          <p class="hint">Off: the last tool stays on the head.</p>
+        </div>
+        <details id="ps-more" class="cam-more ps-more">
+          <summary>More <span class="lvl-tag">Expert</span></summary>
+          <div class="ps-field">
+            <label for="ps-level-args">Extra leveling parameters</label>
+            <input id="ps-level-args" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. SAMPLES=1" aria-describedby="ps-chars">
+          </div>
+          <div class="ps-field checks">
+            <label><input type="checkbox" id="ps-rehome"> Home Z again after leveling</label>
+            <p class="hint">Leveling moves Z. Leave it on unless your leveling command homes Z itself.</p>
+          </div>
+          <div class="ps-field">
+            <label for="ps-mesh-args">Extra mesh parameters</label>
+            <input id="ps-mesh-args" type="text" autocomplete="off" spellcheck="false" aria-describedby="ps-chars">
+          </div>
+          <div class="ps-field">
+            <label for="ps-before">Command before homing</label>
+            <input id="ps-before" type="text" autocomplete="off" spellcheck="false" placeholder="a macro of yours, or empty" aria-describedby="ps-chars">
+          </div>
+          <div class="ps-field">
+            <label for="ps-after">Command after the mesh</label>
+            <input id="ps-after" type="text" autocomplete="off" spellcheck="false" placeholder="a macro of yours, or empty" aria-describedby="ps-chars">
+          </div>
+        </details>
+        <p id="ps-chars" class="hint">Commands and parameters: one line each, without the characters " ' ; # or *.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="ps-save" class="primary">Save</button>
+        <button type="button" id="ps-reset" data-confirm-title="Back to the Print Start Defaults?" data-confirm-text="Leveling and mesh go back to automatic, the soak to automatic, and the extra parameters and commands are cleared. Nothing moves." data-confirm-ok="Use the defaults">Back to the defaults</button>
+        <button type="button" id="ps-dry">Show the steps</button>
+      </div>
+      <p id="ps-msg" class="ps-msg" role="status"></p>
+      <div id="ps-steps-wrap" hidden>
+        <p class="hint" id="ps-steps-note">What INDX_PRINT_START would run, in order, for an example print at bed 60 °C and nozzle 210 °C with T0. Nothing ran. Your slicer passes the real temperatures and tools.</p>
+        <pre id="ps-steps" class="slc-pre" aria-labelledby="ps-steps-note"></pre>
+      </div>
+    </section>
+
+    <div class="card">
+      <h2>Your Slicer</h2>
+      <p class="hint">What to set in the slicer for INDX, and the G-code to paste. <button type="button" class="more-btn" id="more-slc-intro" data-more-id="more-slc-intro" data-more-title="Your Slicer" aria-haspopup="dialog" aria-label="More information about Your Slicer" data-more-text="What to set in the slicer for INDX, and the G-code to paste. Values from this printer are filled in when the page is connected.">More information</button></p>
+      <div class="radios slc-pick" role="radiogroup" aria-labelledby="slc-pick-label">
+        <span class="label" id="slc-pick-label">Slicer</span>
+        <div id="slc-pick" class="slc-pick-row"></div>
+      </div>
+      <div id="slc-untested" class="slc-untested" hidden><p id="slc-untested-text"></p></div>
+      <p id="slc-live" class="slc-live" role="status"></p>
+      <p id="slc-note" class="hint"></p>
+    </div>
+
+    <section class="card" aria-labelledby="slc-printer-h">
+      <h2 id="slc-printer-h">Printer Settings</h2>
+      <p class="hint slc-why-row"><button type="button" class="more-btn" id="slc-more-printer" data-more-id="slc-more-printer" data-more-title="Why these printer settings" aria-haspopup="dialog" aria-label="More information about why these printer settings" data-more-text="" hidden>More information</button></p>
+      <ul id="slc-printer" class="slc-list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="slc-start-h">
+      <h2 id="slc-start-h">Start G-code</h2>
+      <p class="slc-where"><span class="slc-where-label">Paste into:</span> <span id="slc-start-where"></span></p>
+      <div class="slc-code"><pre id="slc-start" class="slc-pre"></pre>
+        <div class="row"><button type="button" class="slc-copy" data-copy="slc-start" aria-label="Copy the start G-code">Copy</button><span class="hint slc-copied" role="status"></span></div></div>
+      <p id="slc-start-what" class="hint"></p>
+      <h3>Optional INDX_PRINT_START Parameters</h3>
+      <dl id="slc-extras" class="slc-dl"></dl>
+    </section>
+
+    <section class="card" aria-labelledby="slc-tc-h">
+      <h2 id="slc-tc-h">Tool Change G-code</h2>
+      <p class="slc-where"><span class="slc-where-label">Paste into:</span> <span id="slc-tc-where"></span></p>
+      <div class="slc-code"><pre id="slc-tc" class="slc-pre"></pre>
+        <div class="row"><button type="button" class="slc-copy" data-copy="slc-tc" aria-label="Copy the tool change G-code">Copy</button><span class="hint slc-copied" role="status"></span></div></div>
+      <p id="slc-tc-what" class="hint"></p>
+    </section>
+
+    <section class="card" aria-labelledby="slc-end-h">
+      <h2 id="slc-end-h">End G-code</h2>
+      <p class="slc-where"><span class="slc-where-label">Paste into:</span> <span id="slc-end-where"></span></p>
+      <div class="slc-code"><pre id="slc-end" class="slc-pre"></pre>
+        <div class="row"><button type="button" class="slc-copy" data-copy="slc-end" aria-label="Copy the end G-code">Copy</button><span class="hint slc-copied" role="status"></span></div></div>
+      <p id="slc-end-what" class="hint"></p>
+    </section>
+
+    <section class="card" aria-labelledby="slc-print-h">
+      <h2 id="slc-print-h">Wipe Tower and Purge</h2>
+      <p class="hint slc-why-row"><button type="button" class="more-btn" id="slc-more-print" data-more-id="slc-more-print" data-more-title="Why these wipe tower and purge settings" aria-haspopup="dialog" aria-label="More information about why these wipe tower and purge settings" data-more-text="" hidden>More information</button></p>
+      <ul id="slc-print" class="slc-list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="slc-fil-h">
+      <h2 id="slc-fil-h">Filament and Tools</h2>
+      <p class="hint">One filament per extruder in the slicer, in dock order: extruder 1 is T0.</p>
+      <div id="slc-tools"></div>
+      <p class="hint slc-why-row"><button type="button" class="more-btn" id="slc-more-filament" data-more-id="slc-more-filament" data-more-title="Why these filament and tool settings" aria-haspopup="dialog" aria-label="More information about why these filament and tool settings" data-more-text="" hidden>More information</button></p>
+      <ul id="slc-filament" class="slc-list"></ul>
+      <p id="slc-materials" class="hint"></p>
+    </section>
+
+    <section class="card" aria-labelledby="slc-mac-h">
+      <h2 id="slc-mac-h">Macros the G-code Calls</h2>
+      <ul id="slc-macros" class="slc-list"></ul>
+    </section>
+  </section>
+
+  <!-- ===================== TROUBLESHOOT ===================== -->
+  <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+    <h1>Help</h1>
+    <div class="card">
+      <h2>What Is Wrong?</h2>
+      <p class="hint">Pick what you see, or describe it. <button type="button" class="more-btn" id="more-help-intro" data-more-id="more-help-intro" data-more-title="What Is Wrong?" aria-haspopup="dialog" aria-label="More information about What Is Wrong?" data-more-text="Pick what you see, or describe it. The steps go from quick checks to bigger fixes, and the ones that measure something tell you which step comes next. Steps the printer carries out run from their button and ask first when they move or heat; the rest are done by hand. Likely problems, from what the printer reports, come first.">More information</button></p>
+      <label class="help-search-label" for="help-search">Describe it, or paste an error message</label>
+      <input id="help-search" type="search" autocomplete="off" placeholder="e.g. strings, crash, Lost communication with mcu">
+      <p id="help-error" class="help-error" hidden></p>
+      <div class="row help-tool-row"><span class="help-label">Tool:</span><div id="help-tools" class="row help-tools" role="group" aria-label="Tool for the steps"></div></div>
+      <p id="help-printing" class="help-printing" hidden></p>
+      <div id="help-session" class="row help-session" role="status" hidden></div>
+      <div class="row">
+        <button type="button" data-cmd="INDX_STOP">Stop the calibration, heater off</button>
+      </div>
+    </div>
+    <div id="help-list" class="help-list"></div>
+    <div class="card" id="help-ticket">
+      <h2>Still Stuck?</h2>
+      <p class="hint">Ask on the Bondtech Discord: experienced INDX users there have often seen the same thing and can help quickly. <button type="button" class="more-btn" id="more-help-stuck" data-more-id="more-help-stuck" data-more-title="Still Stuck?" aria-haspopup="dialog" aria-label="More information about Still Stuck?" data-more-text="Ask on the Bondtech Discord: experienced INDX users there have often seen the same thing and can help quickly. Or prepare a support ticket: a summary of the printer and of what you have tried here, and the support log to attach. What you tried is also recorded in the log.">More information</button></p>
+      <div class="row"><a class="button-link" href="https://discord.com/invite/YX78J235JD" target="_blank" rel="noopener">Ask on Discord ↗</a><button type="button" id="help-ticket-go" class="primary">Prepare a support ticket</button></div>
+      <div class="row">
+        <a id="help-log-dl" class="button-link" download hidden>Download the support log</a>
+        <span id="help-log-msg" class="hint" role="status"></span>
+      </div>
+      <div class="row">
+        <button type="button" id="help-bundle-go">Make a support bundle</button>
+        <a id="help-bundle-dl" class="button-link" download hidden>Download the bundle</a>
+        <span id="help-bundle-msg" class="hint" role="status"></span>
+      </div>
+      <p class="hint">Support bundle: <button type="button" class="more-btn" id="more-help-bundle" data-more-id="more-help-bundle" data-more-title="The support bundle" aria-haspopup="dialog" aria-label="More information about the support bundle" data-more-text="A support bundle is one zip file with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, made on the printer (INDX_SUPPORT_BUNDLE). IP and MAC addresses, host and user names, passwords, keys, tokens, Wi-Fi values and print file names are taken out of every file. It is not uploaded: download it and send it with your ticket or question.">More information</button></p>
+      <p class="hint">Support log: <button type="button" class="more-btn" id="more-help-log" data-more-id="more-help-log" data-more-title="The support log" aria-haspopup="dialog" aria-label="More information about the support log" data-more-text="The support log (logs/indx_log.jsonl on the printer) holds tool changes, load cell readings, setup steps, errors and a snapshot of the INDX settings and calibration. Network values (addresses, host names, passwords, keys), serial numbers, file names and tool names are left out, and home folder paths are cut to ~. INDX sends it nowhere: the download is a copy for you, and whether you share it (on Discord, in a ticket, anywhere else) is your choice.">More information</button></p>
+      <div id="help-ticket-out" hidden>
+        <textarea id="help-ticket-text" class="help-ticket-text" rows="10" readonly aria-label="Ticket summary"></textarea>
+        <div class="row">
+          <button type="button" id="help-ticket-copy">Copy the summary</button>
+          <a id="help-ticket-site" class="shop-link" target="_blank" rel="noopener">Contact Bondtech support</a>
+          <span id="help-ticket-msg" class="hint" role="status"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <h1>Settings</h1>
+    <!-- Two levels (js/settab.js): Expert shows what Basic shows plus every
+         element marked lvl-expert. Sections are sub-tabs, one at a time. -->
+    <div class="set-level" role="radiogroup" aria-labelledby="set-level-label" aria-describedby="set-level-help">
+      <span class="set-level-label" id="set-level-label">Show</span>
+      <div class="seg">
+        <label><input type="radio" name="set-level" value="basic" checked> Basic</label>
+        <label><input type="radio" name="set-level" value="expert"> Expert</label>
+      </div>
+      <p class="hint" id="set-level-help">Basic: what you change in everyday use. Expert adds tuning, calibration limits and diagnostics, each marked Expert.</p>
+    </div>
+    <div class="subtabs" role="tablist" aria-label="Settings sections">
+      <button type="button" role="tab" id="stab-printing" aria-controls="sg-printing" aria-selected="true">Printing</button>
+      <button type="button" role="tab" id="stab-machine" aria-controls="sg-machine" aria-selected="false" tabindex="-1">Machine</button>
+      <button type="button" role="tab" id="stab-alerts" aria-controls="sg-alerts" aria-selected="false" tabindex="-1">Alerts</button>
+      <button type="button" role="tab" id="stab-system" aria-controls="sg-system" aria-selected="false" tabindex="-1">System</button>
+      <button type="button" role="tab" id="stab-page" aria-controls="sg-page" aria-selected="false" tabindex="-1">This page</button>
+      <button type="button" role="tab" id="stab-about" aria-controls="sg-about" aria-selected="false" tabindex="-1">About</button>
+      <button type="button" role="tab" id="stab-credits" aria-controls="sg-credits" aria-selected="false" tabindex="-1">Credits</button>
+    </div>
+
+    <div class="set-section" id="sg-printing" role="tabpanel" aria-labelledby="stab-printing">
+      <h2 class="set-group sr-only">Printing</h2>
+      <p class="hint set-group-note">Checks before and during a print, and the materials INDX knows.</p>
+    <section class="card" id="pf-card" aria-labelledby="pf-h" hidden>
+      <h2 id="pf-h">Print Preflight</h2>
+      <p class="hint">Before a print heats anything, INDX compares the file with the tools. <button type="button" class="more-btn" id="more-set-preflight" data-more-id="more-set-preflight" data-more-title="Print Preflight" aria-haspopup="dialog" aria-label="More information about Print Preflight" data-more-text="Before a print heats anything, INDX compares the file with the tools: material, nozzle size, empty tools, abrasive filament and the filament left on each spool (Spoolman). INDX_PRINT_START runs it first.">More information</button></p>
+      <div class="checks" role="radiogroup" aria-labelledby="pf-h">
+        <label><input type="radio" name="pf-mode" value="stop"> Stop the print on a mismatch (before heating)</label>
+        <label><input type="radio" name="pf-mode" value="warn"> Only warn</label>
+        <label><input type="radio" name="pf-mode" value="off"> Off</label>
+      </div>
+      <p id="pf-last" class="hint" role="status"></p>
+      <div class="row"><button type="button" id="pf-skip">Let the next print through once</button></div>
+    </section>
+    <section class="card" aria-labelledby="set-clog-h">
+      <h2 id="set-clog-h">Clog Watch</h2>
+      <p class="hint">INDX reads the load cell against the extruder all through a print. <button type="button" class="more-btn" id="more-set-clog" data-more-id="more-set-clog" data-more-title="Clog Watch" aria-haspopup="dialog" aria-label="More information about Clog Watch" data-more-text="INDX reads the load cell against the extruder all through a print. When a tool struggles (the extruder skips, or pushes far harder than usual), a notification appears on the Help tab, and the console says so after the next tool change.">More information</button></p>
+      <div id="clog-modes" class="checks" role="radiogroup" aria-labelledby="set-clog-h">
+        <label><input type="radio" name="clog-mode" value="off"> Off</label>
+        <label><input type="radio" name="clog-mode" value="warn"> Notify only (default)</label>
+        <label><input type="radio" name="clog-mode" value="pause"> Notify and pause the print after the next tool change</label>
+      </div>
+      <p id="clog-msg" class="hint" role="status"></p>
+    </section>
+    <section class="card" aria-labelledby="set-presets-h">
+      <h2 id="set-presets-h">Filament Presets</h2>
+      <p class="hint">The materials Load offers. <button type="button" class="more-btn" id="more-set-presets" data-more-id="more-set-presets" data-more-title="Filament Presets" aria-haspopup="dialog" aria-label="More information about Filament Presets" data-more-text="The materials Load offers.&#10;&#10;Temperature: for loading.&#10;&#10;Density and heat capacity: for the heater safety model and the filament count.&#10;&#10;Load speed: only for a material that needs a slow feed, such as TPU.&#10;&#10;Tip forming (unload, tip shaping): plastic pushed out first (normally 0), ramming cycles, the separation pull and its speed, and the nozzle temperature of the final pull; the support log's tip lines show what each gave.&#10;&#10;Change purge: the filament a purge station purges after a tool change, in mm (only with a purge station; the slicer's purge volume overrides it).">More information</button></p>
+      <div class="table-wrap" id="set-presets"><table class="all-table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Temp</th><th scope="col">Density</th><th scope="col">Heat cap.</th><th scope="col">Load speed</th><th scope="col">Tip purge</th><th scope="col">Ramming</th><th scope="col">Separation</th><th scope="col">Sep. speed</th><th scope="col">Tip temp</th><th scope="col">Change purge</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="row"><button type="button" id="presets-save" class="primary">Save</button><button type="button" id="presets-reset">Reset to the default presets</button></div>
+    </section>
+    </div>
+
+    <div class="set-section" id="sg-machine" role="tabpanel" aria-labelledby="stab-machine" hidden>
+      <h2 class="set-group sr-only">Machine</h2>
+      <p class="hint set-group-note">Your tools and docks, and how INDX primes, moves and homes.</p>
+    <section class="card" aria-labelledby="set-tools-h">
+      <h2 id="set-tools-h">Tool Library</h2>
+      <p class="hint">Every dock and the tool in it, the tools in your library (out of a dock), and the archive. <button type="button" class="more-btn" id="more-set-tools" data-more-id="more-set-tools" data-more-title="Tool Library" aria-haspopup="dialog" aria-label="More information about Tool Library" data-more-text="Every dock and the tool in it, the tools in your library (out of a dock), and the archive. Everything the Tools tab edits for a tool in a dock is edited here too: the name, note, ooze stopper, nozzle, and, under More values in each row, the kind, dock position, offsets, spool, extra purge, refill adjustment, park retraction, material, temperature, color and abrasive. A tool in the library has its note only.&#10;&#10;Each tool keeps its own offsets, nozzle, note and lock force when it moves to the library, the archive and back. Offsets, dock positions and lock force are measured: their buttons start the same steps as Setup.&#10;&#10;Tick ooze stopper for a dock with a silicone ooze stopper: it stays with the dock, that dock gets no park cooling, and its park check learns the dock's own normal. Which tool is in a dock is picked on the Tools tab (Tool properties).">More information</button></p>
+      <div class="table-wrap" id="set-tools"><table class="all-table">
+        <thead><tr><th scope="col">Dock</th><th scope="col">Name</th><th scope="col">Nozzle</th><th scope="col">Type</th><th scope="col">Note</th><th scope="col">Offsets</th><th scope="col">Dock position</th><th scope="col">Lock data</th><th scope="col">Use</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody><tr><td colspan="10" class="hint">Waiting for the printer.</td></tr></tbody>
+      </table></div>
+      <datalist id="tm-nozzles"><option value="0.25"><option value="0.4"><option value="0.5"><option value="0.6"><option value="0.8"><option value="1.0"></datalist>
+      <div class="row"><button type="button" id="tm-save" class="primary">Save</button><span id="tm-msg" class="hint" role="status"></span></div>
+      <h3>Measure</h3>
+      <p class="hint">For every tool at once, as in Setup. Each one says what it needs and asks before anything moves; the results wait for Save.</p>
+      <div class="row"><button type="button" data-cmd="INDX_CAL_Z">Z offsets</button><button type="button" data-cmd="INDX_CAL_XY">XY offsets</button><button type="button" data-cmd="INDX_CAL_LOCK">Lock force per tool</button></div>
+      <h3>Docks</h3>
+      <p id="tm-docks" class="hint"></p>
+      <div class="row"><button type="button" id="tm-add">Add the next dock: slide onto it</button><button type="button" id="tm-remove">Remove the last dock</button><span id="tm-remove-why" class="hint"></span></div>
+    </section>
+    <section class="card" aria-labelledby="set-printer-h">
+      <h2 id="set-printer-h">Machine Settings</h2>
+      <p class="hint">A change is saved at once and stays after a restart (variables.cfg). Each setting says when a change takes effect. <button type="button" class="more-btn" id="more-set-machine" data-more-id="more-set-machine" data-more-title="Machine Settings" aria-haspopup="dialog" aria-label="More information about Machine Settings" data-more-text="A change is saved at once and stays after a restart (variables.cfg). Each setting says when a change takes effect. indx.cfg stays the default: Reset goes back to it. INDX checks each value against its range before it uses it.">More information</button></p>
+      <div id="set-printer"><p class="hint">Waiting for the printer.</p></div>
+    </section>
+    </div>
+
+    <div class="set-section" id="sg-alerts" role="tabpanel" aria-labelledby="stab-alerts" hidden>
+      <h2 class="set-group sr-only">Alerts and Upkeep</h2>
+      <p class="hint set-group-note">Where notifications go, and reminders to check the machine.</p>
+    <section class="card" aria-labelledby="nt-h">
+      <h2 id="nt-h">Phone Notifications</h2>
+      <p class="hint">Clog findings, failed tool changes, a held print start, preflight stops, nozzles due for a check and wear go to:</p>
+      <ul id="nt-list" class="nt-list"></ul>
+      <div class="row"><button type="button" id="nt-test">Send a test</button></div>
+    </section>
+    <section class="card" aria-labelledby="hc-h">
+      <h2 id="hc-h">Health Check</h2>
+      <p class="hint">A reminder to run the machine checks and one tool cycle now and then. <button type="button" class="more-btn" id="more-set-health" data-more-id="more-set-health" data-more-title="Health Check" aria-haspopup="dialog" aria-label="More information about Health Check" data-more-text="A reminder to run the machine checks and one tool cycle now and then, so drift shows before it spoils a print. The reminder is a notification with the buttons.">More information</button></p>
+      <div class="hc-grid">
+        <label class="hc-row"><span>Every</span><input id="hc-tc" type="number" min="0" max="1000000" step="1000" inputmode="numeric"><span>tool changes</span></label>
+        <label class="hc-row"><span>Every</span><input id="hc-hours" type="number" min="0" max="10000" step="10" inputmode="numeric"><span>print hours</span></label>
+        <label class="hc-row"><span>Every</span><input id="hc-days" type="number" min="0" max="365" step="1" inputmode="numeric"><span>days</span></label>
+      </div>
+      <p class="hint">Whichever comes first. 0 turns one off. <button type="button" class="more-btn" id="more-set-health-limits" data-more-id="more-set-health-limits" data-more-title="The Health Check limits" aria-haspopup="dialog" aria-label="More information about The Health Check limits" data-more-text="Whichever comes first. 0 turns one off. The printer counts tool changes and print hours (INDX_HEALTH, also on the LCD and KlipperScreen; print hours since INDX started counting them). This page counts the days. These are starting points: shared support logs will show what suits most machines, and the defaults will follow.">More information</button></p>
+      <p id="hc-last" role="status"></p>
+      <div class="row"><button type="button" data-cmd="INDX_MACHINE_CHECKS">Machine checks</button><button type="button" data-cmd="INDX_CYCLE_TOOLS ROUNDS=1">Cycle every tool once</button><button type="button" id="hc-done">Mark as done</button></div>
+    </section>
+    </div>
+
+    <div class="set-section" id="sg-system" role="tabpanel" aria-labelledby="stab-system" hidden>
+      <h2 class="set-group sr-only">System</h2>
+      <p class="hint set-group-note">Updates, firmware, backups, the log and the connection.</p>
+    <section class="card" aria-labelledby="up-h">
+      <h2 id="up-h">INDX Updates</h2>
+      <p id="up-state"></p>
+      <ul id="up-commits" class="up-commits" hidden></ul>
+      <div class="row">
+        <button type="button" id="up-go" data-confirm-title="Update INDX Now?" data-confirm-text="Moonraker updates the INDX checkout, then Klipper and Moonraker restart. The printer must be idle. Takes about a minute; reload the page afterwards." data-confirm-ok="Update and restart" class="primary" hidden>Update INDX</button>
+        <button type="button" id="up-setup" hidden>Set up updates</button>
+        <button type="button" id="up-repair" hidden>Repair</button>
+        <button type="button" id="up-refresh">Check for updates</button>
+        <span id="up-msg" class="hint" role="status"></span>
+      </div>
+      <p id="up-links" class="hint"></p>
+      <div id="up-snippet-wrap" hidden><p class="hint">Install INDX as a git checkout so it can update itself:</p><pre id="up-snippet" class="fw-log"></pre><div class="row"><button type="button" id="up-copy">Copy</button></div></div>
+      <p class="credit">Updates run through Moonraker's update manager (Eric Callahan, Arksine).</p>
+    </section>
+    <section class="card" id="fw-card" aria-labelledby="fw-h" hidden>
+      <h2 id="fw-h">Toolhead Firmware</h2>
+      <p id="fw-text"></p>
+      <p class="hint">Builds the firmware for the INDX toolboard from this printer's Klipper and flashes it over USB. Klipper is stopped for about a minute; the printer must be idle.</p>
+      <div class="row"><button type="button" id="fw-go" class="primary" data-confirm-title="Update the Toolhead Firmware?" data-confirm-text="Builds the toolboard firmware from this printer's Klipper and flashes it over USB. Klipper is stopped for about a minute and the printer must be idle. Do not power off or unplug the toolboard until it says Done." data-confirm-ok="Build and flash">Update the toolhead firmware</button><span id="fw-state" class="hint" role="status"></span></div>
+      <pre id="fw-log" class="fw-log" hidden></pre>
+    </section>
+    <section class="card" aria-labelledby="bk-h">
+      <h2 id="bk-h">Backup</h2>
+      <p class="hint">Everything INDX has measured and set in one file. <button type="button" class="more-btn" id="more-set-backup" data-more-id="more-set-backup" data-more-title="Backup" aria-haspopup="dialog" aria-label="More information about backup" data-more-text="Everything INDX has measured and set (offsets, docks, the reference, calibration, the tool library, settings) in one file. Restore after a new SD card, or move the tool library to another printer.">More information</button></p>
+      <div class="row"><button type="button" id="bk-save">Download a backup</button></div>
+      <div class="row bk-row"><label for="bk-file">Restore from</label><input id="bk-file" type="file" data-plock="always" accept=".json,application/json"><label class="bk-lib"><input type="checkbox" id="bk-lib"> the tool library and archive only</label></div>
+      <p id="bk-msg" class="hint" role="status"></p>
+      <p id="bk-lock" class="hint" hidden>Locked while a print runs: restore after the print.</p>
+      <div class="row"><button type="button" id="bk-restore" class="primary" data-plock="always" hidden>Restore</button></div>
+    </section>
+    <section class="card" aria-labelledby="set-tele-h">
+      <h2 id="set-tele-h">Support Log</h2>
+      <p class="hint">The printer always keeps a log of its prints, setup steps, errors and the machine's health. <button type="button" class="more-btn" id="more-set-log" data-more-id="more-set-log" data-more-title="Support Log" aria-haspopup="dialog" aria-label="More information about Support Log" data-more-text="The printer always keeps a log of its prints, setup steps, errors and the machine's health. Attach it to a support ticket so Bondtech can see what happened. It stays on the printer and keeps itself small: older prints are condensed, errors are kept longest.">More information</button></p>
+      <p id="tele-msg" role="status"></p>
+      <div class="row">
+        <a id="tele-dl" class="button-link primary" download hidden>Download the log</a>
+        <button type="button" id="tele-del" hidden>Clear the log</button>
+      </div>
+      <div class="row">
+        <button type="button" id="tele-bundle-go">Make a support bundle</button>
+        <a id="tele-bundle-dl" class="button-link" download hidden>Download the bundle</a>
+        <span id="tele-bundle-msg" class="hint" role="status"></span>
+      </div>
+      <label class="tele-opt"><input type="checkbox" id="tele-on"> Share the log with Bondtech</label>
+      <p class="hint">Off unless you turn it on. <button type="button" class="more-btn" id="more-set-share" data-more-id="more-set-share" data-more-title="Sharing the log with Bondtech" aria-haspopup="dialog" aria-label="More information about sharing the log with Bondtech" data-more-text="Off unless you turn it on. Your printer's log helps make INDX better for everyone who prints with it, yours included.">More information</button></p>
+      <details class="tele-what">
+        <summary>What Sharing Is For</summary>
+        <ul>
+          <li><strong>Defaults that fit from the start.</strong> The seating forces, extrusion force limits and clog thresholds INDX works with come from a few Bondtech printers today. Logs from many printers let them be set from real use, so there is less to tune and fewer false alarms.</li>
+          <li><strong>A smoother setup.</strong> Seeing which setup steps take long or raise errors shows where the guide and the calibration need work.</li>
+          <li><strong>Quicker, gentler tool changes.</strong> Timings and forces from many tool changes show where the sequence can be faster and easier on the docks and latches.</li>
+          <li><strong>Wear warnings tuned on many machines.</strong> Bondtech already knows how springs, magnets and nozzles hold up over hundreds of thousands of pickups and many kilograms of filament. Shared logs show those trends across many more printers, materials and conditions, so INDX can tell you to check something at the right time, before it causes a failed print.</li>
+          <li><strong>Better filament advice.</strong> Extrusion force by material, temperature, nozzle size and CHT improves the temperature and flow suggestions for every tool.</li>
+          <li><strong>Faster fixes.</strong> An error that shows up on many printers is found and fixed in an update sooner, often before you would have needed to report it.</li>
+        </ul>
+        <p class="hint">The beta uploads nothing: sharing means sending the downloaded file yourself. If a later version uploads logs automatically, it asks you to opt in again and to accept its privacy statement first; this setting does not count as that.</p>
+      </details>
+      <details class="tele-what">
+        <summary>What Is in the Log</summary>
+        <ul>
+          <li>Per print and tool: the extrusion force at each filament speed and nozzle temperature (steady extrusion only), the seating and empty-head forces of each pickup, pickups, filament pushed, skips and clog findings, and each tool change's timing.</li>
+          <li>The tool's material, set temperature, nozzle size and whether it is CHT or abrasive filament.</li>
+          <li>Tool changes, the printer's kinematics and load cell type, the start and end time and how the print ended.</li>
+          <li>How far setup has come, and for each setup step that runs: how long it took and the errors it raised.</li>
+          <li>Events: each Klipper start (Klipper and INDX versions), shutdowns with their message, error messages and INDX notifications, the same one at most every 10 minutes.</li>
+          <li>Your feedback answers and notes (Settings, About, Feedback), with how the print ended, its length, tool changes and the last error.</li>
+          <li>The settings the print ran with, kept again only when something changes: the hardware sections of printer.cfg (steppers, drivers, extruder, heaters, load cell, scanner), the INDX settings and page overrides, the calibration (tool offsets, docks, trigger offset, machine checks), the load cell calibration, the Klipper version and which version of each INDX file.</li>
+          <li>Not kept: file names, what you print, tool names, MCU serial numbers, network settings, passwords or anything about you. A random code tells your printer's log apart.</li>
+        </ul>
+        <p class="hint">logs/indx_log.jsonl on the printer, one line per print, setup step or event, written when it ends. Over its size limit (2 MB, <code>log_max_kb</code> in [indx_clog]) it is condensed while the printer is idle: the newest 100 prints keep every detail, older ones keep their totals, the oldest are summed per month. A long print splits it into parts instead (the first and the newest stay), joined again after the print. The errors, stops and print starts are also copied to logs/indx_log_kept.jsonl, so they stay however long the print runs; the support bundle adds it, and clearing the log clears it.</p>
+      </details>
+    </section>
+    <form id="settings-form" class="card" aria-labelledby="set-conn-h">
+      <h2 id="set-conn-h">Connection to the Printer</h2>
+      <label for="mr-url">Moonraker address</label>
+      <input id="mr-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="mr-help">
+      <p id="mr-help" class="hint">Empty: this page's own address (served next to Mainsail or Fluidd). Or for example http://printer.local:7125 (Moonraker must then allow this page in cors_domains).</p>
+      <label for="ui-url">Printer interface link</label>
+      <input id="ui-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="ui-url-help">
+      <p id="ui-url-help" class="hint">The button in the header. Empty: found by itself. <button type="button" class="more-btn" id="more-set-uibutton" data-more-id="more-set-uibutton" data-more-title="The interface button" aria-haspopup="dialog" aria-label="More information about the interface button" data-more-text="The button in the header. Empty: found by itself (Mainsail, Fluidd or OctoPrint at the printer's address). Or for example http://printer.local:81 for a second interface.">More information</button></p>
+      <button type="submit" class="primary">Save and reconnect</button>
+    </form>
+    </div>
+
+    <div class="set-section" id="sg-page" role="tabpanel" aria-labelledby="stab-page" hidden>
+      <h2 class="set-group sr-only">This Page</h2>
+      <p class="hint set-group-note">How the INDX page looks on this device.</p>
+    <div class="card">
+      <h2>Look</h2>
+      <div class="radios" role="radiogroup" aria-label="Color theme">
+        <span class="label">Color theme</span>
+        <label><input type="radio" name="theme" value="dark" checked> Dark</label>
+        <label><input type="radio" name="theme" value="light"> Light</label>
+        <label><input type="radio" name="theme" value="auto"> Like the device</label>
+      </div>
+      <label class="tele-opt"><input type="checkbox" id="show-cmds"> Show commands</label>
+      <p class="hint">The G-code command under dialog buttons and while something runs.</p>
+      <div class="row">
+        <button type="button" id="fold-reset">Unfold all cards</button>
+        <button type="button" id="links-show" hidden>Show purchase links again</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Temperatures Shown</h2>
+      <p class="hint">Which temperature sensors the Tools tab shows. Stored in Moonraker, so every device shows the same.</p>
+      <div id="set-sensors" class="checks"></div>
+      <div class="row"><button type="button" id="sensors-default">Show the default sensors</button></div>
+    </div>
+    </div>
+
+    <div class="set-section" id="sg-about" role="tabpanel" aria-labelledby="stab-about" hidden>
+    <div class="card">
+      <h2>About</h2>
+      <h3 class="about-h">Help and Community</h3>
+      <ul class="about-links">
+        <li><a href="https://discord.com/invite/YX78J235JD" target="_blank" rel="noopener"><strong>Bondtech Discord</strong> ↗</a>: ask experienced INDX users, share setups and fixes.</li>
+        <li><a href="https://www.bondtech.se/indx-by-bondtech/" target="_blank" rel="noopener">INDX at bondtech.se ↗</a>: the system, the parts and the documentation.</li>
+        <li><a href="https://www.bondtech.se/customer-service/" target="_blank" rel="noopener">Bondtech customer service ↗</a>: orders, warranty and support tickets (Help, Still Stuck?, Prepare a support ticket).</li>
+        <li><a href="https://www.bondtech.se/knowledge-base/" target="_blank" rel="noopener">Knowledge base ↗</a> and <a href="https://github.com/BondtechAB" target="_blank" rel="noopener">Bondtech on GitHub ↗</a>.</li>
+      </ul>
+      <p class="hint about-social">Bondtech elsewhere: <a href="https://www.youtube.com/@bondtechab" target="_blank" rel="noopener">YouTube</a> · <a href="https://www.instagram.com/bondtech3d" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.facebook.com/bondtech3D" target="_blank" rel="noopener">Facebook</a> · <a href="https://www.linkedin.com/company/bondtech-ab" target="_blank" rel="noopener">LinkedIn</a></p>
+      <p>This page talks only to Moonraker and the camera stream. <button type="button" class="more-btn" id="more-set-about" data-more-id="more-set-about" data-more-title="About this page" aria-haspopup="dialog" aria-label="More information about about this page" data-more-text="This page talks only to Moonraker and the camera stream. Camera settings are stored in Moonraker's database (namespace indx). The Moonraker address, the theme, the Settings level and the slicer you picked stay in this browser only.">More information</button></p>
+    </div>
+    <section class="card" id="fb-card" aria-labelledby="fb-h">
+      <h2 id="fb-h">Feedback (Beta)</h2>
+      <p class="hint">Tell Bondtech how INDX works for you and what could be better. <button type="button" class="more-btn" id="more-set-feedback" data-more-id="more-set-feedback" data-more-title="Feedback (Beta)" aria-haspopup="dialog" aria-label="More information about Feedback (Beta)" data-more-text="Tell Bondtech how INDX works for you and what could be better. After a print INDX asks how it went and whether anything could have been better.&#10;&#10;After a stop, a failed setup step or troubleshooting it asks whether the message was clear and whether the suggested fix worked.&#10;&#10;One-click questions, once the printer is idle, never during a print, and each kind of stop only once until the next restart. Here you can answer them or write a note at any time.">More information</button></p>
+      <p id="fb-state" role="status"></p>
+      <div class="row"><button type="button" id="fb-open" class="primary">Answer the questions now</button></div>
+      <label for="fb-note">A note in your own words</label>
+      <textarea id="fb-note" class="fb-note" rows="3" maxlength="300" aria-describedby="fb-note-help"></textarea>
+      <p id="fb-note-help" class="hint">Up to 300 characters, for example what went wrong and with which tool. Leave out names, addresses and other personal details.</p>
+      <div class="row"><button type="button" id="fb-send">Save the note</button><span id="fb-msg" class="hint" role="status"></span></div>
+      <label class="tele-opt"><input type="checkbox" id="fb-on"> Ask after prints and stops</label>
+      <p class="hint"><button type="button" class="more-btn" id="more-set-feedback-on" data-more-id="more-set-feedback-on" data-more-title="Ask after prints and stops" aria-haspopup="dialog" aria-label="More information about ask after prints and stops" data-more-text="The same setting as Settings, Machine, Console and extras, Ask how it went after prints and stops. Off: no questions by themselves; this card and INDX_FEEDBACK in the console still work.">More information</button></p>
+      <details class="tele-what">
+        <summary>What Gets Recorded</summary>
+        <ul>
+          <li>Your answers: how it went (good, had issues, failed), what could have been better (tool change, prime and purge, first layer and Z, print quality, filament and loading, something else, or nothing), whether a message was clear and its fix worked, and your note.</li>
+          <li>What INDX already knows: how the print ended (finished, cancelled, stopped with an error, a Klipper shutdown), its length, the tool changes, pauses and errors, and the last error message; for a stop, a setup step or troubleshooting, its message or problem.</li>
+          <li>Not recorded: the file name (only a code made from it, so answers about the same print match; the name cannot be read back from it), tool names, network addresses or anything about you. Notes are cleaned the same way before they are kept.</li>
+        </ul>
+        <p class="hint">Each answer is one line in the support log on the printer (Settings, System, Support log). Nothing is sent anywhere: share the downloaded log as you would for a support ticket. Skipped questions are noted too, so Bondtech can see how often people answer. The answers are part of the support log, so Share the log with Bondtech (Settings, System, Support log) covers them too: no separate consent.</p>
+      </details>
+    </section>
+    </div>
+
+    <div class="set-section" id="sg-credits" role="tabpanel" aria-labelledby="stab-credits" hidden>
+      <h2 class="set-group sr-only">Credits</h2>
+      <p class="hint set-group-note">The projects and people INDX builds on. Thank you.</p>
+    <section class="card" aria-labelledby="cr-built-h">
+      <h2 id="cr-built-h">Built On</h2>
+      <ul class="about-links credits-list">
+        <li><a href="https://github.com/Klipper3d/klipper" target="_blank" rel="noopener"><strong>Klipper</strong> ↗</a>: Kevin O'Connor and contributors. The firmware INDX runs in, its load cell probe included.</li>
+        <li><a href="https://github.com/KalicoCrew/kalico" target="_blank" rel="noopener"><strong>Kalico</strong> ↗</a>: the Klipper fork INDX also runs on.</li>
+        <li><a href="https://github.com/Arksine/moonraker" target="_blank" rel="noopener"><strong>Moonraker</strong> ↗</a>: Eric Callahan (Arksine). The API this page talks to, and the update manager behind INDX updates.</li>
+        <li><a href="https://github.com/KlipperScreen/KlipperScreen" target="_blank" rel="noopener"><strong>KlipperScreen</strong> ↗</a>: the touch screen interface the INDX menu sits in.</li>
+        <li><a href="https://github.com/mainsail-crew/mainsail" target="_blank" rel="noopener"><strong>Mainsail</strong> ↗</a> and <a href="https://github.com/fluidd-core/fluidd" target="_blank" rel="noopener"><strong>Fluidd</strong> ↗</a>: the web interfaces this page is served next to.</li>
+      </ul>
+      <p class="hint">Klipper, Kalico, Moonraker, Mainsail and Fluidd are GPLv3, KlipperScreen is AGPLv3. The INDX modules that run inside Klipper and Moonraker are GPLv3 as well.</p>
+    </section>
+    <section class="card" aria-labelledby="cr-purge-h">
+      <h2 id="cr-purge-h">Purge Station</h2>
+      <p>The prime bucket follows Prusa Research's CORE One INDX nozzle cleaner: its silicone parts, and its sequences from <a href="https://github.com/prusa3d/Prusa-Firmware-Buddy" target="_blank" rel="noopener">Prusa-Firmware-Buddy ↗</a> (nozzle_cleaner.cpp and the INDX auto retract ramming sequence, GPLv3), used with Prusa's agreement.</p>
+      <p>The wiper base and the bucket body (the STEP and STL files of the extension) are derived from Prusa Research's geometry of the CORE One INDX nozzle cleaner, with Prusa's permission.</p>
+      <p>The silicone V groove and bristles, and how they are used, are patented by Prusa Research. INDX uses them with Prusa's permission, and the parts can only be obtained from Prusa.</p>
+      <p class="hint">Attribution only: no endorsement by Prusa Research is implied.</p>
+    </section>
+    <section class="card" aria-labelledby="cr-tune-h">
+      <h2 id="cr-tune-h">Prime Line Tune</h2>
+      <p>melody: Du gamla, du fria (traditional)</p>
+      <p>Dated tunes, traditional melodies: Du gamla, du fria (score on <a href="https://sv.wikipedia.org/wiki/Du_gamla,_du_fria" target="_blank" rel="noopener">Swedish Wikipedia ↗</a>); Små grodorna, Sankta Lucia (Teodoro Cottrau, 1849) and Nu är det jul igen (Stephen Merrony's arrangement) from <a href="https://trillian.mit.edu/~jc/music/abc/" target="_blank" rel="noopener">John Chambers' ABC collection ↗</a>.</p>
+    </section>
+    <section class="card credit-card" aria-labelledby="cr-special-h">
+      <h2 id="cr-special-h">Special Thanks</h2>
+      <p><strong>Dalegaard</strong>, for a great deal of work on this in his own time, and for always being fast.</p>
+    </section>
+    <section class="card" aria-labelledby="cr-people-h">
+      <h2 id="cr-people-h">Contributors</h2>
+      <ul class="about-links credits-list">
+        <li><strong>3DPrintDemon</strong> (<a href="https://github.com/3DPrintDemon/DEMON_INDX" target="_blank" rel="noopener">DEMON_INDX ↗</a>): the dock sensor design and its data.</li>
+        <li><strong>thunderkeys</strong> (<a href="https://github.com/AFCProject/AFC-Klipper-Add-On" target="_blank" rel="noopener">AFC ↗</a>, Armored Turtle): input on the extension API.</li>
+        <li><strong>Mistermaker</strong> (Discord): the report on the load cell seat reading.</li>
+        <li><strong>steviemcwonder</strong> (Discord): the heater soft stop, a pause before Klipper's heater check shuts Klipper down.</li>
+        <li><strong>HVFDesigns</strong> (Discord): the camera XY hand-off, tools the camera cannot read left for the person.</li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="cr-testers-h">
+      <h2 id="cr-testers-h">Closed Beta Testers</h2>
+      <p>The testers of the closed beta, by their Discord names: <strong>Brian Ehlers</strong>, <strong>Codur</strong>, <strong>fawwood</strong>, <strong>Gepstra</strong>, <strong>hartk</strong>, <strong>HVFDesigns</strong>, <strong>Ivo97</strong>, <strong>jos</strong>, <strong>kevinwhitcom</strong>, <strong>Mistermaker</strong>, <strong>Nero3D</strong>, <strong>onewordFOURWORDS</strong>, <strong>steviemcwonder</strong>, <strong>sympathikus</strong>, <strong>thunderkeys</strong>, <strong>Xeroxd</strong>, <strong>YourBuddyDinec</strong>.</p>
+    </section>
+    <section class="card" aria-labelledby="cr-code-h">
+      <h2 id="cr-code-h">Code Notices</h2>
+      <ul class="about-links credits-list">
+        <li><code>klipper_extras/temperature_probe.py</code>: from mainline Klipper, Copyright (C) 2024 Eric Callahan, GPLv3, ported to Kalico.</li>
+        <li><code>moonraker_extras/indx.py</code>: the toolboard firmware update follows <a href="https://gist.github.com/wouldja/cdded5c8384a68f8835b0e6c56b84a9c" target="_blank" rel="noopener">a procedure by wouldja ↗</a>.</li>
+      </ul>
+    </section>
+      <p class="hint credit-home">Made in Värnamo, Sweden · 57.186° N, 14.040° E</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="tagline">enabling creators</span>
+  <span>Bondtech AB · <a href="https://www.bondtech.se/" target="_blank" rel="noopener">www.bondtech.se</a> · <a href="https://discord.com/invite/YX78J235JD" target="_blank" rel="noopener">Discord</a> · <button type="button" id="foot-bundle" class="foot-link" aria-controls="bundle-panel">Support bundle</button></span>
+</footer>
+
+<dialog id="confirm-dlg" class="confirm-dlg" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <div class="prompt-buttons"><button type="button" id="confirm-cancel">Cancel</button><button type="button" id="confirm-ok" class="primary"></button></div>
+</dialog>
+<dialog id="info-dlg" class="info-dlg" aria-labelledby="info-title">
+  <h2 id="info-title" tabindex="-1"></h2>
+  <div id="info-body" class="info-body" tabindex="0" role="region" aria-labelledby="info-title"></div>
+  <div class="prompt-buttons"><button type="button" id="info-close" class="primary">Close</button></div>
+</dialog>
+<dialog id="prompt" aria-labelledby="prompt-title" aria-describedby="prompt-body">
+  <h2 id="prompt-title"></h2>
+  <p id="prompt-offline" class="offline-bar" role="status" hidden>Reconnecting to the printer… The buttons work again once it is back. A press now is not sent and not kept for later; whatever runs on the printer carries on.</p>
+  <div id="prompt-body"></div>
+  <!-- The camera XY dialogs: the Camera tab's view, moved in (js/camera.js) -->
+  <div id="prompt-cam" hidden></div>
+  <div id="prompt-groups"></div>
+  <div id="prompt-buttons" class="prompt-buttons"></div>
+  <div id="prompt-footer" class="prompt-footer"></div>
+  <!-- A routine that runs from here (js/app.js, progress): the dialog stays
+       open and shows what it does, errors, and hands over to the next prompt -->
+  <div id="prog" class="prog" hidden>
+    <p id="prog-now" class="prog-now" role="status"></p>
+    <progress id="prog-bar" class="prog-bar" aria-labelledby="prog-now"></progress>
+    <p id="prog-time" class="hint prog-time"></p>
+    <h3 class="prog-log-h" id="prog-log-h">What It Is Doing</h3>
+    <ol id="prog-log" class="prog-log" aria-labelledby="prog-log-h" aria-live="polite" aria-relevant="additions text"></ol>
+    <div id="prog-err" class="prog-err" role="alert"></div>
+    <div class="prompt-buttons prog-buttons">
+      <button type="button" id="prog-retry" class="primary" hidden></button>
+      <button type="button" id="prog-console">Open the Console tab</button>
+      <button type="button" id="prog-close">Hide</button>
+    </div>
+    <div id="prog-stops" class="prog-stops">
+      <button type="button" id="prog-indx-stop">Stop the calibration, heater off</button>
+      <button type="button" id="prog-estop" class="estop">Emergency stop</button>
+      <p class="hint">Stop the calibration ends a measuring run that works in rounds, such as CAL_Z or the soak curve (INDX_STOP). Emergency stop halts Klipper at once (M112): afterwards the printer needs FIRMWARE_RESTART and homing.</p>
+    </div>
+  </div>
+</dialog>
+
+<script src="js/vision.js"></script>
+<script src="js/moonraker.js"></script>
+<script src="js/livepos.js"></script>
+<script src="js/homing.js"></script>
+<script src="js/statusgate.js"></script>
+<script src="js/cfgread.js"></script>
+<script src="js/printlock.js"></script>
+<script src="js/prereq.js"></script>
+<script src="js/app.js"></script>
+<script src="js/scanner.js"></script>
+<script src="js/moreinfo.js"></script>
+<script src="js/savebar.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/viz.js"></script>
+<script src="js/homeviz.js"></script>
+<script src="js/tooledit.js"></script>
+<script src="js/use.js"></script>
+<script src="js/stepedit.js"></script>
+<script src="js/setlogic.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/toolmgr.js"></script>
+<script src="js/settab.js"></script>
+<script src="js/help.js"></script>
+<script src="js/slicer-content.js"></script>
+<script src="js/slicer.js"></script>
+<script src="js/printstart.js"></script>
+<script src="js/notify.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/dash.js"></script>
+<script src="js/fold.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 793.02 705.75" role="img">
+<style>
+path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.n{stroke:#333333}.a{stroke:#D71920}.c{stroke:#8a96a0}.d{stroke:#8a96a0;stroke-dasharray:11.5 7.7}
+.o{stroke-width:3.97}.i{stroke-width:1.66}
+.co{fill:none;stroke:#333333;stroke-width:1.66}
+.cl{stroke:#333333;stroke-width:1.66;fill:none}
+.ct{fill:#333333;font:600 16.2px Arial,Helvetica,sans-serif;text-anchor:middle}
+@media (prefers-color-scheme: dark){
+.n{stroke:#d0d5da}.a{stroke:#FF5A5F}.c{stroke:#8a96a0}.d{stroke:#8a96a0}
+.co,.cl{stroke:#d0d5da}.ct{fill:#d0d5da}
+}
+</style>
+<path class="c o" d="M76.51 512.87L716.51 512.87"/>
+<path class="a i" d="M340.03 404.44L338.77 402.26L338.33 399.77L338.33 388.07L339.10 384.80L341.26 382.23L344.34 380.90L354.14 379.18L357.22 377.85L359.37 375.28L360.15 372.01L360.15 76.51M452.99 404.44L445.96 412.82M440.39 415.42L352.63 415.42L349.55 414.74L347.06 412.82M404.22 454.17L425.60 428.69L367.42 428.69L367.42 415.42M389.91 454.69L403.10 454.69L389.91 454.69L388.80 454.17"/>
+<path class="a o" d="M432.87 76.51L432.87 372.01L433.31 374.50L434.57 376.69L436.51 378.31L438.88 379.18L448.68 380.90L451.05 381.77L452.99 383.39L454.25 385.58L454.69 388.07L454.69 399.77L454.25 402.26L452.99 404.44M347.06 412.82L340.03 404.44M445.96 412.82L443.46 414.74L440.39 415.42M425.60 415.42L425.60 428.69M388.80 454.17L367.42 428.69"/>
+<path class="cl" d="M220.20 373.32L396.51 454.69"/>
+<circle class="co" cx="207.42" cy="367.42" r="14.08"/>
+<text class="ct" x="207.42" y="373.33">1</text>
+<path class="cl" d="M678.40 589.33L614.69 512.87"/>
+<circle class="co" cx="687.42" cy="600.15" r="14.08"/>
+<text class="ct" x="687.42" y="606.06">2</text>
+</svg>

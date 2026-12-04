@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INDX Card</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- The INDX dashboard card: shown inside Mainsail's (or Fluidd's) webcam
+     panel as an "iframe" webcam named INDX, which install.sh and the INDX
+     Moonraker extension's repair add. Kept small: the head, each tool,
+     what needs attention, change tool and park, and a link to the full page.
+     Same Moonraker client as the full page (js/moonraker.js). -->
+<style>
+@font-face { font-family: "Titillium Web"; font-weight: 400; font-display: swap; src: url("fonts/titillium-web-400.woff2") format("woff2"); }
+@font-face { font-family: "Titillium Web"; font-weight: 600; font-display: swap; src: url("fonts/titillium-web-600.woff2") format("woff2"); }
+:root {
+  /* dark, like Mainsail's and Fluidd's default theme; ?theme=light for light */
+  --bg: #121a1f; --surface: #1d272d; --text: #e5e5e4; --muted: #a9b4ba;
+  --border: #5c6a72; --primary: #d71920; --primary-text: #ffffff;
+  --stop: #ff6b6b; --ok: #4cc38a; --todo: #7fb0e6; --accent: #ffaa00;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #ffffff; --surface: #f2f2f2; --text: #333333; --muted: #4f5a60;
+  --border: #6c6c6c; --primary: #b5151b; --stop: #b0102c; --ok: #036e3c; --todo: #2e5f94;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 0.85rem/1.25 "Titillium Web", system-ui, sans-serif; padding: 6px 8px; overflow: auto; scrollbar-width: none; }
+/* no scrollbar inside the dashboard box; still scrolls when a printer has many tools */
+body::-webkit-scrollbar { display: none; }
+header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.brand { font-weight: 600; letter-spacing: 0.06em; border-left: 3px solid var(--primary); padding-left: 6px; }
+#head { font-weight: 600; }
+#state { color: var(--muted); margin-left: auto; }
+#attn { margin: 4px 0 0; padding: 3px 8px; border-radius: 4px; background: var(--surface); }
+#attn.stop { border-left: 3px solid var(--stop); }
+#attn.todo { border-left: 3px solid var(--todo); }
+#tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr)); gap: 5px; margin-top: 5px; }
+.tool { background: var(--surface); border: 1px solid transparent; border-radius: 6px; padding: 4px 7px; text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.tool:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool.on { border-color: var(--primary); }
+.tool .top { display: flex; align-items: center; gap: 5px; }
+.sw { width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid var(--border); flex: none; }
+.sw.none { background: repeating-linear-gradient(45deg, transparent 0 2px, var(--border) 2px 3px); }
+.tid { font-weight: 600; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.mat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.tag { font-size: 0.7rem; padding: 0 5px; border-radius: 3px; border: 1px solid var(--border); color: var(--muted); }
+.tag.head { border-color: var(--primary); color: var(--text); }
+.tag.frozen { border-color: var(--todo); color: var(--todo); }
+#ask { margin-top: 5px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; align-items: center; }
+button { font: inherit; border-radius: 4px; border: 1px solid var(--border); background: transparent; color: var(--text); padding: 3px 10px; cursor: pointer; }
+button.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+button:disabled { opacity: 0.45; cursor: default; }
+a { color: var(--text); }
+.full { margin-left: auto; }
+#conn { color: var(--muted); font-size: 0.75rem; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">INDX</span>
+  <span id="head">…</span>
+  <span id="state"></span>
+</header>
+<div id="attn" hidden></div>
+<div id="soak" class="row"><span id="soak-text" role="status" aria-live="polite"></span><button type="button" id="soak-skip" hidden>Skip soak</button></div>
+<div id="tools" role="list" aria-label="Tools"></div>
+<div id="ask" hidden></div>
+<div class="row">
+  <button type="button" id="park" hidden>Park</button>
+  <span id="conn">Connecting…</span>
+  <a class="full" href="./" target="_top">Open the INDX page</a>
+</div>
+<script src="js/moonraker.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  if (q.get('theme') === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  var $ = function (id) { return document.getElementById(id); };
+  var mr = new Moonraker('');
+  var state = {};
+  var picked = null;     // the tool whose change is being asked
+  var soakAsked = false;   // Skip soak was pressed
+  var SUB = {
+    save_variables: null,
+    print_stats: ['state'],
+    webhooks: ['state', 'state_message'],
+    extruder: ['temperature', 'target'],
+    'gcode_macro TOOL_POSITIONS': ['tool_count', 'no_heat_tools'],
+    'gcode_macro _INDX_STATE': ['rows', 'next_text', 'done', 'total'],
+    'gcode_macro _PICKUP_SEAT_FAIL': ['held'],
+    'gcode_macro PRIME_GRID': ['held', 'held_tool', 'held_why'],
+    'gcode_macro _INDX_LOCK_PAST': ['frozen'],
+    indx_clog: ['soak']
+  };
+
+  function merge(dst, src) {
+    Object.keys(src).forEach(function (k) {
+      if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k])) {
+        dst[k] = dst[k] || {};
+        Object.keys(src[k]).forEach(function (kk) { dst[k][kk] = src[k][kk]; });
+      } else dst[k] = src[k];
+    });
+  }
+  function o(name) { return state[name] || {}; }
+  function busy() {
+    var p = o('print_stats').state;
+    return o('webhooks').state !== 'ready' || p === 'printing' || p === 'paused';
+  }
+
+  function render() {
+    var v = (o('save_variables').variables) || {};
+    var n = +(o('gcode_macro TOOL_POSITIONS').tool_count || 0);
+    var noHeat = o('gcode_macro TOOL_POSITIONS').no_heat_tools || [];
+    var act = v.active_tool != null ? +v.active_tool : -1;
+    var ex = o('extruder');
+    $('head').textContent = act >= 0 ? 'T' + act + ' on the head' + (ex.target > 0 ? ', ' + Math.round(ex.temperature) + ' / ' + Math.round(ex.target) + ' °C' : '') : 'Head empty';
+    var wh = o('webhooks').state, ps = o('print_stats').state;
+    $('state').textContent = wh && wh !== 'ready' ? 'Klipper ' + wh : (ps || '');
+
+    // what needs attention: held tool changes or primes, stops, else the
+    // next setup step
+    var attn = '', kind = '';
+    if (+o('gcode_macro _PICKUP_SEAT_FAIL').held) { attn = 'A tool change is held: check the head, then RESUME.'; kind = 'stop'; }
+    else if (+o('gcode_macro PRIME_GRID').held) { attn = 'The print start prime is held (T' + o('gcode_macro PRIME_GRID').held_tool + '): see the INDX page.'; kind = 'stop'; }
+    else {
+      var rows = o('gcode_macro _INDX_STATE').rows || [];
+      var stop = rows.filter(function (r) { return r[0] === 'stop'; })[0];
+      if (stop) { attn = stop[1]; kind = 'stop'; }
+      else if (o('gcode_macro _INDX_STATE').next_text) { attn = 'Setup ' + (o('gcode_macro _INDX_STATE').done || 0) + ' of ' + (o('gcode_macro _INDX_STATE').total || 0) + '. Next: ' + o('gcode_macro _INDX_STATE').next_text; kind = 'todo'; }
+    }
+    $('attn').hidden = !attn;
+    $('attn').textContent = attn;
+    $('attn').className = kind;
+
+    // the print start bed soak: minutes left, and Skip soak (Moonraker
+    // /server/indx/soak/skip, which does not wait for the running macro)
+    var sk = o('indx_clog').soak || {};
+    if (!sk.active) soakAsked = false;
+    var m = Math.ceil((+sk.left || 0) / 60);
+    var st = !sk.active ? '' : (sk.skip || soakAsked) ? 'Skipping the bed soak.' : 'Soaking the bed: ' + (m > 1 ? m + ' min left.' : 'less than a minute left.');
+    if ($('soak-text').textContent !== st) $('soak-text').textContent = st;
+    $('soak-skip').hidden = !st || !!sk.skip || soakAsked;
+
+    var box = $('tools');
+    box.textContent = '';
+    for (var i = 0; i < n; i++) {
+      var mat = v['t' + i + '_material'] || '', col = v['t' + i + '_color'] || '';
+      var temp = +v['t' + i + '_temp'] || 0, name = v['t' + i + '_name'] || '';
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tool' + (i === act ? ' on' : '');
+      b.setAttribute('role', 'listitem');
+      b.dataset.tool = i;
+      var top = document.createElement('div'); top.className = 'top';
+      var sw = document.createElement('span');
+      sw.className = 'sw' + (/^[0-9a-f]{6}$/i.test(col) ? '' : ' none');
+      if (/^[0-9a-f]{6}$/i.test(col)) sw.style.background = '#' + col;
+      top.appendChild(sw);
+      top.appendChild(Object.assign(document.createElement('span'), { className: 'tid', textContent: 'T' + i }));
+      if (name) top.appendChild(Object.assign(document.createElement('span'), { className: 'name', textContent: name }));
+      b.appendChild(top);
+      b.appendChild(Object.assign(document.createElement('div'), { className: 'mat',
+        textContent: noHeat.indexOf(i) >= 0 ? 'no heating' : mat ? mat + (temp ? ' ' + temp + ' °C' : '') : 'empty' }));
+      var tags = document.createElement('div'); tags.className = 'tags';
+      if (i === act) tags.appendChild(Object.assign(document.createElement('span'), { className: 'tag head', textContent: 'on head' }));
+      if (i === act && +o('gcode_macro _INDX_LOCK_PAST').frozen) tags.appendChild(Object.assign(document.createElement('span'), { className: 'tag frozen', textContent: 'frozen' }));
+      if (tags.childNodes.length) b.appendChild(tags);
+      b.setAttribute('aria-label', 'T' + i + (name ? ' ' + name : '') + ', ' + (mat || 'empty') + (i === act ? ', on the head' : ''));
+      b.addEventListener('click', onTool);
+      box.appendChild(b);
+    }
+    var park = $('park');
+    park.hidden = act < 0;
+    park.disabled = busy();
+    if (picked != null) ask(picked);
+  }
+
+  function onTool(e) {
+    var t = +e.currentTarget.dataset.tool;
+    var v = (o('save_variables').variables) || {};
+    if (t === +(v.active_tool != null ? v.active_tool : -1)) { picked = null; $('ask').hidden = true; return; }
+    picked = t;
+    ask(t);
+  }
+
+  function ask(t) {
+    var a = $('ask');
+    a.textContent = '';
+    a.hidden = false;
+    var b = busy();
+    a.appendChild(document.createTextNode(b ? 'Not while printing or while Klipper is not ready.' : 'Change to T' + t + '?'));
+    if (!b) {
+      var yes = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Change to T' + t });
+      yes.addEventListener('click', function () { run('_INDX_CHANGE_TOOL TOOL=' + t); });
+      a.appendChild(yes);
+    }
+    var no = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Cancel' });
+    no.addEventListener('click', function () { picked = null; a.hidden = true; });
+    a.appendChild(no);
+  }
+
+  function run(cmd) {
+    picked = null;
+    $('ask').hidden = true;
+    $('conn').textContent = cmd + '…';
+    mr.gcode(cmd).then(function () { $('conn').textContent = 'Done: ' + cmd; },
+      function (e) { $('conn').textContent = cmd + ': ' + e.message; });
+  }
+  $('soak-skip').addEventListener('click', function () {
+    var b = this;
+    b.disabled = true;
+    mr.call('server.indx.soak.skip').then(function () { soakAsked = true; },
+      function (e) { $('conn').textContent = 'Could not skip the soak: ' + e.message; })
+      .then(function () { b.disabled = false; render(); });
+  });
+  $('park').addEventListener('click', function () {
+    var a = $('ask');
+    a.textContent = '';
+    a.hidden = false;
+    a.appendChild(document.createTextNode('Park the tool on the head?'));
+    var yes = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Park' });
+    yes.addEventListener('click', function () { run('PARK_TOOL'); });
+    var no = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Cancel' });
+    no.addEventListener('click', function () { a.hidden = true; });
+    a.appendChild(yes); a.appendChild(no);
+  });
+
+  mr.on('state', function (s) {
+    $('conn').textContent = s === 'open' ? '' : s === 'connecting' ? 'Connecting…' : 'Not connected';
+    if (s === 'open') mr.subscribe(SUB).then(function (r) { merge(state, r.status || {}); render(); },
+      function (e) { $('conn').textContent = 'Klipper: ' + e.message; });
+  });
+  mr.on('notify_status_update', function (p) { merge(state, p[0] || {}); render(); });
+  mr.on('notify_klippy_ready', function () { mr.subscribe(SUB).then(function (r) { merge(state, r.status || {}); render(); }); });
+  mr.connect();
+})();
+</script>
+</body>
+</html>

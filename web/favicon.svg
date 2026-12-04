@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-0.6 -2.09 45.22 45.22">
+  <!-- Bondtech ring symbol, path data verbatim from Bondtech_Logo_Color.svg.
+       Full colour in light themes, the all-white high-contrast version in dark themes. -->
+  <defs>
+    <linearGradient id="linear-gradient" x1="22.09" y1="12.46" x2="31.21" y2="35.36" gradientUnits="userSpaceOnUse"><stop offset=".26" stop-color="#9b1f14" /><stop offset=".49" stop-color="#b72619" /><stop offset=".92" stop-color="#e93423" /></linearGradient>
+    <linearGradient id="linear-gradient-2" x1="9.79" y1="-2.02" x2="21.78" y2="20.62" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="#414347" /><stop offset=".54" stop-color="#7d8085" /><stop offset=".93" stop-color="#afb2b7" /></linearGradient>
+    <linearGradient id="linear-gradient-3" x1="19.52" y1="16.66" x2="36.52" y2="42.88" xlink:href="#linear-gradient-2" />
+    <linearGradient id="linear-gradient-4" x1="17.96" y1="3.57" x2="24.02" y2="18.97" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="#9b1f14" /><stop offset=".38" stop-color="#b72619" /><stop offset=".92" stop-color="#e93423" /></linearGradient>
+  </defs>
+  <style>
+    .cls-1 { fill: url(#linear-gradient-2); fill-rule: evenodd; }
+    .cls-2 { fill: url(#linear-gradient-3); fill-rule: evenodd; }
+    .cls-3 { fill: url(#linear-gradient-4); fill-rule: evenodd; }
+    .cls-4 { fill: url(#linear-gradient); fill-rule: evenodd; }
+    @media (prefers-color-scheme: dark) {
+      path { fill: #fff; }
+    }
+  </style>
+  <path class="cls-4" d="M35.65,12.8c-1.31.19-2.54.4-3.74.61,2.58,3.32,3.11,7.02,1.34,9.26-2.33,2.94-7.84,2.42-12.29-1.15-1.48-1.19-2.72-2.64-3.58-4.17-2.6.98-4.78,1.97-6.68,2.85,1.49,2.56,3.58,4.98,6.07,6.98,7.76,6.24,17.34,7.14,21.4,2.01,3.13-3.97,2.12-10.55-2.53-16.4Z" />
+  <path class="cls-1" d="M0,20.26c.75,1.52,1.54,2.99,2.37,4.42.43-.23.83-.45,1.27-.68-2.22-2.01-3.64-3.74-3.64-3.74ZM20.32,2.06c-1.34-.02-2.13.11-2.13.11,0,0,11.21.36,18.92,10.4.65-.11,1.23-.21,1.85-.31C32.23,3.41,24.11,2.12,20.32,2.06ZM7.12,22.18c.36-.18.71-.37,1.07-.55C.22,8.58,3.83,1.19,16.42,1.44c1.81-.53,4.33-.59,6.77-.43C-1.65-3.97-3.21,10.44,7.12,22.18Z" />
+  <path class="cls-2" d="M3.64,24c-.44.23-.84.45-1.27.68,5.48,9.41,12.93,16.46,25.35,16.37,16.84,0,13.57-16.55,13.57-16.55,0,0,1.44,11.87-11.16,11.65-10.78-.19-15.98-5.97-15.98-5.97,0,0-2.89-.48-7.03-3.37-1.3-.91-2.47-1.88-3.48-2.8ZM8.19,21.63c-.36.18-.71.37-1.07.55,2.51,3.12,4.91,5.2,4.91,5.2,0,0-1.88-2.45-3.84-5.75ZM38.97,12.25c-.63.11-1.21.2-1.85.31.31.4.61.81.91,1.25,7.7,11.26,4.62,21.37,4.62,21.37,0,0,4.36-11.05-2.47-21.26-.39-.59-.8-1.14-1.2-1.67Z" />
+  <path class="cls-3" d="M18.14,3.29c-3.46-.04-6.31,1.13-8.04,3.32-2.61,3.3-2.37,8.47.61,13.59,1.9-.88,4.07-1.86,6.68-2.85-1.63-2.89-1.73-5.78-.26-7.64,2.34-2.94,7.84-2.42,12.29,1.15.94.76,1.79,1.62,2.5,2.54,1.19-.22,2.43-.42,3.74-.61-1.2-1.51-2.6-2.93-4.15-4.18-4.14-3.33-9.03-5.28-13.36-5.34Z" />
+</svg>

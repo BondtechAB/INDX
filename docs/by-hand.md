@@ -1,0 +1,35 @@
+# Taking a Tool Off by Hand and Setting the Latch Record
+
+How to take a tool off the head by hand, and how to tell INDX where the latch is when it is not where INDX says. The commands are listed in [commands.md](commands.md#by-hand-and-recovery).
+
+## Taking a Tool Off by Hand
+
+The latch only homes and opens with a magnet on the head's activation button, the spot where a dock's magnet touches the head. In a dock the dock's magnet is that magnet. Away from a dock, hold a magnet there while the latch moves: any magnet in the right orientation, or another tool, whose two magnets are in the right orientation.
+
+<!-- illustration: the button's position is inferred, to be confirmed -->
+![Front view of the head with a tool seated in it, seen from the dock side. A small red mark on the left side of the head's front shows where the activation button is.](img/activation-button.svg)
+
+*The head seen from the dock side. The red mark is the activation button, where a magnet has to be.*
+
+The question `INDX_RELEASE_TOOL_BY_HAND` asks (Take the Tool Off by Hand) lists the steps with the magnet first.
+
+After [the latch at rest](tool-change-checks.md#the-latch-at-rest-full-install) has closed the empty latch, `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1` does not move it: it asks (Open the Latch by Hand) with the magnet step, and its button runs `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1 MAGNET=1`. That opens the latch and homes it. Only when the homing finds the stop is the latch recorded open; otherwise it stays recorded closed and the question comes again (`INDX > The latch did not open ...`): keep the magnet on the button through the open and the homing. Measuring a dock, the load cell calibration and the latch homing calibration, which open the latch first, ask the same.
+
+**Nothing moves while your hands are at the head.** When a routine opened the latch to go on (measuring a dock, the load cell calibration, the latch homing calibration), it does not go on by itself once the latch is open: the Hands Away From the Head dialog says to take the tool (or the magnet) off and to keep your hands away from the head, and only its Go on button goes on. Close stops there; the console shows the command that goes on. <!-- EL-SET-066 -->
+
+**A hot tool is never released into a hand.** `INDX_RELEASE_TOOL_BY_HAND` (every dialog's Open latch button goes through it) first cools a nozzle over 72 °C, or one with the heater on, to 70 °C (heater off, part fan on, or by itself without one), then asks again; the latch never opens by itself after the wait. The question then says the nozzle is still warm: hold the tool by its body, not the nozzle. Parking a hot tool in its dock is a normal tool change and does not wait.
+
+## When the Latch Is Not Where INDX Says It Is
+
+The next pickup goes by INDX's record of the latch, locked or open. After a tool change that was cut off, with the head empty and the latch closed, set it before the next `G28` or tool change: `INDX_LATCH_BY_HAND` (the INDX page: Head: by hand, The latch is not where INDX says it is) sets the record when the head is empty, and moves nothing.
+
+| Answer | What the next pickup does |
+|---|---|
+| `STATE=locked`, whenever you are not sure | Opens the latch at the dock first, where the dock's magnet sits on the activation button, before the head goes in; with the full install it then homes the latch there. That costs an open move, nothing else. |
+| `STATE=open` (asks first and says what a wrong answer does) | INDX Macros: no latch sensing, the next pickup drives straight in. Full install: the latch is recorded open but not homed, so the next pickup homes it in the dock, as after a restart, without opening it first. |
+
+A wrong record is only dangerous one way: open when the latch is closed, as the next pickup then drives a closed latch into the dock. Both are refused while a print is running or paused, while a tool change or a homing runs, and with a tool recorded on the head. A tool with its latch open is not held, so the dialog then offers the commands that record or lock it (`INDX_SEAT_TOOL_BY_HAND`), take it off (`INDX_RELEASE_TOOL_BY_HAND`) or record the head empty (`INDX_FORGET_TOOL`, which asks about the latch too).
+
+---
+
+*This documentation can contain errors and may not match your machine: see [About This Documentation](../README.md#about-this-documentation). Found an error? Open an issue on [github.com/BondtechAB/INDX](https://github.com/BondtechAB/INDX) or tell us on [Discord](https://discord.gg/XDX9jDXN6e).*

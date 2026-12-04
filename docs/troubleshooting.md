@@ -1,0 +1,249 @@
+# Troubleshooting: Stop Messages and What to Do
+
+The stop messages that come with a table of what to do, and the print start and cancel cases, each under a heading that names the situation, in the order you meet them: after the print start, at a pickup, at a park, at G28, and when you cancel.
+
+The INDX page's Help tab is a guided troubleshooter for 22 problems; a pasted error message finds the right one. Below are the cases it does not walk through. For a message that may be normal in this beta, see [docs/beta-known-issues.md](beta-known-issues.md).
+
+Problems with the hardware, the connection to the INDX board and the first setup (a board that does not connect, the extruder direction, a nozzle that does not heat, a jam) are in [troubleshooting-hardware.md](troubleshooting-hardware.md).
+
+## Contents
+
+- [First Layer Too High After the Print Start](#first-layer-too-high-after-the-print-start)
+- [Re-Zero Shift Is Large](#re-zero-shift-is-large)
+- [A Pickup Fails the Seat Check](#a-pickup-fails-the-seat-check)
+- [A Pickup Stops After the Peel](#a-pickup-stops-after-the-peel)
+- [The Half-Seated Interlock](#the-half-seated-interlock)
+- [The Latch Homing Finds No Stop](#the-latch-homing-finds-no-stop)
+- [No Automatic Retry](#no-automatic-retry)
+- [A Tool Left Hanging on the Head](#a-tool-left-hanging-on-the-head)
+- [The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter](#the-heater-soft-stop-the-heater-model-expects-the-nozzle-hotter)
+- [A Tool Touches the Bed Lower Than Its Saved Z Offset](#a-tool-touches-the-bed-lower-than-its-saved-z-offset)
+- [G28 with a Frozen Reference Tool](#g28-with-a-frozen-reference-tool)
+- [Camera On The Bed?](#camera-on-the-bed)
+- [The Load Cell Calibration Finds Almost No Force](#the-load-cell-calibration-finds-almost-no-force)
+- [A Macro of Your Own Has an INDX Macro's Name](#a-macro-of-your-own-has-an-indx-macros-name)
+- [Cancel Does Not Stop the Print](#cancel-does-not-stop-the-print)
+- [What Is Locked During a Print](#what-is-locked-during-a-print)
+
+## First Layer Too High After the Print Start
+
+The tip carried residue into the re-zero. Check it with a camera if you have one, or with the [residue check](z-reference.md#residue-check-against-a-cold-clean-tool). Make sure `PRIME_CLEAN` includes the cold wipe.
+
+## Re-Zero Shift Is Large
+
+Compare the two `re-zero` lines in the console. A shift inside the noise band is reported and not applied.
+
+| The two lines show | It points to |
+|---|---|
+| Both small, within about 0.01 mm of each other | A clean run |
+| A large shift in pass 1 that pass 2 does not repeat | Residue |
+| A large shift in both | The tool's CAL_Z offset, or bed growth after G28 |
+
+## A Pickup Fails the Seat Check
+
+A pickup locks the latch on the tool in its dock and pulls it out; then the seat check weighs it. A tool that passes: `T<n> seated: load cell <g> g against the empty head`. When the check fails, INDX turns the heater off and decides from the reading where the tool is:
+
+| Case | What INDX does, and what to do |
+|---|---|
+| **Not seated, the tool stayed in its dock** | `T<n> did not seat ... The pickup may have pulled T<n> partly out of its dock`. The head is recorded empty. Push the tool fully back into its dock by hand, then try again. |
+| **Possibly on the head, badly seated:** the latch clamped but the weight is low, or the lock ran to its travel limit while the weight says a tool is there | The tool stays recorded on the head, so the next move parks it instead of driving a loaded head into another dock. |
+| **A reading the wrong way** (signed seat check): as much force the other way is something pressing on the head or a caught tool | Stop. |
+| **Over-force:** an empty tool whose lock read more than 1.5 times its own clamp (`latch_over_force_mult`; a normal close peaks at about its clamp; before the clamp is calibrated, more than 4000 g) pressed on something instead of clamping the tool | Stop. Most often the tool still has filament in its gears although it is recorded empty (the close of an empty tool does not stop on a force rise): record it with `INDX_SET_MATERIAL TOOL=<n> TYPE=<material>`. Loaded tools are left out: frozen filament pushes a lock to several kg. |
+| **Loose tool:** a failed check that still weighs the tool's loose level or more the seated way: a tool hangs on the head, loosely caught | Stop, the tool stays recorded on the head. |
+
+In the last four cases INDX also sets the [half-seated interlock](#the-half-seated-interlock).
+
+## A Pickup Stops After the Peel
+
+<!-- [EL-TC-012] [EL-TC-137] -->
+**What you see.** With the full install a pickup stops out of the dock with `T<n>: after the peel the load cell reads <g> g against the empty head, under 26 % of its spring force (<g> g)`. The heater is off and the tool is kept as on the head, with the latch in mesh and not locked.
+
+**Why.** The latch closes in the dock only until the clamp has started, and the head pulls the tool out (the peel). Standing still out of the dock the tool must hold a share of its spring force before the latch locks it. A tool the dock pulled partly out, or one that hangs loose, holds little or nothing.
+
+**What to do.** Look at the tool. When it sits square and tight on the head, `PARK_TOOL` parks it and the next pickup tries again. When it tilts, hangs or moves when you touch it, hold it, run `INDX_RELEASE_TOOL_BY_HAND` and put it in its dock.
+
+**After another tool's park.** On some printers a park leaves the load cell reading several hundred grams off, and that lets go when the next tool clamps, so the hold of a healthy tool reads short by it. The limit comes down by the shift the park left, and the pickup's line then says `The park before left the load cell shifted <g> g, so the hold was held to <g> g, not <g> g`. A stop text that reads `under <g> g (its limit of <g> g less the <g> g the park before left the load cell shifted by)` is a hold that was short even so. A pickup that stopped this way on an earlier build with a tool that sat tight was this shift: send a support bundle if it still happens.
+
+## The Half-Seated Interlock
+
+The interlock (`seat_suspect`) holds the printer until someone has looked at the head: `G28 Z`, `CHANGE_TOOL` and `PARK_TOOL` refuse with `T<n> may be half seated or loose on the head after a failed pickup or park. Look at the head first.` The stop and the refusal each open a dialog with these choices as buttons. It survives a restart, and the next passed seat check clears it too.
+
+| You see | Clear it with |
+|---|---|
+| The tool fully on | `INDX_SEAT_TOOL_BY_HAND TOOL=<n> LOCKED=1` (`FORCE=1` locks a loose one) |
+| A tool to take off | `INDX_RELEASE_TOOL_BY_HAND` |
+| No tool on the head | `INDX_FORGET_TOOL` |
+
+## The Latch Homing Finds No Stop
+
+<!-- [EL-TC-138] [EL-TC-139] -->
+**What you see.** With the full install a park, a pickup or `INDX_CAL_LATCH` says the latch homing found no stop, or that it did not run.
+
+| The message says | Why, and what to do |
+|---|---|
+| `The latch homing needs <mm/s> mm/s, but [extruder] allows only <mm/s> mm/s for moves of the extruder alone` (at the start), or `The latch homing did not run` | The latch homing reads StallGuard only at 80 % of its speed or more. Klipper takes the limits for moves of the extruder alone from `nozzle_diameter` under `[extruder]` when `max_extrude_only_velocity` and `max_extrude_only_accel` are not set. Check `nozzle_diameter` (0.04 where 0.4 was meant holds the latch under 1 mm/s), or set the two limits, then restart. |
+| `INDX_CAL_LATCH: the latch is not at its open position (its homing found no stop)` | A latch that is closed opens and homes only with a magnet on the activation button, which a dock gives. With the head out of a dock: pick up a tool and run `INDX_CAL_LATCH` again (it parks that tool first, and the park homes the latch in the dock), or hold a magnet, or another tool's magnets, on the button while it homes. |
+| `its homing found a stop <mm> mm into its search, not trusted` | The stop came outside the band where the opening stop is expected. Something else stopped the latch: look at the latch and the tool in the dock. |
+| A park or pickup in a dock finds no stop, with the limits in order | Run `INDX_CAL_LATCH` so the homing gets a threshold of its own. If it still finds none, send a support bundle. |
+
+## No Automatic Retry
+
+A pickup that touched the tool without clamping it can pull it partly out of its dock, and a second attempt would drive into it.
+
+| When | A failed pickup |
+|---|---|
+| During a print | Pauses the print with the heater off. RESUME redoes the tool change once you have dealt with it. For holds at print start, see [When the Print Start Holds](../README.md#when-the-print-start-holds). |
+| Outside a print | Stops. |
+| Inside G28 (the reference tool fetch) | Always stops, so the print start stops with it. |
+| In sport or race mode | Switches to normal tool change speed and says so. It stays normal, also after a restart, until you choose the mode again. |
+
+## A Tool Left Hanging on the Head
+
+A park that missed its dock (the head off in X or Y: lost steps, a wrong X/Y home) can open the latch with the tool still on the head, hanging unclamped. <!-- EL-TC-075, EL-TC-097, EL-TC-098 --> The park check cannot see that, since such a tool reads like an empty head, but the latch homing can: a good park finds the stop at once, while an open that ran against a hanging tool lost steps and the stop comes further in.
+
+**When it stops.** A park's latch homing that finds its stop outside the band, or finds no stop once `INDX_CAL_LATCH` has set its threshold, stops right after the exit, before the head goes anywhere else: heater off, the tool still recorded on the head, the [half-seated interlock](#the-half-seated-interlock) set, and `T<n> may still hang on the head: the park's latch homing, in the dock before the exit, found its opening stop <mm> mm into its search ...`. Look at the head:
+
+| You see | Do this |
+|---|---|
+| A tool hanging on the head | Hold it and run `INDX_RELEASE_TOOL_BY_HAND`, then put it in its dock by hand. |
+| The tool in its dock and the head empty | `INDX_FORGET_TOOL`. |
+
+Then `G28 X Y` before the next tool change.
+
+**When the homing made the lost steps up** (the stop later than the band but inside the latch travel), the latch is open and homed, but a park that missed its dock looks the same. So INDX first checks the head for a tool, in about two seconds and only after lost steps: out of the dock it closes the latch with the load cell watching, the way a pickup senses the clamp.
+
+| Result | What happens |
+|---|---|
+| Nothing clamps up to the lock limit | The head is empty. The latch goes back open and the park goes on, with a console line that counts how often this tool's unlock has run short (`T<n> park: nothing clamped ... the head is empty`). If it keeps happening, look at that dock and at the tool's latch. |
+| A clamp | INDX holds the tool there (latch in mesh, not locked) and stops with `T<n> is still on the head ...`. Hold the tool, `INDX_RELEASE_TOOL_BY_HAND`, put it in its dock by hand, then `G28 X Y`. |
+
+Without a load cell reading, or when the homing found no stop, INDX stops as above without this check.
+
+It costs no time of its own: the homing runs anyway. It does not run after a park that opened the latch from a measured lock (no homing there), in race mode or without the full install; there the pickup position check and a dock sensor are what can still catch it.
+
+## The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter
+
+**What you see:** the print pauses with a line like `INDX heat watch: extruder reads 219.6 C, at its target of 220 C, but the heater model expects it 40.9 C hotter (260.5 C) for the power it is giving. The model does not fit this filament or fan.` The nozzle is fine: it holds its target.
+
+"Below its heater model" means this: Kalico's INDX heater predicts the nozzle temperature from the power it gives, the tool, the filament and the part fan, and the reading is lower than that prediction by the gap in the message. The model is not a second target, so a model temperature far above the target is not what the nozzle does. It only means the model's filament or fan values do not fit what you print. INDX pauses when the gap reaches 40 °C, 10 °C before Kalico itself would shut the printer down at 50 °C. From 35 °C it warns once and the print goes on.
+
+**What to do, in this order:**
+
+1. Measure the filament of the tool on the head: `LOAD_FILAMENT TOOL=<n> MEASURE=1` (the message names the tool). It measures the filament's heat capacity and saves it for that tool. Without it the model uses the preset of the material, or nothing.
+2. If the message names `INDX_CAL_FAN`, run it too (about 15 minutes, the bed clear). It measures what the part fan takes from the nozzle.
+3. When the message says the filament and the part fan are both measured, check the heater, its thermistor and the tool's coupling.
+
+When the reading is far below the target instead (a tool that heats up slower than its model expects), the message says so and names the same fixes in the same order: the filament and the part fan first, the heater, its thermistor and the tool's coupling once both are measured. `RESUME` reheats. The rules and limits: [When It Pauses](tool-change-checks.md#when-it-pauses).
+
+## A Tool Touches the Bed Lower Than Its Saved Z Offset
+
+<!-- [EL-PRI-063] -->
+**What you see.** A print start is held, or a Z check outside a print stops, with `T<n> still touches the bed <mm> mm lower than its saved Z offset after an extra clean, and its taps do not agree` or `T<n> consistently touches the bed <mm> mm lower than its saved Z offset`.
+
+**Why.** Plastic on a nozzle makes it touch the bed higher, never lower, so cleaning that nozzle is not the fix. Lower points at one of these:
+
+| It points to | What to check |
+|---|---|
+| The Z home | Z was homed with plastic on the reference tool's nozzle, so every other tool touches low. Clean the reference tool. `INDX_SETTING MACRO=_INDX_REF_CLEAN VAR=enabled VALUE=1` turns on its clean before the Z home when it is off; the text says when it is. |
+| The tool's saved offset | Tools were moved between docks or a nozzle was changed: run `CAL_Z`. |
+| A tool or bed that moves | A tool loose on the head, a nozzle not tight, a bed that is not held down. |
+| The reference tool itself touching lower | Its own Z home had plastic on the nozzle that is gone since, or the bed sits lower here than at the Z homing spot. |
+
+**What to do.** Cancel, check those, and start the print again: the start homes Z again. A `RESUME` only starts the prime over against the same Z home. Outside a print, home Z again (`G28`) before the next try.
+
+A tool that touches higher keeps the advice to clean its nozzle.
+
+## G28 with a Frozen Reference Tool
+
+Z homes with the reference tool, which is usually loaded, so G28 has its own way out instead of the plain stop:
+
+| Your machine has | G28 does |
+|---|---|
+| **A purge station** that can unfreeze a tool (an extension, calibrated and enabled) | Purges the tool at the station until the latch is past the release, shapes the tip, cools the nozzle to 70 °C with the part fan, then homes Z on the load cell. |
+| **An eddy scanner** (`[scanner_z_seek]`), or Z still homed | Z from the scanner only, then the push in the air 5 mm over the tool's purge lane slot, the tip shaping, the cooldown, and the normal load cell Z home. |
+| **Neither**, Z not known | The push in the air over the tool's purge lane slot at the blind hop height (Z is not moved), the tip shaping and the cooldown. Z is homed on the load cell, the reference clean runs on the bed now that Z is known, and Z is homed again. |
+
+- Inside a print (the print start's G28) only the push runs, no tip forming: the print start primes the tool next.
+- This runs whether or not the tool is flagged clean. A frozen plug cannot be pushed at the filament's glass transition (Tg), so the unfreeze runs at print temperature and flags the tool as needing cleaning, and the reference clean on the bed runs before the touch.
+- To avoid all of this, keep the reference tool unfrozen: the print end shapes its tip ([Tip Shaping](tip-forming.md#tip-shaping)), `INDX_TIP_SHAPE` does it by hand, or unload it.
+
+**Unfreeze, then the clean while still hot.** When the reference clean follows (the setting on, the tool loaded and not flagged clean), the nozzle is not cooled in between: cooling first would let the filament ooze and set under the tip, and the clean's cold first tap would then stop the G28.
+
+- The heater stays at print temperature (`INDX > G28: T<n> is past the release: the heater stays at <temp> C, no cooldown before the reference clean`) and `PRIME_CLEAN` starts hot, so its prime and wipe on the bed take off whatever the station or the push left; only then does the nozzle cool to 70 °C for the load cell touch.
+- With no clean to follow (the setting off, the tool flagged clean, the purge lane off, no scanner with Z unknown) the nozzle cools right after the unfreeze.
+- The tool is past the release before any tap either way.
+
+For a frozen, dirty reference tool:
+
+1. `INDX > G28: T0 is 1.80 mm short of the release (frozen filament). Unfreezing it at the purge station ...`: the station's purge at print temperature carries the latch past the release, then the head goes back to the clearance line (a scanner or a homed Z: the push in the air over its slot instead).
+2. The heater stays at print temperature; Z from the scanner when it is not known yet.
+3. `PRIME_CLEAN ... HOT_START=1 DIRTY=1` in its purge lane slot: `PRIME_CLEAN: T0 starts hot ...`, the coast and wipe taps as hot taps (heater off, 100 g, read at the cold reference by the tool's expansion profile), then the prime, blob, coast, the retraction for the cooldown, the soft wipe on the way down, the cold wipe and check tap as always.
+4. Heater off, the part fan cools it to 70 °C, the load cell homes Z.
+
+## Camera On The Bed?
+
+<!-- [EL-CAL-023] -->
+**What you see.** A `G28` with Z, the soak measurement, the probe accuracy check or the Z offsets (`CAL_Z`) stops before anything moves with the dialog "Camera On The Bed?" and `<step> comes down on the bed at X<mm> Y<mm>, <mm> mm from where the camera stood at the last camera step`.
+
+**Why.** The nozzle camera stands on the bed, and a Z home or a Z tap that comes down on it breaks it. INDX notes the camera as on the bed when the head goes to it (a camera view, a camera calibration, saving the camera position) and keeps that note through restarts until you say the camera is off. While it is noted, anything that would come down within 40 mm of where the camera stood stops first.
+
+**What to do.** Take the camera off the bed, press "The camera is off the bed" (or run `INDX_CAM_OFF_BED`), and run the step again. If the camera was off already, the button is all it takes.
+
+A camera that stands more than 40 mm from the Z homing spot stops nothing, so that is the place for it.
+
+**Not covered.** A Z move by hand, a bed mesh, the gantry levelling's probe points, and a camera on the bed that INDX has never been sent to.
+
+## The Load Cell Calibration Finds Almost No Force
+
+<!-- [EL-LC-009] -->
+**What you see.** The load cell calibration against the latch spring (in the setup, or `INDX_CAL_LOADCELL`) stops with the dialog "Load Cell: Almost No Force". With INDX Macros, or before this check existed, the same thing ends in Klipper's own error: "Tare and Calibration readings are less than 1% different! Use more force when calibrating or a higher sensor gain."
+
+**Why.** The calibration locks the latch on a tool and takes the latch spring's force as the known force. Here the latch locked and the load cell hardly moved, so the spring's force did not reach it: the latch did not grip the tool. More force or a higher sensor gain is not the fix.
+
+**What to do.**
+
+1. Look at the tool on the head: is it fully on, and did the latch close on it?
+2. Look at the tool's pin, the small steel pin the latch catches: worn, bent or missing?
+3. Try another tool in its place. When that one calibrates, it is the first tool.
+4. When no tool calibrates, check that the load cell is connected, then the latch.
+
+Nothing is applied by a calibration that stops this way: the one in use, if there is one, stays.
+
+## A Macro of Your Own Has an INDX Macro's Name
+
+<!-- [EL-SET-081] -->
+**What you see.** `INDX_STATUS` or the setup warns "printer.cfg has its own LOAD_FILAMENT macro: Klipper runs it in place of INDX's of the same name", or a print stops before it heats with "printer.cfg has its own PRIME_CLEAN macro, which replaces INDX's". Before this check existed the sign was a load that did not record the tool as loaded and ended in "INDX_TIP_SHAPE: T<n> has no filament recorded".
+
+**Why.** Klipper merges two `[gcode_macro]` sections with the same name, option by option, and the one it reads last wins. A macro of your own after the INDX include lines keeps INDX's settings and runs your commands in place of INDX's, with no error.
+
+**What to do.**
+
+1. Run `INDX_MACRO_CHECK`. It lists each of your macros that replaces one of INDX's, with what it changes.
+2. Rename or remove yours in `printer.cfg` (or in the file it includes), then restart Klipper. A renamed macro still works under its new name.
+3. If you replaced it on purpose: `INDX_MACRO_CHECK OK=<name>`. INDX then no longer warns about it and a print start does not stop for it; what INDX's own macro did there is yours to do. `INDX_MACRO_CHECK OK=none` takes it back.
+
+`LOAD_FILAMENT` and `PRIME_LINE` are names many configs have. INDX's own loads (`INDX_LOAD`, `INDX_LOAD_ALL`, the menu) and the print's re-prime lines run inner macros, so they work either way; only the command `LOAD_FILAMENT` or `PRIME_LINE` itself runs yours. A print start stops only for a macro INDX's print flow runs itself: `PRIME_CLEAN`, `PRIME_GRID`, `PRINT_TOOLCHANGE`, `PARK_TOOL`, `TOOL_Z_MEASURE`, `ZERO_Z_CLEAR`, and `CHANGE_TOOL` with INDX Macros.
+
+A macro of your own that Klipper reads before INDX's is the other way round: INDX's commands run and yours are replaced. INDX works and cannot see it; rename yours if its command stopped doing what you wrote.
+
+## Cancel Does Not Stop the Print
+
+See the `CANCEL_PRINT` note in [Firmware notes](machine-and-host.md#firmware-notes).
+
+
+## What Is Locked During a Print
+
+While a print runs or is paused, INDX refuses the commands below. <!-- [EL-SET-061] --> The first-layer trim and the tool offsets stay live. An unload and recording a tool empty are refused only while the print runs; in a paused print they work.
+
+- Dock positions, the clearance line, the dock side and the tool clearance depth.
+- A tool's kind.
+- Reset all.
+- SAVE_CONFIG dialogs.
+- Calibrations and measuring steps.
+- Turning race mode on, and switching to or from stealth.
+
+A refused command changes nothing and says so in the console.
+
+---
+
+*This documentation can contain errors and may not match your machine: see [About This Documentation](../README.md#about-this-documentation). Found an error? Open an issue on [github.com/BondtechAB/INDX](https://github.com/BondtechAB/INDX) or tell us on [Discord](https://discord.gg/XDX9jDXN6e).*

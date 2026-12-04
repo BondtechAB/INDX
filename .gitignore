@@ -1,2 +1,2 @@
-# Editor workspace files
-*.code-workspace
+__pycache__/
+*.pyc
