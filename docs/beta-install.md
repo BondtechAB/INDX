@@ -212,7 +212,7 @@ git clone -b suite-beta https://github.com/BondtechAB/INDX.git ~/INDX-Suite
 bash ~/INDX-Suite/install.sh
 ```
 
-Use `install.sh --macros-only` instead (not as well) if you run INDX Macros. Then restart as in step 5. Your settings, calibrations and `indx.cfg` are not in that folder and are kept, and the setup does not start over.
+Use `install.sh --macros-only` instead (not as well) if you run INDX Macros. Then restart as in step 5. Your settings, calibrations and `indx.cfg` are not in that folder and are kept, and the setup does not start over. An extension you installed from the old folder (the prime bucket) is linked from the new one by the installer.
 
 If `moonraker.conf` has an `[update_manager indx]` section from an earlier git install, remove it before you run the installer: the installer then adds one for the new folder.
 

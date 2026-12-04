@@ -265,6 +265,21 @@ mkdir -p "$CONFIG_DIR/indx"
 # and a client that follows that include asks Moonraker for the folder (an error
 # in its log when it is missing), so it exists, empty, from the first install.
 mkdir -p "$CONFIG_DIR/indx/ext"
+# An extension's link made from another INDX folder (the closed beta's folder,
+# a renamed folder) points nowhere once that folder is gone, and
+# Klipper does not start on an include it cannot read: such a link moves to
+# the same extension in this folder.
+for l in "$CONFIG_DIR"/indx/ext/*.cfg; do
+  [ -L "$l" ] || continue
+  t="$(readlink "$l")"
+  case "$t" in "$REPO"/*) continue ;; esac
+  for e in "$REPO"/extensions/*/"$(basename "$l")"; do
+    [ -f "$e" ] || continue
+    case "$t" in
+      */extensions/"$(basename "$(dirname "$e")")"/"$(basename "$l")") ln -sfn "$e" "$l"; echo "  relinked $l (was $t)" ;;
+    esac
+  done
+done
 for f in "$REPO"/macros/*.cfg; do
   b="$(basename "$f")"
   [ "$b" = "indx.cfg" ] && continue
