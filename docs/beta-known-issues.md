@@ -10,6 +10,8 @@ Things beta testers see that look like faults but are not, and the known limits 
 - [Filament Walks Out After Many Cold Tool Changes](#filament-walks-out-after-many-cold-tool-changes)
 - [A Pickup Position Warning or Stop](#a-pickup-position-warning-or-stop)
 - [G28 With a Tool on the Head](#g28-with-a-tool-on-the-head)
+- [G28 Sees a Tool on an Empty Head](#g28-sees-a-tool-on-an-empty-head)
+- [A Machine Where Y Cannot Home Before X](#a-machine-where-y-cannot-home-before-x)
 - [G28 Stops Its Z Home: "Something Is Under the Nozzle"](#g28-stops-its-z-home-something-is-under-the-nozzle)
 - [INDX Macros on Mainline Klipper](#indx-macros-on-mainline-klipper)
 - [Stop Messages on INDX Macros Start With "Error evaluating"](#stop-messages-on-indx-macros-start-with-error-evaluating)
@@ -33,7 +35,9 @@ Things beta testers see that look like faults but are not, and the known limits 
 - [A Dock Measured at an Endstop (Sensorless Homing)](#a-dock-measured-at-an-endstop-sensorless-homing)
 - [Saved Y Positions After Shifting the Y Axis for the Clearance Line](#saved-y-positions-after-shifting-the-y-axis-for-the-clearance-line)
 - [Heater Model Has No Data for ABS With the Part Fan On](#heater-model-has-no-data-for-abs-with-the-part-fan-on)
+- [Heater Pauses on the One Tool With Another Nozzle Kind](#heater-pauses-on-the-one-tool-with-another-nozzle-kind)
 - [Moonraker Cannot Connect to Klipper After Switching to Kalico](#moonraker-cannot-connect-to-klipper-after-switching-to-kalico)
+- [Leftovers After Removing INDX by Hand](#leftovers-after-removing-indx-by-hand)
 
 ## Frozen Pickups Are Normal
 
@@ -86,6 +90,22 @@ Things beta testers see that look like faults but are not, and the known limits 
 **Why:** the sensorless X and Y home can stop a few mm early, most often with a tool on the head (a heavier head), on the first home after a restart or a cold night, or when it starts right at its stop. The reference touch after it catches that, and G28 homes once more from 30 mm out. Nothing goes near a dock in between.
 
 **What to do:** nothing when the second try passes. If G28 stops, turn the motors off (`M84`), move the head by hand to about the middle of the bed, then run `G28` again. When you can, park the tool before a G28 (`PARK_TOOL`) so the head is empty.
+
+## G28 Sees a Tool on an Empty Head
+
+**What you see:** with no tool on the head, `G28` stops with `Cannot home Z: the load cell reads <g> g in the seated direction ... but INDX has no tool on the head.`
+
+**Why:** the seat check weighs the head from the load cell calibration's zero, and that zero drifts with time and temperature. Within 10 minutes of a park, G28 weighs against that park's empty head instead, so drift no longer stops it there. After a restart, or later than 10 minutes after the last park, the calibration's zero is all it has.
+
+**What to do:** look at the head, then follow [G28 Sees a Tool on an Empty Head](troubleshooting.md#g28-sees-a-tool-on-an-empty-head). `INDX_FORGET_TOOL` does not help here. If it comes back within hours of a load cell calibration, send a support bundle.
+
+## A Machine Where Y Cannot Home Before X
+
+**What you see:** on your machine the head or a cable is in the way when Y homes before X is at a known place, and INDX homes Y first.
+
+**Why:** Y first is the default because it is the safe order with docks: the head leaves the dock row before X moves. INDX can home X first, with a confirmation from you whenever it cannot know that the head is clear of the docks.
+
+**What to do:** `INDX_SETTING MACRO=_INDX_HOME_AXIS VAR=order VALUE=xy`, and read [Homing](printer-cfg.md#homing) first: with X first, a G28 with Y not known moves nothing until you confirm that the head is clear of the docks, and a print that has to home in that state stops. Do not replace INDX's `[homing_override]` for this: your own moves go in `_INDX_XY_HOME_BETWEEN`. Two paths still home Y first whatever the setting: the second try after a failed reference touch, and the dock measurement without a prior G28.
 
 ## G28 Stops Its Z Home: "Something Is Under the Nozzle"
 
@@ -175,7 +195,7 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 **What you see:** `PRIME_CLEAN: the bed is <mm> mm lower than Z0 says. Re-home before priming.` again after a clean home, a print start that stops with `No trigger on probe after full movement` over the purge lane, or purge lines that do not stick.
 
-**Why:** the purge lane starts at the edge of the bed. On some beds the edge is lower than the bed (a sheet's rounded edge, a notch for a handle), and after shifting the Y axis for the clearance line the edge may not be exactly where Y 0 is.
+**Why:** the purge lane starts at the edge of the bed. On some beds the edge is lower than the bed (a sheet's rounded edge, a notch for a handle), and after shifting the Y axis for the clearance line the edge may not be exactly where Y 0 is. Before the first open beta update a raised first-layer trim gave the same message: it no longer does, and when the cold tap of the same run found the bed where Z0 says, the message names the hot tap instead of the bed edge.
 
 **What to do:** on the INDX page, Settings, Machine, Purge lane and print start, turn on "Keep a margin from the bed edge" (`prime_margin_enabled` in `indx.cfg`). The lane moves in by the margin below it.
 
@@ -183,7 +203,7 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 **What you see:** after a park, `T<n> park: the unlock ran <mm> mm short; the latch homing in the dock made it up. Checking that the head is empty ...`, the latch closes and opens once, and then either `T<n> park: nothing clamped ... the head is empty, T<n> is in its dock. The park goes on.` or a stop: `T<n> is still on the head ...`. Without a load cell reading, or when the latch homing found no stop at all, the stop reads `T<n> may still hang on the head ...`.
 
-**Why:** the latch did not open as far as it was driven: the unlock lost steps. That happens when a park misses its dock (the head off in X or Y) and the tool stays hanging on the head, and it can also happen when a tool or its dock makes the release heavy while the tool does go into its dock. The load cell cannot tell a tool hanging unclamped from an empty head. So from beta 6 the latch homing runs in the dock and makes the lost steps up there, and after the exit INDX closes the latch with the load cell watching: on an empty head nothing clamps, a tool on the head is clamped and held. The check takes about two seconds and runs only on such a park.
+**Why:** the latch did not open as far as it was driven: the unlock lost steps. That happens when a park misses its dock (the head off in X or Y) and the tool stays hanging on the head, and it can also happen when a tool or its dock makes the release heavy while the tool does go into its dock. The load cell cannot tell a tool hanging unclamped from an empty head. So from beta 6 the latch homing runs in the dock and makes the lost steps up there, and after the exit INDX closes the latch with the load cell watching: on an empty head nothing clamps, a tool on the head is clamped and held. The check takes about two seconds and runs only on such a park. When the latch homing in the dock finds no stop at all, it backs off and homes once more before anything stops; a stop on that second try is still checked the same way after the exit.
 
 **What to do:** "the head is empty": nothing, the park went on. If it comes again and again for one tool, look at that dock (its position, anything in it) and at the tool's latch, and tell us with a support bundle. `T<n> is still on the head`: the tool is held on the head, not locked. Hold it, `INDX_RELEASE_TOOL_BY_HAND`, put it in its dock by hand, then `G28 X Y`. `T<n> may still hang on the head`: look at the head and the dock. The tool in its dock and the head empty: `INDX_FORGET_TOOL`. The tool on the head: hold it, `INDX_RELEASE_TOOL_BY_HAND`, put it in its dock by hand, then `G28 X Y`.
 
@@ -221,11 +241,11 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 ## INDX Says the Homing in Use Is Not Its Own
 
-**What you see:** from beta 8, a red line at every start: `The [homing_override] in use is not INDX's` (or that a `[safe_z_home]` homes the printer, or that there is no `[homing_override]`). A tool change, a park or the setup's tool change test on a printer that is not homed stops with `home first (G28)`. Before beta 8 the same printers stopped with `Macro _INDX_CHANGE_TOOL called recursively` or `Macro PARK_TOOL called recursively`.
+**What you see:** from beta 8, a red line at every start: `The [homing_override] in use is not INDX's` (or that a `[safe_z_home]` homes the printer, or that there is no `[homing_override]`). A tool change, a park or the setup's tool change test on a printer that is not homed stops with `home first (G28)`. A print start asks before anything heats: the full install waits paused with a dialog, and INDX Macros stops the start, where "Proceed anyway" in the dialog lets the next start through. Before beta 8 the same printers stopped with `Macro _INDX_CHANGE_TOOL called recursively` or `Macro PARK_TOOL called recursively`.
 
 **Why:** Klipper uses one `[homing_override]`. One in your `printer.cfg` after the INDX include replaces INDX's, so G28 runs yours. INDX's checks at the Z home then do not run: the seat check, fetching the reference tool, the stop after a tool change that was cut off. And when your override changes tools itself, a tool change that has to home first runs into itself.
 
-**What to do:** remove your own `[homing_override]` (and `[safe_z_home]`) from `printer.cfg` and restart Klipper. Sensorless homing settings have their own places: the install guide, step 4, names them. Until then, home with `G28` before a tool change or a park.
+**What to do:** remove your own `[homing_override]` (and `[safe_z_home]`) from `printer.cfg` and restart Klipper. Sensorless homing settings have their own places: the install guide, step 4, names them. Until then, home with `G28` before a tool change or a park. "Remember my choice" in the print start's dialog stops the question until you turn it off again in Settings, Machine, Homing and Z: see [The Print Start Asks About the Homing](troubleshooting.md#the-print-start-asks-about-the-homing). If your override is there only because Y cannot home before X on your machine, see "A Machine Where Y Cannot Home Before X" in this file.
 
 ## "Timer Too Close" on Slower Hosts
 
@@ -263,9 +283,9 @@ A second cause is not about the host: fast X and Y moves at high microsteps can 
 
 ## Saved Y Positions After Shifting the Y Axis for the Clearance Line
 
-**What you see:** `INDX_CLEARANCE_GUIDE` (the setup's clearance line step) asks for three new values in `[stepper_y]`: `position_endstop`, `position_min` and `position_max`. After the restart, `INDX ! The Y axis is shifted by <mm> mm since T<n> ... were measured`, and tool changes to those docks stop with `the T<n> dock was measured before the Y axis was shifted`.
+**What you see:** `INDX_CLEARANCE_GUIDE` (the setup's clearance line step) asks for three new values in `[stepper_y]`: `position_endstop`, `position_min` and `position_max`, and in the same message the `[bed_mesh]`, `[safe_z_home]`, `[quad_gantry_level]` and `[z_tilt]` values that move with them. After the restart, `INDX ! The Y axis is shifted by <mm> mm since T<n> ... were measured`, and tool changes to those docks stop with `the T<n> dock was measured before the Y axis was shifted`.
 
-**Why:** a shift changes no physical position, only the numbers: every machine Y reads that much less. The positions INDX saved before it are off by the shift, and INDX does not shift them for you yet. Driving to a dock at its old Y would stop short of it, so INDX refuses that dock until it is measured again.
+**Why:** a shift changes no physical position, only the numbers: every machine Y reads that much less. The positions INDX saved before it are off by the shift, and INDX does not shift them for you yet. Driving to a dock at its old Y would stop short of it, so INDX refuses that dock until it is measured again. From the first open beta update INDX keeps the Y axis each dock was measured with, so the docks are marked however `[stepper_y]` was changed (the guide's button, the page or by hand), and putting `[stepper_y]` back clears the mark. A change made before that update cannot be found: if you changed `[stepper_y]` then and did not measure the docks again, measure them now.
 
 **What to do:** do what the step lists after the restart, in its order: measure the docks again (the dock step on the INDX page, or `INDX_CAL_DOCK TOOL=<n>`), then set again what you entered in machine Y on your printer (the step names them: the camera position, the XY sensor position, `probe_y`, `prime_area`, `[bed_mesh]`, Y in your own macros), then run `INDX_CLEARANCE_GUIDE` again. It should say nothing to change. On a new printer, run it as soon as the first dock is measured: its numbers allow for the docks still to come, so you change `[stepper_y]` once.
 
@@ -279,6 +299,14 @@ If the printer still has a `[safe_z_home]`, the step also names its `home_xy_pos
 
 **What to do:** run `INDX_CAL_FAN` (about 15 minutes, the bed clear) to measure the fan term on your printer.
 
+## Heater Pauses on the One Tool With Another Nozzle Kind
+
+**What you see:** on a printer with CHT and Standard nozzles, the heat watch pauses prints on the tool whose nozzle kind differs from the tool the heater model was measured on.
+
+**Why:** a CHT and a Standard nozzle take heat differently, and until the first update every tool ran on the one model in `[indx]`.
+
+**What to do:** run `INDX_CAL_HEATER TOOL=<n>` once on one empty tool of each nozzle kind, then `SAVE_CONFIG`. See [One Heater Model per Nozzle Kind](first-startup.md#one-heater-model-per-nozzle-kind). An install that never does this runs as before.
+
 ## Moonraker Cannot Connect to Klipper After Switching to Kalico
 
 **What you see:** after a printer that ran mainline Klipper was switched to Kalico, Mainsail or Fluidd says "Moonraker can't connect to Klipper", and Klipper writes no `klippy.log`. The Klipper service's log ends in a `ModuleNotFoundError: No module named ...` (`journalctl -u klipper -n 40 --no-pager`).
@@ -286,6 +314,14 @@ If the printer still has a `[safe_z_home]`, the step also names its `home_xy_pos
 **Why:** Klipper's Python environment (`~/klippy-env`) was built for mainline Klipper and lacks packages Kalico needs, so Klipper stops before it writes anything.
 
 **What to do:** install Kalico's requirements into that environment and restart Klipper: `~/klippy-env/bin/pip install -r ~/klipper/scripts/klippy-requirements.txt`, then `sudo systemctl restart klipper` (use your Kalico folder's name instead of `~/klipper` if it differs). The steps for the whole switch are in [beta-install.md](beta-install.md), If Your Printer Runs Mainline Klipper.
+
+## Leftovers After Removing INDX by Hand
+
+**What you see:** after removing INDX by deleting its files, an INDX webcam, INDX in Mainsail's sidebar, or `[indx]` and `[update_manager indx]` in `moonraker.conf` are still there.
+
+**Why:** the installer adds those outside the INDX folder, and deleting files does not remove them.
+
+**What to do:** `bash ~/INDX-Suite/install.sh --uninstall` (clone INDX again first if the folder is gone). It removes exactly what the installer added and never touches `printer.cfg` or your calibration. See [Uninstalling](beta-install.md#uninstalling).
 
 ---
 

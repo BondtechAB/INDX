@@ -2419,8 +2419,11 @@ class IndxApi:
                 ctx[k] = _inert
         try:
             return str(tpl.render(ctx))
-        except Exception:
-            logging.info("INDX: the PAUSE check could not render %s", getattr(macro, "alias", "a macro"), exc_info=True)
+        except Exception as e:
+            # one line, no traceback: a user's macro that reads a variable this
+            # render does not have is common and the check's answer is the same
+            # [EL-UI-046]
+            logging.info("INDX: the PAUSE check could not render %s (%s: %s)", getattr(macro, "alias", "a macro"), type(e).__name__, e)
             return None
 
     def pause_moves(self):

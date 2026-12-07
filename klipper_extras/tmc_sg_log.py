@@ -718,12 +718,18 @@ class TmcSgLog:
             at_speed = (prev is not None and pt > prev[0]
                         and (travel - prev[1]) / (pt - prev[0]) >= 0.8 * speed)
             if not at_speed:
+                # counted for the no-stop line: a homing with no stop says
+                # how many readings it did not judge [EL-TC-143]
+                state["n_slow"] = state.get("n_slow", 0) + 1
                 return reactor.monotonic() + interval
             if ignore < travel:
                 # the free-running band at speed (what a latch calibration
                 # sets the threshold under)
                 state["band"].append(v)
+            else:
+                state["n_early"] = state.get("n_early", 0) + 1
             if ignore < travel < abs(dist) + dist2 - 0.3 and v < thresh:
+                state["n_low"] = state.get("n_low", 0) + 1
                 state["run"] += 1
                 if state["run"] >= consec:
                     # stop the motor in the MCU first, then end the drip
@@ -1094,6 +1100,11 @@ class TmcSgLog:
         if band:
             self.result.update({"band_min": min(band), "band_max": max(band),
                                 "band_mean": round(sum(band) / float(len(band)), 1), "band_n": len(band)})
+        # what a homing with no stop did not judge: readings under speed, in
+        # the start-up window, and single readings under the threshold that
+        # made no run of CONSEC; counts only [EL-TC-143]
+        self.result.update({"thresh": thresh, "slow_n": state.get("n_slow", 0),
+                            "early_n": state.get("n_early", 0), "low_n": state.get("n_low", 0)})
         # every reading of the move: development only [EL-LC-004]
         if self.log_samples or gcmd.get_int("LOG_SAMPLES", 0):
             logging.info("SG_HOME_E samples: %s", [(round(s_[0], 4), s_[1], s_[2]) for s_ in state["samples"]])
@@ -1106,6 +1117,11 @@ class TmcSgLog:
         else:
             line = ("SG_HOME_E: no %s under %g over %.3f mm (%d readings)"
                     % (field, thresh, moved, len(state["samples"])))
+            # the band it ran in, for a homing that found no stop [EL-TC-143]
+            line += ("; band %s to %s, mean %s over %d at speed; %d under speed, %d in the first %g mm, %d single under %g"
+                     % (min(band) if band else "-", max(band) if band else "-",
+                        round(sum(band) / float(len(band)), 1) if band else "-", len(band),
+                        state.get("n_slow", 0), state.get("n_early", 0), ignore, state.get("n_low", 0), thresh))
         if mcu_res is not None:
             self._lc_mcu_report(gcmd, mcu_res, moved, live, line)
         else:

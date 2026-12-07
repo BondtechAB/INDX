@@ -63,9 +63,22 @@
 
   // ---------- camera list ----------
   var cams = [];
+  // A webcam the camera step can use shows an image the nozzle can be found
+  // in. An iframe webcam is a web page, and the installer's INDX card is the
+  // page's own card (service iframe, web/card.html): neither is a camera
+  // [EL-UI-045]. The card is told by what the installer writes, not by name.
+  var NO_CAMERA = 'No camera was found in Moonraker. Add the nozzle camera as a webcam in Mainsail or Fluidd (Settings, Webcams) with its MJPEG stream address, or type the stream address below.';
+  function camUsable(c) {
+    if (!c) return false;
+    if (/^iframe$/i.test(c.service || '')) return false;
+    return !/\/server\/indx\/web\/card\.html/.test(c.stream_url || '');
+  }
   function loadCameras() {
-    return mr.webcams().then(function (list) {
+    return mr.webcams().then(function (all) {
+      var list = all.filter(camUsable);
       cams = list;
+      // a camera chosen before this fix may be the card: forget it
+      if (cam.stream && /\/server\/indx\/web\/card\.html/.test(cam.stream)) { cam.id = ''; cam.stream = ''; cam.snapshot = ''; cam.service = ''; }
       var sel = $('cam-select');
       sel.textContent = '';
       list.forEach(function (c, i) {
@@ -82,7 +95,8 @@
       if (idx < 0 && !cam.stream && list.length) idx = list.findIndex(function (c) { return /nozzle|tip|indx/i.test(c.name); });
       if (idx < 0 && !cam.stream && list.length) idx = 0;
       if (idx >= 0) { sel.value = String(idx); pickCamera(idx, !cam.id); }
-      else { sel.value = 'custom'; $('cam-url').value = cam.stream; }
+      else { sel.value = 'custom'; $('cam-url').value = cam.stream; if (!cam.stream) status(NO_CAMERA); }
+      dlgCamList();
     }, function () { status('Moonraker has no camera list here. Type the stream address.'); });
   }
 
@@ -102,6 +116,7 @@
     syncControls();
     startSource();
     save();
+    dlgCamList();
   }
 
   $('cam-select').addEventListener('change', function () {
@@ -948,15 +963,36 @@
   $('mk-step').addEventListener('click', function () { hnStep = HN[(HN.indexOf(hnStep) + 1) % HN.length]; hnLabel(); });
   hnLabel();
   // step: mm per press (the dialog's pad has its own 0.1 / 0.02 toggle)
+  // A click while a nudge is in flight is kept, not dropped [EL-UI-045]: the
+  // pending clicks are summed per axis into one following nudge, never more
+  // than INDX_CAM_NUDGE's step limit (max_step, 1 mm) per axis; the macro's
+  // own total limit around the camera spot still applies. A failed nudge
+  // drops what was pending.
+  var NUDGE_MAX = 1.0, nudgeQ = null;
   function headNudge(sx, sy, step) {
-    if (nudging || busy || !atCam()) return;   // never during an automatic run
+    if (busy || !atCam()) return;   // never during an automatic run
     step = step || hnStep;
+    if (nudging) {
+      nudgeQ = nudgeQ || { x: 0, y: 0 };
+      nudgeQ.x = Math.max(-NUDGE_MAX, Math.min(NUDGE_MAX, nudgeQ.x + sx * step));
+      nudgeQ.y = Math.max(-NUDGE_MAX, Math.min(NUDGE_MAX, nudgeQ.y + sy * step));
+      return;
+    }
+    nudgeMm(sx * step, sy * step);
+  }
+  function nudgeMm(dx, dy) {
     nudging = true;
-    run('INDX_CAM_NUDGE X=' + (sx * step).toFixed(3) + ' Y=' + (sy * step).toFixed(3) + ' PROMPT=0')
+    run('INDX_CAM_NUDGE X=' + dx.toFixed(3) + ' Y=' + dy.toFixed(3) + ' PROMPT=0')
       .then(function () { return findNozzle(250); })
       .then(function (r) { if (!$('tool-result').hidden && activeTool() >= 0) showToolResult(activeTool(), r); })
-      .catch(function (e) { if (dlg && e && e.message) dlgSay(e.message, true); })
-      .then(function () { nudging = false; if (dlg) dlgRead(); });
+      .catch(function (e) { nudgeQ = null; if (dlg && e && e.message) dlgSay(e.message, true); })
+      .then(function () {
+        nudging = false;
+        if (dlg) dlgRead();
+        var q = nudgeQ;
+        nudgeQ = null;
+        if (q && (Math.abs(q.x) >= 0.0005 || Math.abs(q.y) >= 0.0005) && !busy && atCam()) nudgeMm(q.x, q.y);
+      });
   }
   document.querySelectorAll('[data-hn]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -1402,7 +1438,17 @@
     d.prog.setAttribute('role', 'status');
     d.prog.setAttribute('aria-live', 'polite');
     d.res = el('div', 'cdlg-res');
-    au.append(ah, row, d.prog, d.res);
+    // the camera choice, only where more than one usable camera exists [EL-UI-045]
+    d.camSel = el('select');
+    d.camSel.setAttribute('aria-label', 'Camera');
+    d.camSel.addEventListener('change', function () {
+      $('cam-select').value = d.camSel.value;
+      pickCamera(+d.camSel.value, true);
+    });
+    d.camRow = el('p', 'hint');
+    d.camRow.append(el('span', '', 'Camera: '), d.camSel);
+    d.camRow.hidden = true;
+    au.append(ah, d.camRow, row, d.prog, d.res);
     // By hand: the Camera tab's own orange arrows on the image (moved in
     // with the view; they step by the dialog's step), and right below the
     // image the step toggle and the automatic centering
@@ -1452,8 +1498,24 @@
     lines.forEach(function (l) { dlg.read.appendChild(el('span', 'cdlg-line', l)); });
   }
 
+  // the dialog's camera choice follows the usable cameras and the one in use
+  function dlgCamList() {
+    if (!dlg) return;
+    var d = dlg, sig = cams.map(function (c) { return c.uid || c.name; }).join('|');
+    d.camRow.hidden = cams.length < 2;
+    if (d.camSel.getAttribute('data-sig') !== sig) {
+      d.camSel.setAttribute('data-sig', sig);
+      d.camSel.textContent = '';
+      cams.forEach(function (c, i) { var o = el('option', '', c.name); o.value = String(i); d.camSel.appendChild(o); });
+    }
+    var cur = $('cam-select').value;
+    if (cur !== 'custom') d.camSel.value = cur;
+    d.camSel.disabled = busy;
+  }
+
   function dlgSync() {
     if (!dlg || !dlg.on) return;
+    dlgCamList();
     var d = dlg, n = INDX.macro('TOOL_POSITIONS').tool_count || 0, ref = INDX.ref(), here = atCam();
     d.off.hidden = !(camDevice() && !camIsOn());
     var sig = n + ':' + ref;

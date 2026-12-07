@@ -18,6 +18,8 @@ More on docks than the setup needs. Measuring a dock and the dock commands are i
 
 **Fallback with a jog.** `INDX_JOG AXIS=Y` (buttons, direction in words, only 0.1 mm steps within 3 mm of a dock, no X moves inside the dock row), then `INDX_CAL_DOCK_Y_HERE` or `INDX_CAL_DOCK_X_HERE TOOL=n`.
 
+**A dock that measures outside the axis.** Measure the dock again, with the tool inside the axis. Never widen `position_min` or `position_max` in `[stepper_x]` or `[stepper_y]` to make a measurement fit: those limits are the real travel of the axis, and a wider one lets the head drive past the end of the rail. A dock that really lies outside the travel is a dock that has to move. <!-- EL-UI-046 -->
+
 ---
 
 *This documentation can contain errors and may not match your machine: see [About This Documentation](../README.md#about-this-documentation). Found an error? Open an issue on [github.com/BondtechAB/INDX](https://github.com/BondtechAB/INDX) or tell us on [Discord](https://discord.gg/XDX9jDXN6e).*

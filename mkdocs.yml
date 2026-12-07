@@ -1,0 +1,144 @@
+# The INDX Suite documentation site, built from docs/ with MkDocs and the
+# Material theme. Preview on your own computer:
+#
+#   pip install -r requirements-docs.txt
+#   mkdocs serve
+#
+# docs_site/hooks.py adds what lives outside docs/ at build time: README.md as
+# the pages under guide/, each extension's README, the links between them and
+# the release in the header. A chapter of README.md becomes a page of its own
+# when the nav below names it as guide/<its anchor on GitHub>.md; the rest of
+# the README is guide/index.md.
+site_name: INDX Suite
+site_description: Documentation of INDX Suite, Bondtech's tool changer software for Kalico and Klipper.
+repo_url: https://github.com/BondtechAB/INDX
+repo_name: BondtechAB/INDX
+edit_uri: ""
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+
+extra:
+  # the branch that links to files outside the site point at
+  source_branch: suite-beta
+  generator: false
+
+hooks:
+  - docs_site/hooks.py
+
+theme:
+  name: material
+  custom_dir: docs_site/overrides
+  language: en
+  font: false
+  logo: assets/indx/logo.svg
+  favicon: assets/indx/favicon.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+
+extra_css:
+  - assets/indx/site.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - tables
+  - fenced_code
+  - sane_lists
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Start Here:
+      - Overview: guide/index.md
+      - about-indx.md
+      - requirements.md
+      - supported-printers.md
+      - kits.md
+      - faq.md
+      - whats-new.md
+  - Install and Upgrade:
+      - Install and Upgrade: guide/install-and-upgrade.md
+      - hardware-install.md
+      - flashing.md
+      - printer-cfg.md
+      - first-startup.md
+      - beta-install.md
+      - upgrading.md
+      - indx-macros-safe-side.md
+      - web-page.md
+      - rrf.md
+  - Setup and Calibration:
+      - Setup and Calibration: guide/setup-and-calibration.md
+      - setup-streamline.md
+      - docks.md
+      - dock-sensors.md
+      - scanner.md
+      - tool-align.md
+      - z-reference.md
+      - calibration-by-hand.md
+  - Everyday Use:
+      - using-indx.md
+      - Loading Filament: guide/loading-filament.md
+      - temperature-and-speed.md
+      - remap.md
+      - by-hand.md
+      - maintenance.md
+  - Tool Changes and Checks:
+      - Tool Changes and Their Checks: guide/tool-changes-and-their-checks.md
+      - tool-change-checks.md
+      - pickup-position.md
+      - park-cool.md
+      - tip-forming.md
+  - Print Start and Priming:
+      - Print Start: guide/print-start.md
+      - print-start.md
+      - prime-clean.md
+      - Hot Cleaning and Nozzle Taps: guide/hot-cleaning-and-nozzle-taps.md
+      - hot-clean.md
+      - Prime Bucket Extension: extensions/prime_bucket/index.md
+  - Troubleshooting:
+      - troubleshooting.md
+      - troubleshooting-hardware.md
+      - beta-known-issues.md
+  - Reference:
+      - commands.md
+      - saved-variables.md
+      - hardware-specs.md
+      - machine-and-host.md
+      - beta-data.md
+      - accessibility.md
+  - Community and Development:
+      - community.md
+      - designing.md
+      - extension-api-changes.md
+      - credits.md

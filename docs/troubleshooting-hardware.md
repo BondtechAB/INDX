@@ -108,6 +108,8 @@ The setup's "It is the other way" explains this edit and runs the wave again aft
 
 Klipper does not move the extruder below a minimum temperature, to protect against cold extrusion. It shows when you extrude by hand with a cold nozzle. Heat the nozzle first (`M109 S<temperature>`), then extrude, only with a tool locked on the head: with the head empty an extrude by hand moves the latch, and INDX then no longer knows where it is ([When the Latch Is Not Where INDX Says It Is](by-hand.md#when-the-latch-is-not-where-indx-says-it-is)). Leave `min_extrude_temp` at Klipper's default (170).
 
+At the end of a load or an unload (the tip forming, with the part fan on) it came from the nozzle cooling faster than INDX's once-a-second temperature waits on a strong fan; the tip forming now keeps the heater on just over the minimum extrude temperature and waits for the nozzle before each move. If it still shows there, send a support bundle. After you change the part fan or its duct, run `INDX_CAL_FAN` again: the heater model's fan term is measured for the fan you have. <!-- EL-TC-140 -->
+
 Tool changes are not affected: the latch moves of a pickup and a park go past the cold check (`INDX_EXTRUDER_MOVE`, from the INDX board's module), and INDX's own filament moves wait for heat. INDX's direction check is the latch wave, which needs no heat.
 
 ## The Head Hits the Docks When Homing

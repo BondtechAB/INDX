@@ -2,6 +2,8 @@
 
 Compared with the current public INDX release (INDX main).
 
+> **Updating an open beta install?** What changed since the open beta opened: [Since the Open Beta Opened](docs/whats-new.md#since-the-open-beta-opened).
+
 > **Beta.** Items marked *(untested)* have not been tested in a print yet. <!-- EL-DOC-001 -->
 
 > **The support log.** The printer keeps a log of every print, every setup step that runs, Klipper starts and shutdowns, errors and INDX notifications in `logs/indx_log.jsonl`, for troubleshooting and support tickets: forces the load cell measured (seating, extrusion), tool changes, setup progress, errors, and the INDX-related settings and calibration. No file names, network settings, passwords or tool names, and a random code instead of anything that identifies you. It stays on the printer and stays under 2 MB by condensing older prints. Download it from the Help tab (Still stuck?, with a note on what is in it) or from Settings, Support log, and share the file however you like (the Bondtech Discord, a support ticket). **Sharing it with Bondtech is opt-in**, and helps everyone: shared logs tune the default forces and clog limits, smooth out setup steps people get stuck on, speed up tool changes and tune wear warnings on many more machines (off until you turn it on there, or `INDX_SUPPORT_LOG SHARE=1`); the beta uploads nothing, so for now sharing means sending the downloaded file.

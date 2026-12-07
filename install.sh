@@ -35,16 +35,21 @@
 # existing one is brought up to the template, keeping its values, with a
 # backup first (tools/indx_migrate.py).
 # moonraker.conf gets [indx] and [update_manager indx] when missing.
+# install.sh --uninstall removes what the installer added (see the block after the options).
 # Paths: KLIPPER_DIR, MOONRAKER_DIR, CONFIG_DIR override the defaults.
 # The full install stops on a Klipper folder that is not Kalico unless
 # INDX_ALLOW_MAINLINE=1 is set (or y is answered at a terminal).
 set -euo pipefail
 MODE=full
 DOWNGRADE=0
+UNINSTALL=0
+DRY=0
 for a in "$@"; do
   case "$a" in
     --macros-only) MODE=macros ;;
     --downgrade) DOWNGRADE=1 ;;
+    --uninstall) UNINSTALL=1 ;;
+    --dry-run) DRY=1 ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "Unknown option $a (install.sh for the full install, or install.sh --macros-only for INDX Macros)"; exit 1 ;;
   esac
@@ -52,9 +57,216 @@ done
 if [ "$DOWNGRADE" = 1 ] && [ "$MODE" != macros ]; then
   echo "--downgrade goes with --macros-only: install.sh --macros-only --downgrade (the full install has nothing to go down from)"; exit 1
 fi
+if [ "$DRY" = 1 ] && [ "$UNINSTALL" != 1 ]; then
+  echo "--dry-run goes with --uninstall: install.sh --uninstall --dry-run"; exit 1
+fi
+if [ "$UNINSTALL" = 1 ] && { [ "$MODE" != full ] || [ "$DOWNGRADE" = 1 ]; }; then
+  echo "--uninstall stands alone: install.sh --uninstall (and --dry-run to only list what it would do)"; exit 1
+fi
 REPO="$(cd "$(dirname "$0")" && pwd)"
 MOONRAKER_DIR="${MOONRAKER_DIR:-$HOME/moonraker}"
 CONFIG_DIR="${CONFIG_DIR:-$HOME/printer_data/config}"
+
+# install.sh --uninstall removes what this installer added and nothing else
+# [EL-SET-087]: the links into this checkout (INDX config folder, Klipper
+# modules, Moonraker components, the KlipperScreen file), [indx] and
+# [update_manager indx] in moonraker.conf, the INDX entry in Mainsail's
+# sidebar, the INDX include in KlipperScreen.conf and the INDX dashboard
+# webcam. printer.cfg, indx.cfg, the saved-variables file, calibration,
+# the user's own files and this checkout are never touched. It stops before
+# removing anything while printer.cfg still includes indx/...: without the
+# links Klipper would not start. Safe to run again.
+if [ "$UNINSTALL" = 1 ]; then
+  _n=0
+  _stamp="$(date +%Y%m%d)"
+  _did() { if [ "$DRY" = 1 ]; then echo "  would $1"; else echo "  $2"; fi; _n=$((_n + 1)); }
+  # a link into this checkout, whether or not its target still exists
+  _ours() { [ -L "$1" ] && case "$(readlink "$1")" in "$REPO"/*) return 0 ;; esac; return 1; }
+  _mods=
+  for f in "$REPO"/klipper_extras/*.py; do [ -e "$f" ] && _mods="$_mods $(basename "$f" .py)"; done
+  # 1. printer.cfg first: the include lines go before the links do
+  _inc=$(for f in "$CONFIG_DIR/printer.cfg" "$CONFIG_DIR"/*.cfg; do
+    [ -f "$f" ] && grep -nE '^[[:space:]]*\[include[[:space:]]+indx/' "$f" 2>/dev/null | sed "s|^|$f:|"
+  done | sort -u) || true
+  _stop=0
+  if [ -n "$_inc" ]; then
+    _stop=1
+    echo "These lines in your config still include INDX:"
+    echo "$_inc" | sed 's/^/  /'
+    echo "Removing INDX's links now would stop Klipper from starting. Remove those lines, and everything else in your config that is INDX's, then run install.sh --uninstall again."
+    echo "What else in your config is INDX's: the sections of INDX's Klipper modules (for example [indx_clog], [indx_preflight], [scanner_z_seek], [indx_tool_align], [xy_dual_stall], [indx_dock_sensor], [tmc_sg_log]), and [force_move] if you added it only for INDX on mainline Klipper."
+    _sec=$(for f in "$CONFIG_DIR/printer.cfg" "$CONFIG_DIR"/*.cfg; do
+      [ -f "$f" ] || continue
+      for m in $_mods; do grep -qE "^\[$m([[:space:]][^]]*)?\]" "$f" 2>/dev/null && echo "[$m] ($f)"; done
+    done | sort -u) || true
+    if [ -n "$_sec" ]; then echo "Found in your config now:"; echo "$_sec" | sed 's/^/  /'; fi
+    if [ "$DRY" != 1 ]; then echo "Stopped. Nothing was changed."; exit 1; fi
+    echo "(--dry-run: the list below is what would be removed once those lines are gone)"
+  fi
+  echo "INDX uninstall from $REPO$([ "$DRY" = 1 ] && echo " (dry run: nothing is changed)")"
+  # 2. the links into this checkout
+  for _d in "$CONFIG_DIR/indx" "$CONFIG_DIR/indx/ext"; do
+    for l in "$_d"/*; do
+      if _ours "$l"; then
+        _did "remove the link $l" "removed the link $l"
+        [ "$DRY" = 1 ] || rm "$l"
+      fi
+    done
+  done
+  for _k in "$MOONRAKER_DIR/moonraker/components"; do
+    for l in "$_k"/*; do
+      if _ours "$l"; then _did "remove the link $l" "removed the link $l"; [ "$DRY" = 1 ] || rm "$l"; fi
+    done
+  done
+  _kdirs=
+  if [ -n "${KLIPPER_DIR:-}" ]; then _kdirs="$KLIPPER_DIR"; else
+    for _d in "$HOME/klipper" "$HOME/kalico" "$HOME"/kalico-*; do [ -d "$_d/klippy" ] && _kdirs="$_kdirs $_d"; done
+  fi
+  for _kd in $_kdirs; do
+    for _sub in plugins extras; do
+      for l in "$_kd/klippy/$_sub"/*; do
+        if _ours "$l"; then _did "remove the link $l" "removed the link $l"; [ "$DRY" = 1 ] || rm "$l"; fi
+      done
+    done
+  done
+  # the INDX config folder and its ext/ folder go only when nothing of the user's is in them
+  for _d in "$CONFIG_DIR/indx/ext" "$CONFIG_DIR/indx"; do
+    if [ -d "$_d" ] && [ -z "$(ls -A "$_d" 2>/dev/null)" ]; then
+      _did "remove the empty folder $_d" "removed the empty folder $_d"
+      [ "$DRY" = 1 ] || rmdir "$_d"
+    fi
+  done
+  # a dry run does not remove the links, so the folders only count as empty after them
+  # 3. moonraker.conf: [indx], and [update_manager indx] when it is this checkout's
+  MC="$CONFIG_DIR/moonraker.conf"
+  if [ -f "$MC" ]; then
+    _res=$(python3 - "$MC" "$REPO" "$DRY" "$_stamp" <<'PY'
+import re, shutil, sys
+p, repo, dry, stamp = sys.argv[1:5]
+lines = open(p, encoding="utf-8").read().split("\n")
+def sections(ls):
+    """(start, end, header) of every section: a header line to the next header."""
+    idx = [i for i, l in enumerate(ls) if re.match(r"^\[[^\]]+\]", l)]
+    return [(i, (idx[k + 1] if k + 1 < len(idx) else len(ls)), ls[i].strip()) for k, i in enumerate(idx)]
+drop, notes = [], []
+for a, b, h in sections(lines):
+    # a comment block right above the next header, with a blank line before
+    # it, belongs to that section, not to this one: it stays
+    e = b
+    while e > a + 1 and lines[e - 1].lstrip().startswith("#"):
+        e -= 1
+    if a + 1 < e < b and not lines[e - 1].strip():
+        b = e
+    body = lines[a:b]
+    if h == "[indx]":
+        drop.append((a, b)); notes.append("[indx]")
+    elif h == "[update_manager indx]":
+        path = next((l.split(":", 1)[1].strip() for l in body if re.match(r"^path\s*:", l)), "")
+        if path.rstrip("/") == repo.rstrip("/"):
+            drop.append((a, b)); notes.append("[update_manager indx]")
+        else:
+            print("left [update_manager indx] (its path is %s, not this checkout)" % path)
+if not drop:
+    print("none")
+    sys.exit(0)
+if dry != "1":
+    bk = "%s.before-uninstall-%s" % (p, stamp)
+    shutil.copy2(p, bk)
+    out = []
+    for i, l in enumerate(lines):
+        if any(a <= i < b for a, b in drop):
+            continue
+        out.append(l)
+    # the blank line the installer put before a section goes with it
+    text = "\n".join(out)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    open(p, "w", encoding="utf-8").write(text.rstrip("\n") + "\n")
+    print("removed " + ", ".join(notes) + " (backed up as %s)" % bk)
+else:
+    print("would remove " + ", ".join(notes))
+PY
+) || _res="not changed (moonraker.conf could not be read)"
+    case "$_res" in
+      none) echo "  moonraker.conf: nothing of INDX's in it" ;;
+      *) echo "  moonraker.conf: $_res"; case "$_res" in removed*|would*) _n=$((_n + 1)) ;; esac ;;
+    esac
+  fi
+  # 4. Mainsail's sidebar entry
+  NAVI="$CONFIG_DIR/.theme/navi.json"
+  if [ -f "$NAVI" ]; then
+    _res=$(python3 - "$NAVI" "$DRY" <<'PY'
+import json, sys
+p, dry = sys.argv[1:3]
+try:
+    navi = json.load(open(p))
+except ValueError:
+    print("left (navi.json is not valid JSON)"); sys.exit(0)
+if not isinstance(navi, list):
+    print("none"); sys.exit(0)
+keep = [e for e in navi if not (isinstance(e, dict) and e.get("title") == "INDX" and e.get("href") in ("/server/indx/web/", "/indx/"))]
+if len(keep) == len(navi):
+    print("none"); sys.exit(0)
+if dry != "1":
+    json.dump(keep, open(p, "w"), indent=2)
+    print("removed the INDX entry")
+else:
+    print("would remove the INDX entry")
+PY
+) || _res="not changed"
+    case "$_res" in
+      none) echo "  Mainsail sidebar: no INDX entry" ;;
+      *) echo "  Mainsail sidebar: $_res"; case "$_res" in removed*|would*) _n=$((_n + 1)) ;; esac ;;
+    esac
+  fi
+  # 5. KlipperScreen.conf: the include line the installer put at the top
+  KS="$CONFIG_DIR/KlipperScreen.conf"
+  if [ -f "$KS" ] && grep -q '^\[include indx/KlipperScreen-indx.conf\]' "$KS"; then
+    if [ "$DRY" = 1 ]; then echo "  would remove the INDX include from KlipperScreen.conf"; else
+      cp "$KS" "$KS.before-uninstall-$_stamp"
+      # the include line and the one blank line the installer put after it
+      awk 'BEGIN{skip=0} /^\[include indx\/KlipperScreen-indx\.conf\]/ {skip=1; next} skip==1 && /^$/ {skip=0; next} {skip=0; print}' "$KS" > "$KS.indx-tmp" && mv "$KS.indx-tmp" "$KS"
+      echo "  removed the INDX include from KlipperScreen.conf (backed up as $KS.before-uninstall-$_stamp)"
+    fi
+    _n=$((_n + 1))
+  fi
+  # 6. the INDX dashboard webcam (Moonraker must be running)
+  _res=$(python3 - "${INDX_MOONRAKER_URL:-http://127.0.0.1:7125}" "$DRY" <<'PY'
+import json, sys, urllib.request, urllib.parse
+base, dry = sys.argv[1:3]
+try:
+    cams = json.load(urllib.request.urlopen(base + "/server/webcams/list", timeout=5))["result"]["webcams"]
+    mine = [c for c in cams if c.get("name") == "INDX" and str(c.get("service", "")).lower() == "iframe"
+            and "/server/indx/web/card.html" in (c.get("stream_url") or "")]
+    if not mine:
+        print("none")
+    elif dry == "1":
+        print("would remove the INDX webcam")
+    else:
+        req = urllib.request.Request(base + "/server/webcams/item?name=" + urllib.parse.quote("INDX"), method="DELETE")
+        urllib.request.urlopen(req, timeout=5).read()
+        print("removed the INDX webcam")
+except Exception as e:
+    print("unreachable: %s" % e)
+PY
+) || _res="unreachable"
+  case "$_res" in
+    none) echo "  webcam: no INDX card webcam" ;;
+    unreachable*) echo "  webcam: not checked, Moonraker did not answer ($_res). If the INDX webcam is still in Mainsail or Fluidd, delete it under Settings, Webcams." ;;
+    *) echo "  webcam: $_res"; _n=$((_n + 1)) ;;
+  esac
+  echo
+  if [ "$DRY" = 1 ]; then
+    echo "Dry run: $_n things would be removed. Nothing was changed."
+  elif [ "$_n" = 0 ]; then
+    echo "Nothing of INDX's was found: it is already uninstalled."
+  else
+    echo "Removed $_n things."
+  fi
+  echo "Left as they are: printer.cfg and your other .cfg files, indx/indx.cfg with your settings, your saved-variables file and the calibration in it (also the SAVE_CONFIG block in printer.cfg), backups the installer made (.before-indx-link, .before-uninstall-*, earlier indx.cfg backups), and this folder: $REPO (delete it yourself if you want it gone)."
+  echo "Then restart the Moonraker and Klipper services (sudo systemctl restart moonraker klipper)."
+  [ "$_stop" = 1 ] && exit 1
+  exit 0
+fi
 
 # The folder a service really runs is the one that holds the klippy/klippy.py it
 # starts, which is not always its WorkingDirectory [EL-SET-060]: a service can
@@ -239,6 +451,30 @@ _module_sections() {
   done | sort -u
 }
 
+# The INDX LCD menu include, printed under its own sentence after the block of
+# required includes [EL-SET-085]: Klipper refuses [menu] sections without a
+# [display], so a pasted block must not hold it. Printed when printer.cfg (or a
+# .cfg beside it) has a [display]; with printer.cfg unreadable the condition
+# comes first; with a readable printer.cfg and no [display] it is not printed.
+_menu_text() {
+  local f found=0
+  if [ ! -r "$CONFIG_DIR/printer.cfg" ]; then
+    echo
+    echo "Only if your printer has an LCD display ([display] in printer.cfg; the installer could not read printer.cfg), add this line as well, for the INDX LCD menu:"
+    echo "  [include indx/indx_menu.cfg]"
+    return 0
+  fi
+  for f in "$CONFIG_DIR/printer.cfg" "$CONFIG_DIR"/*.cfg; do
+    if [ -f "$f" ] && grep -qE '^\[display\]' "$f" 2>/dev/null; then found=1; fi
+  done
+  if [ "$found" = 1 ]; then
+    echo
+    echo "Your printer.cfg has a [display]. For the INDX LCD menu, add this line as well:"
+    echo "  [include indx/indx_menu.cfg]"
+  fi
+  return 0
+}
+
 # INDX Macros over a full install is a step down: stop before anything changes
 # unless --downgrade says it is meant.
 if [ "$MODE" = macros ] && [ "$DOWNGRADE" != 1 ] && _full_present; then
@@ -415,7 +651,9 @@ managed_services: klipper
 Done (INDX Macros). In printer.cfg:
   [include indx/indx.cfg]
   [include indx/indx_includes.cfg]
-  [include indx/indx_menu.cfg]     (only with a [display]: the INDX LCD menu)
+EOF
+  _menu_text
+  cat <<EOF
 Remove INDX module sections from printer.cfg if an earlier full install left
 them, and [indx] from moonraker.conf: their modules are not linked now, so
 Klipper and Moonraker would refuse them.
@@ -476,7 +714,9 @@ cat <<EOF
 Done (full install). In printer.cfg:
   [include indx/indx.cfg]
   [include indx/indx_includes.cfg]
-  [include indx/indx_menu.cfg]     (only with a [display]: the INDX LCD menu)
+EOF
+_menu_text
+cat <<EOF
 indx_includes.cfg loads the INDX modules (indx_suite.cfg): clog watch,
 support log, preflight, latch homing and the force lock, the heater soft
 stop. Their options go into printer.cfg under the same section names.

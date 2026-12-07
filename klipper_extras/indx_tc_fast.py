@@ -299,6 +299,9 @@ KEEP_KEYS = frozenset((
     # per gram the tool library's gram values belong to stay with it
     "lc_cpg", "lc_cpg_src",
     "lc_mcu_mode", "lc_mcu_live_loaded",
+    # the heater model per nozzle kind: kept with the heater model in [indx],
+    # which a fresh setup does not touch either [EL-SET-092]
+    "heater_models", "heater_models_cfg",
     "bucket_tap_force", "bucket_tap_speed", "bucket_pellets", "bucket_flow", "bucket_g",
 ))
 KEEP_TOOL_KEYS = frozenset((

@@ -365,7 +365,11 @@ class IndxPreflight:
         if hard or any(i["level"] == "warn" for i in issues):
             self._notify("stop" if hard else "warn", "Preflight: %s" % filename, "; ".join(i["text"] for i in (hard or issues)))
         if hard and mode == "stop" and not auto:
-            raise gcmd.error("INDX preflight stopped the print before heating: %s. Fix it on the INDX page, or INDX_PREFLIGHT_SKIP to start it anyway once." % "; ".join(i["text"] for i in hard))
+            # The print ends here (in the file, or cancelled when the print
+            # start runs from a dialog), so the way on is a new start, never
+            # a RESUME: the file is past its print start line [EL-PRI-064]
+            raise gcmd.error("INDX preflight stopped the print before heating: %s. The print does not go on: fix it on the INDX page and start the print again. "
+                             "Or run INDX_PREFLIGHT_SKIP and start the print again to let it through once." % "; ".join(i["text"] for i in hard))
 
     def cmd_SKIP(self, gcmd):
         self.skip = True

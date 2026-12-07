@@ -14,7 +14,7 @@ What the print start does beyond its settings: priming the tools, the purge lane
 
 ## Priming the Tools
 
-`TOOLS=` lists every tool the print uses, and `PRIME_GRID` primes each of them in its own slot.
+The print start primes every tool of the print, not only the first one. `TOOLS=` lists the tools the print uses, and `PRIME_GRID` primes each of them in its own slot (with a purge station, the tools other than the reference tool prime there at their first pickup, see below). <!-- EL-UI-046 -->
 
 Print by layer. By object is not supported with more than one tool: its tool changes travel to the docks at the height of the object being printed, past objects already finished, and the slicer's `TOOLS=` list can leave out tools, which then miss this prime. When the first tool (`TOOL=`) is not in `TOOLS=`, the print start adds it, primes it with the others and says so in the console before anything heats.
 
@@ -128,6 +128,7 @@ The design and the sequences follow Prusa Research's CORE One INDX nozzle cleane
 ## Why This Order
 
 - The bed is heated and soaked before G28, so Z is homed on the bed as it will print.
+- The reference tool is cleaned on the bed before the last Z home before the mesh: the `G28 Z` after the levelling when one runs, otherwise the first `G28`, never the `G28` before a levelling (the gantry is level for the clean's taps). With a levelling and no Z home after it (`rehome_z` off), a `G28 Z` follows only when the reference tool needs the clean. The clean flags the tool clean, so it runs once (see [G28 with a Loaded Reference Tool](tool-change-checks.md#g28-with-a-loaded-reference-tool)).
 - The mesh runs before priming, while the nozzles are cold: an induction-heated nozzle disturbs the scanner, and a nozzle that has just primed warms the scanner and shifts its reading.
 - The mesh belongs to its print: the print end clears it, and so does a cancel (`_INDX_CANCEL_HOOK`), so an adaptive mesh of a cancelled print does not stay active under what you do on the bed next. <!-- EL-PRI-059 -->
 - Z is re-zeroed with the cleaned reference tool (with every tool cleaned: the first tool), at the same spot and in the same condition (clean tip, 70 °C) as its saved offset (see [ZERO_Z_ACTIVE_TOOL](../README.md#zero_z_active_tool)).

@@ -1,0 +1,5 @@
+# The documentation site (mkdocs.yml). Works on Python 3.8 and later.
+mkdocs==1.6.1
+mkdocs-material==9.7.7
+pymdown-extensions==10.15
+Markdown==3.7

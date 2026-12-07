@@ -56,6 +56,20 @@
 #                                        a sensor's runout_gcode / insert_gcode
 #   INDX_REMAP_PLAN, _INDX_REMAP_GO, _INDX_REMAP_JOINED   inner
 #
+# A PRINT START THAT STOPS AFTER A DIALOG: the dialog's answer runs the print
+# start from a console command, where an error does not end the print as it
+# does inside the file. The print is cancelled (CANCEL_PRINT, the dialog's
+# own Cancel), and start_failed refuses every RESUME until the print ends:
+# the file is past its print start line, so a RESUME would print it with no
+# bed heat, homing, levelling, mesh or prime. [EL-PRI-064]
+#
+# THE HOMING QUESTION: a print start whose homing is not INDX's
+# (_INDX_HOME_OWNER.kind) waits paused with a dialog before anything heats,
+# the same way the tool mapping dialog holds it (hold = "homing").
+# _INDX_REMAP_HOME_HOLD keeps the print start's parameters,
+# _INDX_REMAP_HOME_GO (Proceed anyway) goes on with the plan and the print
+# start. [EL-HOM-039]
+#
 # Copyright (C) 2026 Bondtech AB. GPLv3.
 import logging
 import re
@@ -481,10 +495,14 @@ class IndxRemap:
         g.register_command("INDX_REMAP_PLAN", self.cmd_PLAN, desc="Inner - INDX_PRINT_START: match the file's slicer tools to the loaded tools before anything heats")
         g.register_command("_INDX_REMAP_GO", self.cmd_GO, desc="Inner - the tool mapping dialog's answer: CHOICE=map (the proposal) or numbered, then the print start")
         g.register_command("_INDX_REMAP_JOINED", self.cmd_JOINED, desc="Inner - a spool join's change is back at the print point")
+        g.register_command("_INDX_REMAP_HOME_HOLD", self.cmd_HOME_HOLD, desc="Inner - INDX_PRINT_START: the homing in use is not INDX's, the print waits for the question (keeps the print start's parameters)")
+        g.register_command("_INDX_REMAP_HOME_GO", self.cmd_HOME_GO, desc="Inner - the homing question's Proceed anyway: REMEMBER=1 saves the choice, then the print start goes on")
 
     def _reset(self):
         self.state = ""              # "", off, ok, ask, missing
         self.pending = False         # the print waits for the dialog
+        self.hold = ""               # "homing": the print waits for the homing question [EL-HOM-039]
+        self.start_failed = False    # the print start after a dialog stopped: no RESUME [EL-PRI-064]
         self.plan = {}
         self.map = {}                # slicer tool -> dock, this print (identity for a tool not in it)
         self.args = ""               # INDX_PRINT_START's parameters, for the print start after the dialog
@@ -544,11 +562,29 @@ class IndxRemap:
         self.resume_prev = prev
 
         def cmd(gcmd):
-            if self.pending:
-                raise gcmd.error("INDX: this print waits for the tool mapping dialog (nothing is heated or homed yet). Answer it: "
-                                 "_INDX_REMAP_GO CHOICE=map (the proposal) or CHOICE=numbered, or CANCEL_PRINT.")
+            why = self.resume_refusal()
+            if why:
+                raise gcmd.error(why)
             return prev(gcmd)
-        self.gcode.register_command("RESUME", cmd, desc="Resume the print (INDX: not while the tool mapping dialog waits)")
+        self.gcode.register_command("RESUME", cmd, desc="Resume the print (INDX: not while a print start dialog waits, nor after its print start stopped)")
+
+    # the texts _INDX_RESUME_HOOK says too (macros/indx_prime.cfg)
+    TXT_PENDING = ("INDX: this print waits for the tool mapping dialog (nothing is heated or homed yet). Answer it: "
+                   "_INDX_REMAP_GO CHOICE=map (the proposal) or CHOICE=numbered, or CANCEL_PRINT.")
+    TXT_HOLD = ("INDX: this print waits for the homing question (nothing is heated or homed yet): the homing in use is not INDX's. "
+                "Answer the dialog: CANCEL_PRINT, or _INDX_HOME_GATE_GO to print with that homing.")
+    TXT_FAILED = ("INDX: the print start did not run (it stopped, see above), so RESUME would print the file with no bed heat, "
+                  "homing, levelling, mesh or prime. RESUME is refused: run CANCEL_PRINT, fix what stopped it, then start the print again.")
+
+    def resume_refusal(self):
+        """Why RESUME must not run the file now, or "" [EL-PRI-064] [EL-HOM-039]"""
+        if self.pending:
+            return self.TXT_PENDING
+        if self.hold:
+            return self.TXT_HOLD
+        if self.start_failed:
+            return self.TXT_FAILED
+        return ""
 
     def _sv(self):
         o = self.printer.lookup_object("save_variables", None)
@@ -661,7 +697,7 @@ class IndxRemap:
 
     def _watch(self, eventtime):
         st = self._print_state()
-        if st not in ("printing", "paused") and (self.state or self.pending):
+        if st not in ("printing", "paused") and (self.state or self.pending or self.hold or self.start_failed):
             # the print ended (or never really started): its map goes with it
             self.done = self.record()
             self._drop_extra_t()
@@ -787,20 +823,88 @@ class IndxRemap:
         text = ", ".join("slicer T%d on T%d" % kv for kv in sorted(self.map.items())) or "the tools as numbered"
         self._log("remap", "accepted: " + text, slicer_to_tool={str(k): v for k, v in self.map.items()})
         gcmd.respond_info("INDX remap: %s. The print start goes on." % text)
-        # Resume first, then the print start: it runs as in any print (the
-        # file waits for it). Nothing has moved since the pause, so the
-        # resume's return is no move. [EL-PRI-047]
+        self._run_start(gcmd)
+
+    def _paused(self):
+        pr = self.printer.lookup_object("pause_resume", None)
+        return pr is None or bool(pr.get_status(0.0).get("is_paused"))
+
+    def _run_start(self, gcmd):
+        """After a dialog's answer: resume, then the print start, as in any
+        print (the file waits for it). Nothing has moved since the pause, so
+        the resume's return is no move. [EL-PRI-047]
+        An error here does not end the print as it does in the file (this
+        is a console command): the print is cancelled, as the dialog's own
+        Cancel does, and RESUME is refused until it ends (start_failed). A
+        cancel that does not end the print leaves today's pause
+        (_INDX_REMAP_STOPPED). [EL-PRI-064]"""
         self.gcode.run_script_from_command("_INDX_REMAP_RESUME")
         try:
             self.gcode.run_script_from_command("_INDX_PRINT_START_RUN " + self.args)
         except Exception as e:
-            # an error in a dialog command would not stop the print: pause
-            # it, so the file never runs on without its print start
+            self.start_failed = True
+            self._log("remap", "the print start after the dialog stopped: %s" % e)
+            # CANCEL_PRINT right after the base RESUME: virtual_sdcard's
+            # cancel pauses the file reader first, and the reader checks
+            # must_pause_work before it waits for the G-code lock this
+            # command holds, so it stops before its first line and the
+            # cancel ends the print (print_stats: cancelled)
             try:
-                self.gcode.run_script_from_command("_INDX_REMAP_STOPPED")
+                self.gcode.run_script_from_command("CANCEL_PRINT")
             except Exception:
-                logging.exception("indx_remap: pause after a failed print start")
-            raise gcmd.error("INDX: the print start stopped (%s). The print is paused: cancel it." % e)
+                logging.exception("indx_remap: cancel after a failed print start")
+            if self._print_state() in ("printing", "paused"):
+                try:
+                    self.gcode.run_script_from_command("_INDX_REMAP_STOPPED")
+                except Exception:
+                    logging.exception("indx_remap: pause after a failed print start")
+                raise gcmd.error("INDX: the print start stopped (%s). The print could not be cancelled, so it is paused and RESUME "
+                                 "is refused: run CANCEL_PRINT, fix what stopped it, then start the print again." % e)
+            self._notify("stop", "Print start stopped",
+                         "The print start after the dialog stopped (see the console), so the print is cancelled. Fix what stopped it, then start the print again.")
+            raise gcmd.error("INDX: the print start stopped (%s). The print is cancelled: fix what stopped it, then start the print again." % e)
+
+    # ---- the homing question [EL-HOM-039] ----
+    def cmd_HOME_HOLD(self, gcmd):
+        # INDX_PRINT_START, before anything heats: the homing in use is not
+        # INDX's and no choice lets this print through. A fresh print: no
+        # earlier state, the print start's parameters kept for the answer
+        self._drop_extra_t()
+        self._reset()
+        self.args = gcmd.get_raw_command_parameters()
+        self.hold = "homing"
+        self._log("remap", "the print waits for the homing question")
+
+    def cmd_HOME_GO(self, gcmd):
+        if self.hold != "homing":
+            raise gcmd.error("INDX: no print is waiting for the homing question")
+        if not self._paused():
+            raise gcmd.error("INDX: the print is not paused, so it cannot start from the dialog. Cancel it and start it again.")
+        remember = gcmd.get_int("REMEMBER", 0)
+        args = self.args
+        self.hold = ""
+        try:
+            if remember:
+                self.gcode.run_script_from_command("INDX_SETTING MACRO=_INDX_HOME_OWNER VAR=allow_print VALUE=1")
+            self._log("remap", "the homing question: proceed%s" % (", remembered" if remember else ", this print only"))
+            self.gcode.run_script_from_command("_INDX_HOME_GATE_PASSED REMEMBER=%d" % (1 if remember else 0))
+            # as INDX_PRINT_START goes on: the tool mapping, then the print start
+            self.gcode.run_script_from_command("INDX_REMAP_PLAN " + args)
+            self.args = args
+            if self.pending:
+                # the tool mapping dialog next; the print stays paused
+                self.gcode.run_script_from_command("_INDX_REMAP_HOLD")
+                return
+        except Exception as e:
+            # a step between the answer and the print start stopped: the
+            # print is still paused and nothing holds it any more, so a
+            # RESUME would run the file without its print start [EL-PRI-064]
+            self.pending = False
+            self.start_failed = True
+            self._log("remap", "the homing answer stopped before the print start: %s" % e)
+            raise gcmd.error("INDX: the print could not go on after the homing question (%s). It is paused and RESUME is refused: "
+                             "run CANCEL_PRINT, fix what stopped it, then start the print again." % e)
+        self._run_start(gcmd)
 
     # ---- the spool join ----
     def _ev_runout(self, eventtime, name):
@@ -995,6 +1099,10 @@ class IndxRemap:
                 lines.append("Ran out: %s" % ", ".join("T%d" % d for d in self.ran_out))
         elif self.pending:
             lines.append("A print waits for the tool mapping dialog")
+        elif self.hold:
+            lines.append("A print waits for the homing question")
+        if self.start_failed:
+            lines.append("This print's start stopped: RESUME is refused, CANCEL_PRINT ends it")
         gcmd.respond_info("\n".join(lines))
 
     def _log(self, kind, text, **extra):
@@ -1016,6 +1124,7 @@ class IndxRemap:
         act = self.state == "ok" and self._print_state() in ("printing", "paused")
         # a template's copy reads the keys it reads (indx_vars.Status) [EL-PY-032]
         return _Status({"enabled": self.remap_on, "spool_join": self.join_on, "state": self.state, "pending": self.pending,
+                        "hold": self.hold, "start_failed": self.start_failed,
                         "map": dict(self.map) if act else {}, "plan": self.plan, "file": self.file,
                         "ran_out": list(self.ran_out), "joins": list(self.joins), "join": dict(self.join),
                         "sensors": {d: n for d, n in enumerate(self.sensor_names) if n}})

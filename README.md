@@ -470,6 +470,14 @@ If a tool fails its prime or Z check (dirty tip, not extruding, something on the
 - If the problem comes back, or the redo stops on an error (a probe error, for example), the print stays held at that tool, and the next `RESUME` redoes it.
 - A hold keeps the motors on. If the printer still lost its homing during a held tool change, RESUME refuses and the print has to be cancelled.
 
+<!-- EL-PRI-064 -->
+A print start that stops after a dialog (the tool mapping or the homing question) cancels the print: the file is already past its print start line, so RESUME would print it cold and unhomed. Fix what the console says and start the print again ([The Print Start Stopped After a Dialog](docs/troubleshooting.md#the-print-start-stopped-after-a-dialog)).
+
+### When the Homing Is Not INDX's
+
+<!-- EL-HOM-039 -->
+When `printer.cfg` replaces INDX's `[homing_override]`, the print start asks before anything heats: its G28 would run that homing with none of INDX's checks. The full install holds the print paused with the question; INDX Macros stops the print start. The fix is INDX's homing ([Homing](docs/printer-cfg.md#homing)). **Proceed anyway** runs the print with your homing, and **Remember my choice** keeps that until Settings, Machine, Homing and Z turns it off. `DRY=1` lists the question as a step.
+
 ### With a Purge Station
 
 When a purge station extension is installed, ready and also takes the first layer's tool changes, only the reference tool primes, cleans and re-zeroes on the bed. [With a Purge Station](docs/print-start.md#with-a-purge-station).

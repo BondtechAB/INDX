@@ -10,6 +10,8 @@ Problems with the hardware, the connection to the INDX board and the first setup
 
 - [First Layer Too High After the Print Start](#first-layer-too-high-after-the-print-start)
 - [Re-Zero Shift Is Large](#re-zero-shift-is-large)
+- [The Print Start Stopped After a Dialog](#the-print-start-stopped-after-a-dialog)
+- [The Print Start Asks About the Homing](#the-print-start-asks-about-the-homing)
 - [A Pickup Fails the Seat Check](#a-pickup-fails-the-seat-check)
 - [A Pickup Stops After the Peel](#a-pickup-stops-after-the-peel)
 - [The Half-Seated Interlock](#the-half-seated-interlock)
@@ -18,6 +20,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [A Tool Left Hanging on the Head](#a-tool-left-hanging-on-the-head)
 - [The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter](#the-heater-soft-stop-the-heater-model-expects-the-nozzle-hotter)
 - [A Tool Touches the Bed Lower Than Its Saved Z Offset](#a-tool-touches-the-bed-lower-than-its-saved-z-offset)
+- [G28 Sees a Tool on an Empty Head](#g28-sees-a-tool-on-an-empty-head)
 - [G28 with a Frozen Reference Tool](#g28-with-a-frozen-reference-tool)
 - [Camera On The Bed?](#camera-on-the-bed)
 - [The Load Cell Calibration Finds Almost No Force](#the-load-cell-calibration-finds-almost-no-force)
@@ -38,6 +41,24 @@ Compare the two `re-zero` lines in the console. A shift inside the noise band is
 | Both small, within about 0.01 mm of each other | A clean run |
 | A large shift in pass 1 that pass 2 does not repeat | Residue |
 | A large shift in both | The tool's CAL_Z offset, or bed growth after G28 |
+
+## The Print Start Stopped After a Dialog
+
+<!-- [EL-PRI-064] -->
+**What you see.** You answered the tool mapping dialog (or the homing question), and then the print start stopped, for example because the print check found a material that does not fit: "INDX: the print start stopped (...). The print is cancelled".
+
+**Why.** The print file is already past its print start line when you answer a dialog. A RESUME would print the rest of the file with no bed heat, homing, levelling, mesh or prime, so INDX cancels the print instead, the same way a print without a dialog ends when its print start stops.
+
+**What to do.** Fix what the console says (for example load the right filament, or record what is loaded), then start the print again. If the cancel itself did not go through, the print stays paused and RESUME is refused: run `CANCEL_PRINT`, then start the print again. Never resume a print whose start stopped.
+
+## The Print Start Asks About the Homing
+
+<!-- [EL-HOM-039] -->
+**What you see.** The print waits (full install) or stops (INDX Macros) before anything heats, with a dialog "INDX Homing Is Not in Use".
+
+**Why.** Your `printer.cfg` replaces INDX's `[homing_override]` (or uses `[safe_z_home]`, or has none). The print start's G28 would then run that homing with none of INDX's checks: the seat check, fetching the reference tool, the frozen tool handling. A homing that does not know about the docks can drive the head into the dock row.
+
+**What to do.** Use INDX's homing: remove your own `[homing_override]` (or `[safe_z_home]`) from `printer.cfg` and restart, see [Homing](printer-cfg.md#homing). Sensorless homing settings have their own place there. Until then the dialog offers **Proceed anyway**, which runs the print with your homing: on the full install the print goes on, on INDX Macros the next start of the print goes through. With **Remember my choice** ticked it no longer asks; Settings, Machine, Homing and Z, "Let a print start with a homing that is not INDX's" takes that back. **Cancel the print** (or Close) leaves it as it is.
 
 ## A Pickup Fails the Seat Check
 
@@ -62,6 +83,8 @@ In the last four cases INDX also sets the [half-seated interlock](#the-half-seat
 
 **What to do.** Look at the tool. When it sits square and tight on the head, `PARK_TOOL` parks it and the next pickup tries again. When it tilts, hangs or moves when you touch it, hold it, run `INDX_RELEASE_TOOL_BY_HAND` and put it in its dock.
 
+**In a print.** A print's tool change pauses the print instead (`Print paused with the heater off`), and nothing closes the latch. Hold the tool, run `INDX_RELEASE_TOOL_BY_HAND` (it asks for a magnet on the activation button) and put the tool in its dock by hand. Before `INDX_RESUME`, check that the tool sits fully in its dock and that the magnet is off the head: `INDX_RESUME` picks it up again, heats it and goes on with the print. If you leave the tool on the head, `INDX_RESUME` parks it first, and that park can stop when it does not feel the tool leave the head. <!-- EL-TC-141 -->
+
 **After another tool's park.** On some printers a park leaves the load cell reading several hundred grams off, and that lets go when the next tool clamps, so the hold of a healthy tool reads short by it. The limit comes down by the shift the park left, and the pickup's line then says `The park before left the load cell shifted <g> g, so the hold was held to <g> g, not <g> g`. A stop text that reads `under <g> g (its limit of <g> g less the <g> g the park before left the load cell shifted by)` is a hold that was short even so. A pickup that stopped this way on an earlier build with a tool that sat tight was this shift: send a support bundle if it still happens.
 
 ## The Half-Seated Interlock
@@ -85,6 +108,7 @@ The interlock (`seat_suspect`) holds the printer until someone has looked at the
 | `INDX_CAL_LATCH: the latch is not at its open position (its homing found no stop)` | A latch that is closed opens and homes only with a magnet on the activation button, which a dock gives. With the head out of a dock: pick up a tool and run `INDX_CAL_LATCH` again (it parks that tool first, and the park homes the latch in the dock), or hold a magnet, or another tool's magnets, on the button while it homes. |
 | `its homing found a stop <mm> mm into its search, not trusted` | The stop came outside the band where the opening stop is expected. Something else stopped the latch: look at the latch and the tool in the dock. |
 | A park or pickup in a dock finds no stop, with the limits in order | Run `INDX_CAL_LATCH` so the homing gets a threshold of its own. If it still finds none, send a support bundle. |
+| `Latch homing in the dock found no stop (StallGuard <a> to <b>, ...). Backing off ... and homing once more.` | A park's homing missed its stop and tries once more. Found the second time, the head is probed for a tool after the exit and the park goes on when it is empty. A stop that follows (`found no stop (...), and a second homing after a back-off ...`) carries both homings' StallGuard values: send a support bundle with it. <!-- EL-TC-143 --> |
 
 ## No Automatic Retry
 
@@ -129,9 +153,10 @@ It costs no time of its own: the homing runs anyway. It does not run after a par
 
 **What to do, in this order:**
 
-1. Measure the filament of the tool on the head: `LOAD_FILAMENT TOOL=<n> MEASURE=1` (the message names the tool). It measures the filament's heat capacity and saves it for that tool. Without it the model uses the preset of the material, or nothing.
-2. If the message names `INDX_CAL_FAN`, run it too (about 15 minutes, the bed clear). It measures what the part fan takes from the nozzle.
-3. When the message says the filament and the part fan are both measured, check the heater, its thermistor and the tool's coupling.
+1. If the message says the tool has no heater model measured on its nozzle kind (a printer with CHT and Standard nozzles), run `INDX_CAL_HEATER TOOL=<n>` on that tool, empty: it measures the model for that kind ([One Heater Model per Nozzle Kind](first-startup.md#one-heater-model-per-nozzle-kind)).
+2. Measure the filament of the tool on the head: `LOAD_FILAMENT TOOL=<n> MEASURE=1` (the message names the tool). It measures the filament's heat capacity and saves it for that tool. Without it the model uses the preset of the material, or nothing.
+3. If the message names `INDX_CAL_FAN`, run it too (about 15 minutes, the bed clear). It measures what the part fan takes from the nozzle.
+4. When the message says the filament and the part fan are both measured, check the heater, its thermistor and the tool's coupling.
 
 When the reading is far below the target instead (a tool that heats up slower than its model expects), the message says so and names the same fixes in the same order: the filament and the part fan first, the heater, its thermistor and the tool's coupling once both are measured. `RESUME` reheats. The rules and limits: [When It Pauses](tool-change-checks.md#when-it-pauses).
 
@@ -144,7 +169,7 @@ When the reading is far below the target instead (a tool that heats up slower th
 
 | It points to | What to check |
 |---|---|
-| The Z home | Z was homed with plastic on the reference tool's nozzle, so every other tool touches low. Clean the reference tool. `INDX_SETTING MACRO=_INDX_REF_CLEAN VAR=enabled VALUE=1` turns on its clean before the Z home when it is off; the text says when it is. |
+| The Z home | Z was homed with plastic on the reference tool's nozzle, so every other tool touches low. Clean the reference tool: `INDX_REF_CLEAN` cleans it on the bed and homes Z again (a G28 you type homes with it as it is and says so). `INDX_SETTING MACRO=_INDX_REF_CLEAN VAR=enabled VALUE=1` turns on its clean before INDX's Z homes when it is off; the text says when it is. |
 | The tool's saved offset | Tools were moved between docks or a nozzle was changed: run `CAL_Z`. |
 | A tool or bed that moves | A tool loose on the head, a nozzle not tight, a bed that is not held down. |
 | The reference tool itself touching lower | Its own Z home had plastic on the nozzle that is gone since, or the bed sits lower here than at the Z homing spot. |
@@ -152,6 +177,15 @@ When the reading is far below the target instead (a tool that heats up slower th
 **What to do.** Cancel, check those, and start the print again: the start homes Z again. A `RESUME` only starts the prime over against the same Z home. Outside a print, home Z again (`G28`) before the next try.
 
 A tool that touches higher keeps the advice to clean its nozzle.
+
+## G28 Sees a Tool on an Empty Head
+
+<!-- [EL-HOM-044] -->
+**What you see.** With no tool on the head, `G28` stops with `Cannot home Z: the load cell reads <g> g in the seated direction against ..., like a tool held on the head ..., but INDX has no tool on the head.`
+
+**Why.** Before it homes Z, G28 weighs the head to check that the load cell and the recorded tool agree: a tool INDX does not know about would be driven into a dock. The weight is counted from the load cell calibration's zero, which drifts with time and temperature, on some printers by a kilogram or more in an hour or two. Within 10 minutes of a park that saw its tool leave the head, with no tool picked up or recorded since and the motors still on, G28 counts from the empty head that park weighed instead, so drift does not stop it then. The message says which zero it used and how old it is.
+
+**What to do.** Look at the head. A tool on it: `INDX_SEAT_TOOL_BY_HAND TOOL=<n>` locks the latch on it and records it, then `G28`. The head empty: the calibration zero has drifted. `INDX_FORGET_TOOL` does not help here (INDX already has the head empty, and it changes nothing the check reads). Calibrate the load cell by hand: `INDX_CAL_LOADCELL CONFIRM=1 HEAD_EMPTY=1` opens the latch, then you seat the empty reference tool by hand, then `SAVE_CONFIG` and `G28`. If it comes back within hours, send a support bundle: the load cell drifts more than most.
 
 ## G28 with a Frozen Reference Tool
 

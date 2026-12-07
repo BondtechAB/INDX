@@ -474,6 +474,8 @@ HOME_PATH = re.compile(r"/home/[^/\s\"']+")
 INDX_MACROS = re.compile(r"^gcode_macro (_?indx|tool_positions|load_filament|_?prime|_toolchange_vars|_tc_|"
                          r"_?cal_z|_cz_|_?soak|_pickup|_park|tool_clean_heat|tool_z_measure|_loadcell|print_toolchange)")
 _DROP = object()
+# archived tools and docks the settings snapshot lists (a count, no names)
+ARCHIVE_KEEP = 50
 # saved variables that are personal or kept elsewhere
 SKIP_VARS = re.compile(r"^(t\d+_name|t\d+_spool|indx_tools_db|indx_archive|indx_telemetry_id|indx_telemetry|indx_log_share)$")
 
@@ -2507,12 +2509,27 @@ class IndxClog:
         saved = {k: v for k, v in sv.items() if not SKIP_VARS.match(k)}
         # usage per dock and in storage, without the tool names
         db = sv.get("indx_tools_db") or {}
+        def usage(e):
+            return {"slot": e.get("slot", -1), "g": e.get("g", 0), "ab": e.get("ab", 0), "abt": e.get("abt", 0),
+                    "tc": e.get("tc", 0), "pk": e.get("pk", 0), "fs": e.get("fs", 0), "fz": e.get("fz", 0),
+                    "s": e.get("s", 0), "nz": e.get("nz")}
         if isinstance(db, dict):
-            saved["tools_usage"] = sorted(
-                [{"slot": e.get("slot", -1), "g": e.get("g", 0), "ab": e.get("ab", 0), "abt": e.get("abt", 0),
-                  "tc": e.get("tc", 0), "pk": e.get("pk", 0), "fs": e.get("fs", 0), "fz": e.get("fz", 0),
-                  "s": e.get("s", 0), "nz": e.get("nz")} for e in db.values() if isinstance(e, dict)],
-                key=lambda e: (e["slot"] < 0, e["slot"]))
+            saved["tools_usage"] = sorted([usage(e) for e in db.values() if isinstance(e, dict)],
+                                          key=lambda e: (e["slot"] < 0, e["slot"]))
+        # [EL-UI-046] the archive's shape without anything personal: how many
+        # tools and which docks were archived. A tool: its usage counts (no
+        # name, no note). A dock: its archive id and dock number, its place and
+        # whether a tool went with it (not the tool's name). At most
+        # ARCHIVE_KEEP entries of each.
+        arc = sv.get("indx_archive")
+        if isinstance(arc, dict):
+            atools, adocks = arc.get("tools"), arc.get("docks")
+            num = (int, float)
+            saved["archive"] = {
+                "tools": [usage(e) for e in list(atools.values())[:ARCHIVE_KEEP] if isinstance(e, dict)] if isinstance(atools, dict) else [],
+                "docks": {str(k)[:8]: dict({f: e.get(f) for f in ("t", "x", "y", "ym", "new") if isinstance(e.get(f), num) or e.get(f) is None},
+                                           tool=bool(e.get("tool")))
+                          for k, e in list(adocks.items())[:ARCHIVE_KEEP] if isinstance(e, dict)} if isinstance(adocks, dict) else {}}
         return {"klipper": args.get("software_version", ""), "printer_cfg": hw, "indx_macros": macros,
                 "saved": saved, "load_cell": lc, "indx_files": files}
 
@@ -4468,12 +4485,33 @@ class IndxClog:
         if gcmd.get_int("HOLD_STOP", 0):
             # the hold after the peel stopped a pickup (out of the dock): the
             # hold, what it needed, the reference it came from (cal 0: the
-            # default seat_ref_min_g), where the latch held it [EL-DATA-008]
+            # default seat_ref_min_g), where the latch held it [EL-DATA-008].
+            # The empty head it was read against and the park's shift, a
+            # second reading in the band, the print held [EL-TC-142]
+            more = {}
+            for key, name in (("SHIFT", "shift_g"), ("ESHIFT", "empty_shift_g"), ("HOLD2", "hold2_g")):
+                if gcmd.get(key, None) is not None:
+                    more[name] = gcmd.get_float(key)
+            if gcmd.get_float("EMPTY", -99999.0) > -99999.0:
+                more["empty_g"] = gcmd.get_float("EMPTY")
+            for key, name in (("EMPTY_PARK", "empty_park"), ("HELD", "held")):
+                if gcmd.get(key, None) is not None:
+                    more[name] = gcmd.get_int(key)
             self.log_event("hold_stop", "T%d weak hold after the peel" % gcmd.get_int("TOOL", -1), level="error", force=True,
                            tool=gcmd.get_int("TOOL", -1), hold_g=gcmd.get_float("HOLD", 0.0), need_g=gcmd.get_float("NEED", 0.0),
                            ref_g=gcmd.get_float("REF", 0.0), cal=gcmd.get_int("CAL", 0), hold_pos=gcmd.get_float("CPOS", -1.0),
-                           tool_changes_total=self._tc_count(),
-                           **({"shift_g": gcmd.get_float("SHIFT")} if gcmd.get("SHIFT", None) is not None else {}))
+                           tool_changes_total=self._tc_count(), **more)
+            return
+        if gcmd.get_int("LATCH_NOSTOP", 0):
+            # a park's latch homing in the dock found no stop: the band it
+            # ran in, the threshold, what it did not judge, and whether it
+            # was the second try after a back-off [EL-TC-143]
+            self.log_event("latch_nostop", "T%d latch homing in the dock found no stop%s" % (
+                gcmd.get_int("TOOL", -1), " (second try)" if gcmd.get_int("AGAIN", 0) else ""), level="warn", force=True,
+                           tool=gcmd.get_int("TOOL", -1), again=gcmd.get_int("AGAIN", 0), moved_mm=gcmd.get_float("MOVED", 0.0),
+                           thresh=gcmd.get_float("THRESH", -1.0), band_min=gcmd.get_float("BMIN", -1.0), band_max=gcmd.get_float("BMAX", -1.0),
+                           band_mean=gcmd.get_float("BMEAN", -1.0), band_n=gcmd.get_int("BN", 0), slow_n=gcmd.get_int("SLOW", 0),
+                           early_n=gcmd.get_int("EARLY", 0), low_n=gcmd.get_int("LOW", 0), tool_changes_total=self._tc_count())
             return
         if gcmd.get_int("REZERO", 0):
             # the pickup's load cell re-zero (_INDX_PICKUP_CHECK): its move from
@@ -4484,9 +4522,15 @@ class IndxClog:
                            base=gcmd.get_int("BASE", 0), weak=gcmd.get_int("WEAK", 0))
             return
         if gcmd.get_int("HOME_SEAT", 0):
-            # G28's seat read that passed: the force and the level [EL-DATA-008]
+            # G28's seat read that passed: the force and the level [EL-DATA-008];
+            # counted from a recent park's empty head: the reading against the
+            # calibration, that zero and its age [EL-HOM-044]
+            zero = {}
+            if gcmd.get("ZERO", None) is not None:
+                zero = {"cal_g": gcmd.get_float("CAL", 0.0), "zero_g": gcmd.get_float("ZERO", 0.0),
+                        "zero_s": gcmd.get_float("ZERO_S", 0.0)}
             self.log_event("home_seat", "G28 seat read passed", force=True, tool=gcmd.get_int("TOOL", -1),
-                           seat_g=gcmd.get_float("G", 0.0), min_g=gcmd.get_float("MIN", 0.0))
+                           seat_g=gcmd.get_float("G", 0.0), min_g=gcmd.get_float("MIN", 0.0), **zero)
             return
         if gcmd.get_int("LCW", 0):
             # a weight calibration (INDX_CAL_LOADCELL_WEIGHT): the weight, every
@@ -5322,17 +5366,25 @@ class IndxClog:
         return p is None or p == self._as_ref(saved.get("reference_tare_counts"))
 
     def _model(self):
-        # The filament part of the INDX heater's live thermal model, for macros
-        # (LOAD_FILAMENT MEASURE=1 records the measured value per tool). The
-        # Kalico INDX heater has no get_status of its own yet; {} when the
-        # model is not there.
+        # The INDX heater's live thermal model, for macros: the filament part
+        # (LOAD_FILAMENT MEASURE=1 records the measured value per tool) and the
+        # heater terms INDX_CALIBRATE measures (INDX_CAL_HEATER stores them per
+        # nozzle kind; a pickup reads them back after it set a kind's model)
+        # [EL-PY-041]. The Kalico INDX heater has no get_status of its own yet;
+        # {} when the model is not there, a heater term left out when this
+        # Kalico's model has no such term.
         try:
             p = self.printer.lookup_object("indx").heater.thermal_model.params
-            return {"filament_density": p.filament_density,
-                    "filament_heat_capacity": p.filament_heat_capacity,
-                    "filament_diameter": p.filament_radius * 2.0}
+            out = {"filament_density": p.filament_density,
+                   "filament_heat_capacity": p.filament_heat_capacity,
+                   "filament_diameter": p.filament_radius * 2.0}
         except Exception:
             return {}
+        for k in ("max_power", "max_power_temp_coeff", "thermal_capacity", "to_ambient_r"):
+            v = getattr(p, k, None)
+            if isinstance(v, (int, float)):
+                out[k] = float(v)
+        return out
 
     def ack(self, tool, pt=None):
         # the finding is reported: cleared, and nothing up to the motion

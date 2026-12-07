@@ -1216,16 +1216,26 @@
   // the [stepper_y] values the clearance step asks for (_INDX_Y_AXIS plan,
   // worked out by INDX_STATUS), or the docks to measure again after a shift;
   // '' when nothing is to change [EL-SET-054]
+  // The restart itself marks the docks measured before a [stepper_y] change
+  // (_INDX_Y_FRAME_CHECK): this line arms nothing [EL-SET-088]. With a shift
+  // the guide's dialog gives the rest of printer.cfg in machine Y too
+  // [EL-SET-090]: the line points there; docks too far apart in Y give no
+  // numbers [EL-SET-089].
   function yAxisLine(p) {
-    if (!p || (p.state !== 'change' && p.state !== 'redo')) return '';
-    if (p.state === 'redo') return 'Measure again after the Y axis shift: T' + (p.stale || []).join(', T') + '. INDX_CLEARANCE_GUIDE shows the order.';
+    if (!p || (p.state !== 'change' && p.state !== 'redo' && p.state !== 'spread')) return '';
+    if (p.state === 'redo') return 'Measure again after the Y axis change: T' + (p.stale || []).join(', T') + '. INDX_CLEARANCE_GUIDE shows the order.';
+    if (p.state === 'spread') {
+      var odd = p.odd || [];
+      return 'The saved dock Y values lie ' + (+p.spread).toFixed(2) + ' mm apart, so a dock was measured wrong: measure ' + (odd.length === 1 ? 'T' + odd[0] + "'s dock" : 'the docks of T' + odd.join(' and T')) + ' again. No [stepper_y] numbers until then.';
+    }
     if (!p.new || !p.now) return '';
     var f = function (v) { v = Math.abs(+v) < 0.0005 ? 0 : +v; return String(+v.toFixed(3)); };
     var names = ['position_endstop', 'position_min', 'position_max'], parts = [];
     for (var k = p.has_end ? 0 : 1; k < 3; k++) {
       parts.push(names[k] + ' ' + f(p.new[k]) + (f(p.new[k]) !== f(p.now[k]) ? ' (now ' + f(p.now[k]) + ')' : ''));
     }
-    return '[stepper_y]' + (p.full ? '' : ', from the docks measured so far') + ': ' + parts.join(', ') + '. INDX_CLEARANCE_GUIDE says why and what to measure again after the restart.';
+    var more = p.s ? ' INDX_CLEARANCE_GUIDE gives the mesh, Z home and levelling values in machine Y for the same restart.' : '';
+    return '[stepper_y]' + (p.full ? '' : ', from the docks measured so far') + ': ' + parts.join(', ') + '.' + more + ' After the restart INDX marks the docks measured before the change by itself; the guide says what to measure again.';
   }
 
 
@@ -1317,6 +1327,15 @@
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'pbtn ' + color + (color === 'primary' ? ' primary' : '');
+    // A dialog's tick box ("[ ] Remember my choice", "[x] ..."; action:prompt
+    // has none): shown as a checkbox. Its command flips it and draws the
+    // dialog again [EL-HOM-039]
+    var tick = /^\[( |x)\] (.*)$/.exec(label);
+    if (tick) {
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', tick[1] === 'x' ? 'true' : 'false');
+      label = (tick[1] === 'x' ? '☑ ' : '☐ ') + tick[2];
+    }
     var l = document.createElement('span');
     l.textContent = label;
     b.appendChild(l);

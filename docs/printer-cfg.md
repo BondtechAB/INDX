@@ -318,12 +318,15 @@ INDX brings its own `[homing_override]` (in `indx/homing.cfg`, included by `indx
 
 If your `printer.cfg` has a `[homing_override]` of its own, remove it: Klipper uses only one, and yours replaces INDX's. INDX's checks at the Z home then do not run, and a tool change or park on a printer that is not homed stops instead of homing. A `[safe_z_home]` has to go too (Klipper does not start with both). At every start INDX says in the console when the homing in use is not its own. An override of your own that calls `_INDX_HOME_AXES` (merged with INDX's) counts as INDX's.
 
+<!-- EL-HOM-039 -->
+A print start with a homing that is not INDX's asks first, before anything heats: its G28 would run that homing with none of INDX's checks. The full install holds the print paused with the question; INDX Macros cannot hold a print, so the print start stops. Use INDX's homing to make the question go away. The dialog's **Proceed anyway** runs the print with your homing (on INDX Macros: the next start), and **Remember my choice** keeps that for every print until you turn it off in Settings, Machine, Homing and Z (`INDX_SETTING MACRO=_INDX_HOME_OWNER VAR=allow_print VALUE=0`). See [The Print Start Asks About the Homing](troubleshooting.md#the-print-start-asks-about-the-homing).
+
 **The sequence of a full `G28`** (`macros/homing.cfg`):
 
 1. Raise to `probe_z_clearance` (`indx.cfg`). With Z unknown, a blind hop of that height.
-2. Home Y. X always needs Y first.
+2. Home Y. By default X always needs Y first (the other order: Homing Order below).
 3. Home X, from `clearance_y` when the head is on the dock side of it. Homing X crosses every dock position. `dock_dir` in `indx.cfg` says which side the docks are on.
-4. Make the reference tool the tool on the head (T0 unless set otherwise with `INDX_SET_REFERENCE`). Tool Z offsets are differences from it, which is why Z always homes on it. With it locked on there is no dock trip; another tool is parked first; an empty head fetches it. A reference tool short of the release (frozen filament) is unfrozen first, never probed as it is, and a loaded reference tool is cleaned on the bed first ([Frozen Filament and Probing](../README.md#frozen-filament-and-probing), [G28 with a Loaded Reference Tool](tool-change-checks.md#g28-with-a-loaded-reference-tool)).
+4. Make the reference tool the tool on the head (T0 unless set otherwise with `INDX_SET_REFERENCE`). Tool Z offsets are differences from it, which is why Z always homes on it. With it locked on there is no dock trip; another tool is parked first; an empty head fetches it. A reference tool short of the release (frozen filament) is unfrozen first, never probed as it is, and a loaded reference tool is cleaned on the bed first when an INDX routine asked for it (the print start, `INDX_REF_CLEAN`; a G28 you type only homes) ([Frozen Filament and Probing](../README.md#frozen-filament-and-probing), [G28 with a Loaded Reference Tool](tool-change-checks.md#g28-with-a-loaded-reference-tool)).
 5. Probe at `probe_x` / `probe_y` (or the bed center), with `home_z_cmd` (`G28 Z`, or the capped `LOAD_CELL_Z_HOME` with the eddy scanner: [Safer Z Home](scanner.md#safer-z-home-full-install)).
 
 INDX never drives into a dock that is not measured. Before the reference dock is measured, put the reference tool on the head by hand and run `INDX_SEAT_TOOL_BY_HAND TOOL=0`, then `G28`. The setup's first slide measures that dock anyway ([One Slide for the Reference Tool](setup-streamline.md#one-slide-for-the-reference-tool)).
@@ -332,7 +335,19 @@ INDX never drives into a dock that is not measured. Before the reference dock is
 
 **The seat check before the Z home.** `home_check_seat` in `indx.cfg` (on by default) asks the load cell whether the recorded tool really is on the head before `G28 Z` probes, with `home_min_force_g` (590 g) as the least a seated tool must pull it. What it does when they disagree, and how to turn it off: [Homing Seat Check](../README.md#homing-seat-check-home_check_seat).
 
-**Sensorless XY homing.** No override of your own is needed: the StallGuard threshold, home current and acceleration per axis are INDX settings (`INDX_SETTING MACRO=_INDX_HOME_AXIS`), and driver changes go in your own `_INDX_XY_HOME_BEGIN` and `_INDX_XY_HOME_END` macros in `printer.cfg`, after the INDX includes (the comments at those two macros in `indx/homing.cfg` have an example).
+**Sensorless XY homing.** No override of your own is needed: the StallGuard threshold, home current and acceleration per axis are INDX settings (`INDX_SETTING MACRO=_INDX_HOME_AXIS`), and driver changes go in your own `_INDX_XY_HOME_BEGIN` and `_INDX_XY_HOME_END` macros in `printer.cfg`, after the INDX includes (the comments at those two macros in `indx/homing.cfg` have an example). A third hook, `_INDX_XY_HOME_BETWEEN`, runs in a G28 that homes both X and Y, after the first of them and before the second; it gets `FIRST=` and `NEXT=` (the axis just homed and the one about to home). With Y first, the move out to `clearance_y` comes after it, so the hook cannot skip that move.
+
+<!-- EL-HOM-041 EL-HOM-042 -->
+**Homing order.** Y first is the default and the safe order: wherever the head is, Y homes, the head moves out to the clearance line, and only then does X home, so homing X never sweeps the head along the dock row. Some machines cannot home Y safely until X is at a known place (a cable or a part in the way). For those only, `INDX_SETTING MACRO=_INDX_HOME_AXIS VAR=order VALUE=xy` (Settings, Homing and Z) homes X first, then the hook above, then Y. X first is not the recommended setup. With X first:
+
+- When Y is known (homed since the motors were last on, and no pickup position stop since), X homes at once; when the head is on the dock side of the clearance line, it moves out to the line first, straight in Y.
+- When Y is not known (the first home after a start, the motors were off, or a pickup position stop said X or Y may have lost steps), G28 refuses before anything moves and asks whether the head is clear of the docks. Move the head toward the bed, clear of the docks (by hand with the motors off), then press the dialog's button or run `INDX_HOME_X_FIRST CONFIRM=1`: it homes once, with the same axes. The confirmation counts for that one G28 only, and is gone after a restart.
+- Before the first home INDX cannot know where the head is. Your confirmation is then the only protection: confirming with the head in the dock row sweeps it across the docked tools.
+- In a print nobody can confirm: a G28 that would have to ask stops the print with an error instead. Home the printer yourself before the print.
+- `G28 X` homes X alone under the same rule, `G28 Y` with X unknown homes X first, and `G28 Z` is the same in both orders.
+
+<!-- EL-HOM-043 -->
+**The move off the stops.** Before a G28 with X and Y already known and the head out of the docks, INDX first moves the head at least 30 mm from the X and Y max stops, because a sensorless home that starts at its stop can stall short of it and home in the wrong place. `INDX_SETTING MACRO=_INDX_HOME_AXIS VAR=premove VALUE=0` turns that move off; on a printer with sensorless X or Y homing, leave it on. With X first, this move never takes Y toward the docks.
 
 **Pickup and park checks.** Every pickup and park is checked with the load cell (race mode turns these checks off: [Race Mode](machine-and-host.md#race-mode)), separately from the homing seat check: [The Pickup and the Seat Check](tool-change-checks.md#the-pickup-and-the-seat-check) and [Park Check](tool-change-checks.md#park-check), with what to do when one stops in [troubleshooting.md](troubleshooting.md).
 

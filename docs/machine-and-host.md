@@ -20,6 +20,7 @@ Consequences:
 
 - **Passing in front of the docks.** A head carrying a tool clears a docked tool with its nozzle at Y >= about -8 (front plate against fins) up to -3 (pins against fins). With margin, Y0 is the limit in front of the docks. Tool changes start from Y5 or further back.
 - **Travel past the docks** goes out to the clearance line in Y, then along X, then straight in Y. Never diagonally.
+- **Homing X** moves the head along the whole X axis, so G28 homes Y first and moves out to the clearance line before X homes. A machine that must home X first can, as a setting; then, until Y is known, G28 asks you to confirm the head is clear of the docks ([Homing Order](printer-cfg.md#homing)).
 - **Dock Y is the Y minimum.** Beyond it the head hits the frame.
 - **The scanner screw heads** stick out as far as the lowest feature in the CAD and catch anything more than about 0.9 mm above the current layer: curled overhangs, warped corners, blobs. The PCB itself clears 2.56 mm. During a tool pickup the screw heads are over Y16 to Y18 at the dock X positions: keep prime blobs out of that area (the purge lane skips it).
 
@@ -38,7 +39,7 @@ The clearance line from above, with the docks in a row and a head on the line:
 
 - **VFA.** The XY motors resonate at a frequency of their own, excited by microstep harmonics, so what matters is each motor's speed. On CoreXY the motors run at the head's X speed plus or minus its Y speed, so the bad head speeds depend on the direction. At 45 degrees one motor runs at about 1.41 times the head speed and the other stands still, so the bad head speeds there are about 1.41 times lower than along X or Y. They are motor specific: find yours with outer walls printed at a range of speeds. <!-- EL-DOC-008 -->
 - **Extrusion force.** CHT nozzles see up to 4.5 kg of extrusion force in normal printing. That is not a clog.
-- **Load cell drift.** The reading drifts with temperature, reversibly, plus slow creep. <!-- EL-DOC-215 --> So it tares before every tap, and the seat check compares with an empty-head reading taken seconds before. Absolute readings are not stable over minutes: compare readings taken seconds apart.
+- **Load cell drift.** The reading drifts with temperature, reversibly, plus slow creep. <!-- EL-DOC-215 --> So it tares before every tap, and the seat check compares with an empty-head reading taken seconds before. Absolute readings are not stable over minutes: compare readings taken seconds apart. G28's seat check (does the load cell agree with the recorded tool before Z homes?) has no fresh empty head to compare with: it counts from the load cell calibration's zero, or, with no tool recorded, from the empty head a park weighed in the last 10 minutes when that park saw its tool leave and no tool was picked up or recorded since. <!-- EL-HOM-044 --> See [G28 Sees a Tool on an Empty Head](troubleshooting.md#g28-sees-a-tool-on-an-empty-head).
 - **Load cell hysteresis and stick.** After a load the reading stays a little off for a while with nothing touching. <!-- EL-DOC-215 --> It can also stick: see [Load Cell Stick](#load-cell-stick).
 
 ### Load Cell Stick

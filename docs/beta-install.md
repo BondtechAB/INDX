@@ -145,7 +145,7 @@ Only if your printer has an LCD display (`[display]` in printer.cfg), add this o
 If you had an earlier INDX installed, remove its old include lines (for example `indx-tc-macros.cfg`, `indx-cal.cfg` and `homing.cfg` one by one); the two lines above replace them. The old ones go first and are never loaded beside the new ones: [Old Macros Go First](upgrading.md#old-macros-go-first).
 
 <!-- EL-HOM-034 -->
-INDX brings its own `[homing_override]` (in `indx/homing.cfg`): G28 homes Y, then X, then Z with the reference tool, with INDX's checks. If your `printer.cfg` has a `[homing_override]` of its own, remove it: Klipper uses only one, and yours replaces INDX's. INDX's checks at the Z home then do not run, and a tool change or park on a printer that is not homed stops instead of homing. A `[safe_z_home]` has to go too (Klipper does not start with both). At every start INDX says in the console when the homing in use is not its own.
+INDX brings its own `[homing_override]` (in `indx/homing.cfg`): G28 homes Y, then X, then Z with the reference tool, with INDX's checks. If your `printer.cfg` has a `[homing_override]` of its own, remove it: Klipper uses only one, and yours replaces INDX's. INDX's checks at the Z home then do not run, and a tool change or park on a printer that is not homed stops instead of homing. A `[safe_z_home]` has to go too (Klipper does not start with both). At every start INDX says in the console when the homing in use is not its own, and a print start asks before anything heats ([The Print Start Asks About the Homing](troubleshooting.md#the-print-start-asks-about-the-homing)).
 
 <!-- EL-SET-081 -->
 The same goes for a macro with the name of one of INDX's, for example a `LOAD_FILAMENT` or `PRIME_LINE` of your own: Klipper merges the two and runs the commands of the one it reads last, with no error. Rename or remove yours. INDX checks for it at every start and says so in `INDX_STATUS` and in the setup; `INDX_MACRO_CHECK` lists them: [A Macro of Your Own Has an INDX Macro's Name](troubleshooting.md#a-macro-of-your-own-has-an-indx-macros-name).
@@ -153,7 +153,7 @@ The same goes for a macro with the name of one of INDX's, for example a `LOAD_FI
 <!-- EL-SET-056 -->
 A Beacon or a Cartographer works as the scanner beside INDX's load cell with `register_as_probe: false` in its section and its own homing options left unset: [scanner.md](scanner.md#beacon-and-cartographer) has the lines.
 
-Sensorless homing settings do not need an override of your own: the StallGuard threshold, home current and acceleration per axis are INDX settings (`INDX_SETTING MACRO=_INDX_HOME_AXIS`), and driver changes go in your own `_INDX_XY_HOME_BEGIN` and `_INDX_XY_HOME_END` macros in `printer.cfg`, after the INDX includes (the comments at those two macros in `indx/homing.cfg` have an example).
+Sensorless homing settings do not need an override of your own: the StallGuard threshold, home current and acceleration per axis are INDX settings (`INDX_SETTING MACRO=_INDX_HOME_AXIS`), and driver changes go in your own `_INDX_XY_HOME_BEGIN` and `_INDX_XY_HOME_END` macros in `printer.cfg`, after the INDX includes (the comments at those two macros in `indx/homing.cfg` have an example). A machine that has to home X before Y, or move an axis between the two, needs no override either: `_INDX_XY_HOME_BETWEEN` runs between the two axes, and the homing order is a setting ([Homing Order](printer-cfg.md#homing)).
 
 Only on mainline Klipper (INDX Macros; Kalico needs nothing here), add this as well, unless your `printer.cfg` already has it:
 
@@ -240,16 +240,19 @@ INDX Macros cannot remove saved values, so there the command shows the steps by 
 - Known issues and their workarounds are in [beta-known-issues.md](beta-known-issues.md).
 - What the beta adds is in [whats-new.md](whats-new.md).
 
-## Removing INDX
+## Uninstalling
 
-Remove the include lines from printer.cfg, then in the terminal:
+Remove INDX's lines from `printer.cfg` first: the two `[include indx/...]` lines (and `[include indx/indx_menu.cfg]` if you added it), and the INDX module sections you added, for example `[indx_clog]`, `[indx_preflight]`, `[scanner_z_seek]`, `[indx_tool_align]`, `[xy_dual_stall]`, `[indx_dock_sensor]` and `[tmc_sg_log]`, and `[force_move]` if you added it only for INDX. Then, in the terminal:
 
 ```bash
-rm -rf ~/INDX-Suite ~/printer_data/config/indx
-find ~/klipper/klippy ~/moonraker/moonraker/components -xtype l -delete
+bash ~/INDX-Suite/install.sh --uninstall
 ```
 
-The second line removes the links the installer put into Klipper and Moonraker, which now point nowhere (it removes only broken links). Replace `~/klipper` with your Kalico folder name if you use Kalico (for example `~/kalico`): the installer printed it when you installed ("Detected Klipper at ..."). Also remove `[update_manager indx]` and, with the full install, `[indx]` from `moonraker.conf`, then restart as in step 5.
+If `printer.cfg` still includes `indx/...`, the command prints those lines and stops before it removes anything: without INDX's links Klipper would not start. Remove the lines and run it again. `bash ~/INDX-Suite/install.sh --uninstall --dry-run` only lists what it would remove.
+
+It removes exactly what the installer added: the links into the Klipper and Moonraker folders and the config folder, `[indx]` and `[update_manager indx]` from `moonraker.conf` (saved first as `moonraker.conf.before-uninstall-<date>`), INDX in Mainsail's sidebar, the INDX line in `KlipperScreen.conf` and the INDX webcam (Moonraker must be running for that one; if it is not, delete the webcam under Settings, Webcams in Mainsail or Fluidd). It prints what it removed and what it left, and running it again changes nothing.
+
+It never touches `printer.cfg`, your `indx.cfg`, your saved variables and calibration, or your own files, and it does not delete the `~/INDX-Suite` folder: delete that yourself if you want it gone. Then restart as in step 5.
 
 ---
 

@@ -176,11 +176,14 @@
       legend: 'What is in each tool: the material (from the presets), its temperature and color. Record only, nothing moves. The Tools tab\'s Filament card loads and unloads.',
       build: function (box, st) {
         st.rows = [];
-        var pre = INDX.macro('LOAD_FILAMENT').filament_presets || {};
+        var pre = INDX.macro('LOAD_FILAMENT').filament_presets || {}, sv = INDX.sv();
         for (var t = 0; t < toolCount(); t++) {
           var m = el('select'), temp = numInput('T' + t + ' temperature', 5, '5rem'), c = el('input');
           m.setAttribute('aria-label', 'T' + t + ' material');
-          ['NONE'].concat(Object.keys(pre)).forEach(function (k) { var op = el('option', null, k === 'NONE' ? 'empty' : k); op.value = k; m.appendChild(op); if (k === 'NONE') { op.setAttribute('data-plock', 'empty'); op.setAttribute('data-ptool', String(t)); } });
+          // a material the tool carries that has no preset stays a choice [EL-CAL-024]
+          var own = sv['t' + t + '_material'], keys = Object.keys(pre);
+          if (own && own !== 'NONE' && keys.indexOf(own) < 0) keys.push(own);
+          ['NONE'].concat(keys).forEach(function (k) { var op = el('option', null, k === 'NONE' ? 'empty' : k); op.value = k; m.appendChild(op); if (k === 'NONE') { op.setAttribute('data-plock', 'empty'); op.setAttribute('data-ptool', String(t)); } });
           c.type = 'color'; c.setAttribute('aria-label', 'T' + t + ' color');
           var o = row(box, 'T' + t, [m, temp, c], [null, null, '°C']);
           m.addEventListener('change', function (temp) { return function () { if (pre[this.value]) temp.value = pre[this.value].temp; }; }(temp));

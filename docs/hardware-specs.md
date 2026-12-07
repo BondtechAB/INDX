@@ -130,16 +130,21 @@ On first boot or after a failed flash, the STATUS LED may flash a startup error 
 
 ### Front INDX LED States
 
-The Smart Head uses a NeoPixel-compatible LED array on the front face to communicate its current state during normal operation. These are the same LEDs that display startup error codes.
+The Smart Head uses a NeoPixel-compatible LED array on the front face to communicate its current state during normal operation. The table is for Kalico and Klipper; RepRapFirmware runs its own firmware on the board and is not described here.
 
 | State | Colour | Pattern |
 | ----- | ------ | ------- |
-| Heating | Amber (RGB 255, 191, 0) | Breathing at 0.5 Hz (sine); brightness starts at 0 and increases as temperature approaches target |
-| Cold / at ambient | Green | Solid |
-| At target temperature | Amber | Solid |
-| Cooling down from hot | Blue | Solid |
-| DFU (firmware update) mode | Blue | Blinking |
-| Load cell transient (filament gripped) | Purple | Single fast flash (~200 ms), then returns to previous state; effect is suppressed while the stepper motor is energised |
+| Heating (a target is set and the nozzle is more than 1°C below it) | Red | Breathing at 0.5 Hz |
+| At target temperature | Red | Solid |
+| Cooling down (heater off, nozzle at 50°C or above) | Red | Breathing at 0.25 Hz |
+| Cooled down (the first minute under 50°C after heating) | Blue | Breathing at 0.25 Hz |
+| Cold (heater off, under 50°C) | Green | Solid |
+
+`INDX_LED_FORCE_COLOR` sets a colour of your own, and `CLEAR=1` gives the LEDs back to this table.
+
+The firmware does not show the startup error codes on these LEDs: on an error the printer shuts down and the host reports the cause.
+
+In the bootloader (the CAN_RESET jumper fitted, or a board with no firmware yet) the firmware that drives these LEDs is not running, so on Kalico and Klipper the front LEDs stay off. The board shows on the host as a Microchip USB device instead (`lsusb | grep 04d8:e483`).
 
 ### FFC Cable Warning
 

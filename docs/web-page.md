@@ -48,7 +48,7 @@ The Settings tab has seven sections, shown one at a time as tabs (arrow keys mov
 | Latch at rest: on or off (closes the empty latch when the printer is idle) | Its idle time |
 | Filament and spools: spool tracker (off, Spoolman, hook macro) | Spool tracker macro, abrasive filament before a nozzle check, unloading (push first, pull back) |
 | Safety watches: pause on a heater fault, watch the bed too | Deviation that pauses, time over the deviation |
-| Homing and Z: level the gantry, clean the reference tool before homing Z | Tool expansion limits, clearances, speeds, Z homing spot, seat check, endstop check touches |
+| Homing and Z: level the gantry, clean the reference tool before homing Z, let a print start with a homing that is not INDX's | Tool expansion limits, clearances, speeds, Z homing spot, seat check, endstop check touches |
 | | Load cell: the force limits and the values shown on the page |
 | Console and extras: detailed console, questions after prints and stops, easter eggs, the prime line tune, dated tunes | Tune octave |
 | | Hardware connections: camera power device, Z homing and load cell tare commands |
@@ -94,7 +94,7 @@ The page can also run from elsewhere (a computer, another nginx). Open Settings 
 
 ## The Camera
 
-The page lists the cameras Moonraker knows (`[webcam]` sections or the Mainsail / Fluidd camera settings) and picks one whose name contains "nozzle" or "tip" first. You can also type a stream address.
+The page lists the cameras Moonraker knows (`[webcam]` sections or the Mainsail / Fluidd camera settings) and picks one whose name contains "nozzle" or "tip" first. Webcams of the type iframe, and the INDX card the installer adds to the webcam panel, are web pages and not cameras: they are left out. With no camera left the step says so and how to add one (a webcam with an MJPEG stream address in Mainsail or Fluidd, or type the stream address), and with more than one the calibration dialog has a camera choice. You can also type a stream address. A jog click while the head is still moving is kept and added to the next nudge, within the 1 mm limit of one nudge. <!-- EL-UI-045 -->
 
 With `cam_power_device` set in `indx.cfg`, the camera is only on while in use: INDX switches it on when a tool goes to the camera for a view or a calibration, and off when the head leaves, so a dark camera between uses is normal. Without it, INDX never switches the camera. <!-- EL-UI-042 -->
 

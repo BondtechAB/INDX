@@ -29,7 +29,7 @@ Each dock keeps its last 30 onsets of good pickups in `t<n>_pos_hist` (`variable
 
 **Long prints.** A long print with more than 30 pickups of one dock and state between two homes fills the list from one homing session. The sessions before it stay in their summaries, so the dock keeps counting them and stays in phase 3: once a dock has seen 3 homing sessions it does not fall back to warnings only, however long the print runs. Nothing grows with the print: at most 8 summaries per dock and state (`sessions_keep`), the oldest dropped first, and each summary counts at most 1000 pickups (beyond that the newest pickups weigh in and its spread is kept).
 
-**A fixed stop above it all.** A confirmation pickup more than 1.0 mm off (`hard_mm`, latch mm like the onset) stops in phases 2 and 3. That is a bump or a slipped belt, far past any healthy home to home shift.
+**A fixed stop above it all.** A confirmation pickup more than 1.0 mm off (`hard_mm`, latch mm like the onset) stops in phases 2 and 3. That is a bump or a slipped belt, far past any healthy home to home shift. `floor_mm` is only the smallest value of the limit that is worked out from the readings: lowering or deleting it does not move this 1.0 mm stop, which is `hard_mm` and holds whatever the limit is. <!-- EL-UI-046 -->
 
 **What the limit is in practice.** With the session means spread 0.1 to 0.15 mm (shifts of the size measured between homes on healthy printers) and a few pickups per session, the limit lands at about 0.7 to 1.3 mm, often above the fixed 1.0 mm: on such printers the fixed stop does most of the work. It narrows only on a printer whose homes repeat closely, with pickups from many homing sessions in the list and its summaries.
 
@@ -60,6 +60,7 @@ A head that lost steps in X or Y (blocked or bumped, a slipping belt or pulley) 
 | When | Do this |
 |---|---|
 | In a print (the print pauses there) | Look at the head and the belts, run `G28 X Y`, then `INDX_RESUME`. It refuses until X and Y are homed again, then parks the tool and runs the tool change again. |
+| In a print, after earlier off readings at this dock that a second pickup cleared | The message names the tool and its dock first: look at them before the head and the belts. It also says that a `G28 X Y` in a print on sensorless X and Y puts the head back only as close as the stall homing repeats, so the layers after the resume can shift: if that matters, cancel the print instead. Otherwise as above; `INDX_RESUME` still refuses until X and Y are homed again. The count is kept per tool since Klipper started and decides nothing. <!-- EL-TC-145 --> |
 | Outside a print | Look, then `G28` (it homes X and Y before it goes near a dock). |
 
 - **What it measures:** where the clamp starts on the latch's way (the first 50 g on the load cell, from the homed latch stop). This shifts when the head meets the tool off its seat.

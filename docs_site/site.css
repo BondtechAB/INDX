@@ -1,0 +1,47 @@
+/* INDX Suite documentation site. Bondtech brand on the Material theme: a Rich
+ * Black header, Bondtech Red for links, Fire Orange as the one small accent,
+ * Titillium Web from web/fonts (no font CDN). */
+
+@font-face { font-family: "Titillium Web"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/titillium-web-400.woff2") format("woff2"); }
+@font-face { font-family: "Titillium Web"; font-style: italic; font-weight: 400; font-display: swap; src: url("fonts/titillium-web-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Titillium Web"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/titillium-web-600.woff2") format("woff2"); }
+@font-face { font-family: "Titillium Web"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/titillium-web-700.woff2") format("woff2"); }
+
+:root,
+[data-md-color-primary="custom"] {
+  --md-text-font: "Titillium Web", Verdana, sans-serif;
+  --md-primary-fg-color: #0A171F;
+  --md-primary-fg-color--light: #333333;
+  --md-primary-fg-color--dark: #0A171F;
+  --md-primary-bg-color: #FFFFFF;
+  --md-primary-bg-color--light: #CBCBCB;
+  --md-accent-fg-color: #A8141A;
+}
+
+[data-md-color-scheme="default"][data-md-color-primary="custom"] {
+  --md-typeset-a-color: #D71920;
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-typeset-a-color: #FF8A8E;
+  --md-accent-fg-color: #FFAA00;
+}
+
+/* the release line above the header */
+.md-banner {
+  background-color: #333333;
+  color: #FFFFFF;
+  border-bottom: 2px solid #D71920;
+}
+
+/* the INDX logo is wide: give it room */
+.md-header__button.md-logo img {
+  height: 1.4rem;
+  width: auto;
+}
+
+.md-typeset h1,
+.md-typeset h2 {
+  font-weight: 700;
+  letter-spacing: 0;
+}

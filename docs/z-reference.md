@@ -21,7 +21,7 @@ How INDX defines Z: true contact, the trigger offset, the first-layer gap, the r
 
 ## A Level Gantry Outside a Print
 
-G28 only homes, as on any Klipper printer. In a print, the print start levels the gantry (`LEVEL=`, see [Print Start](../README.md#print-start)), or your own `PRINT_START` or G32 does.
+G28 only homes, as on any Klipper printer: it cleans the reference tool on the bed only when an INDX routine asks for it (see [G28 with a Loaded Reference Tool](tool-change-checks.md#g28-with-a-loaded-reference-tool)). In a print, the print start levels the gantry (`LEVEL=`, see [Print Start](../README.md#print-start)), or your own `PRINT_START` or G32 does.
 
 Outside a print, a gantry that racked while the Z motors were off is level only where Z homed: elsewhere the bed reads up to 1 mm off. So before its own work over the bed (the hot clean, the loaded Z offsets, the part fan term, the scanner twist and mesh, `CAL_Z` away from the Z homing spot, the camera, `PRIME_CLEAN` and a `PRIME_LINE` run by hand), INDX levels it with `QUAD_GANTRY_LEVEL` or `Z_TILT_ADJUST` (`[quad_gantry_level]`, `[z_tilt]` or `[z_tilt_ng]`), only when it is not levelled since the motors were last off. Z then homes again, and the tool that was on the head goes back on.
 

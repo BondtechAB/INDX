@@ -404,17 +404,57 @@ class IndxHeatWatch:
             out["fil_dhc"] = round(dens * hc, 4)
         return out
 
+    def _kind_advice(self):
+        """On a printer with more than one nozzle kind (t<n>_cht, named by
+        _INDX_HEAT_MODEL kinds), the tool on the head whose kind has no heater
+        model of its own (heater_models: none stored, or kept from before
+        another kind was measured): one sentence naming INDX_CAL_HEATER on
+        it, else "". Text only, read at an event. [EL-UI-047]"""
+        try:
+            sv = self.printer.lookup_object("save_variables", None)
+            svv = sv.allVariables if sv is not None else None
+            hm = self.printer.lookup_object("gcode_macro _INDX_HEAT_MODEL", None)
+            tp = self.printer.lookup_object("gcode_macro TOOL_POSITIONS", None)
+            if not isinstance(svv, dict) or hm is None or tp is None:
+                return ""
+            kinds = list(hm.variables.get("kinds") or [])
+            names = dict(hm.variables.get("names") or {})
+            act = int(_num(svv.get("active_tool", -1), -1))
+            if act < 0 or not kinds:
+                return ""
+
+            def kind(i):
+                n = int(_num(svv.get("t%d_cht" % i, 0), 0))
+                return kinds[n] if 0 <= n < len(kinds) else kinds[0]
+            nh = tp.variables.get("no_heat_tools") or []
+            present = {kind(i) for i in range(int(_num(tp.variables.get("tool_count", 0), 0))) if i not in nh}
+            mine = kind(act)
+            if len(present) < 2:
+                return ""
+            rec = svv.get("heater_models")
+            e = rec.get(mine) if isinstance(rec, dict) else None
+            if isinstance(e, dict) and int(_num(e.get("tool", -1), -1)) >= 0:
+                return ""
+            nm = names.get(mine, mine)
+            return "T%d has a %s nozzle and no heater model measured on one: INDX_CAL_HEATER TOOL=%d measures it. " % (act, nm, act)
+        except Exception:
+            return ""
+
     def _fix(self, w):
         """The next step for a heater model that does not fit, from what is
-        known: the tool's filament not measured first, then the part fan
+        known: a nozzle kind without its own heater model on a mixed printer
+        named first, then the tool's filament not measured, then the part fan
         term, else the hardware. Text only. [EL-HEAT-004]"""
+        kind = self._kind_advice()
         tool, fil = self._filament_state()
         fan = self._fan_term_assumed()
         if fil != "measured":
             lf = ("LOAD_FILAMENT TOOL=%d MEASURE=1" % tool) if tool is not None else "LOAD_FILAMENT TOOL=<n> MEASURE=1 for the tool on the head"
-            return "Run %s to measure the filament%s." % (lf, ", and INDX_CAL_FAN to measure the part fan" if fan else "")
+            return "%sRun %s to measure the filament%s." % (kind, lf, ", and INDX_CAL_FAN to measure the part fan" if fan else "")
         if fan:
-            return "The filament is measured. Run INDX_CAL_FAN to measure the part fan."
+            return "%sThe filament is measured. Run INDX_CAL_FAN to measure the part fan." % kind
+        if kind:
+            return "%sThe filament and the part fan are measured." % kind
         return "The filament and the part fan are measured, so check the heater, its thermistor and the tool's coupling."
 
     def _gap_advice(self, w):

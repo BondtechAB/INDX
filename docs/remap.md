@@ -12,6 +12,9 @@ Before anything heats or moves, INDX compares the filament each slicer tool need
 
 INDX heats and moves nothing while the dialog waits, so it can wait as long as needed. With the INDX slicer profile the slicer heats nothing before `INDX_PRINT_START` either. RESUME doesn't start the print; answer the dialog instead. From the console: `_INDX_REMAP_GO CHOICE=map` or `CHOICE=numbered`.
 
+<!-- EL-PRI-064 -->
+If the print start stops after you answer (for example the print check finds a material that does not fit), INDX cancels the print. The file is already past its print start line, so a RESUME would print it with no bed heat, homing, levelling, mesh or prime. Fix what the console says, then start the print again. If the cancel does not go through, the print stays paused and RESUME is refused: run `CANCEL_PRINT`, then start the print again. See [The Print Start Stopped After a Dialog](troubleshooting.md#the-print-start-stopped-after-a-dialog).
+
 How INDX matches:
 
 1. A slicer tool whose own tool holds the same material, nozzle size and color keeps it.

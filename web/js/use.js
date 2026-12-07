@@ -1265,12 +1265,23 @@
   INDX.confirmClick($('u-clean-all'), function () { INDX.run('INDX_CLEAN_ALL TEMP=' + $('u-clean-temp').value); });
   INDX.confirmClick($('u-tc-reset'), function () { INDX.run('TC_RESET_COUNT'); });
   function presets() { return INDX.macro('LOAD_FILAMENT').filament_presets || {}; }
+  // the presets, then a material a tool carries that has no preset (loaded
+  // with its temperature given): it loads again with the temperature in the
+  // form [EL-CAL-024]
+  function matNames() {
+    var pre = presets(), names = Object.keys(pre), v = INDX.sv();
+    for (var k = 0; k < toolCount(); k++) {
+      var m = v['t' + k + '_material'];
+      if (m && m !== 'NONE' && m !== 'CUSTOM' && !pre[m] && names.indexOf(m) < 0) names.push(m);
+    }
+    return names;
+  }
   function fillMaterials() {
-    var pre = presets(), sel = $('u-fil-mat'), names = Object.keys(pre);
+    var pre = presets(), sel = $('u-fil-mat'), names = matNames();
     if (!changed('mats', names)) return;
     var keep = sel.value;
     sel.textContent = '';
-    names.forEach(function (m) { var o = document.createElement('option'); o.value = m; o.textContent = m + ' (' + pre[m].temp + ' °C)'; sel.appendChild(o); });
+    names.forEach(function (m) { var o = document.createElement('option'); o.value = m; o.textContent = pre[m] ? m + ' (' + pre[m].temp + ' °C)' : m + ' (no preset)'; sel.appendChild(o); });
     if (keep && names.indexOf(keep) >= 0) sel.value = keep;
     matDefaults();
   }
@@ -1278,7 +1289,7 @@
   function matDefaults() {
     var t = $('u-fil-tool').value, v = INDX.sv(), pre = presets();
     var mat = v['t' + t + '_material'], col = v['t' + t + '_color'];
-    if (mat && pre[mat]) $('u-fil-mat').value = mat;
+    if (mat && (pre[mat] || matNames().indexOf(mat) >= 0)) $('u-fil-mat').value = mat;
     var m = $('u-fil-mat').value;
     $('u-fil-temp').value = (mat === m && +v['t' + t + '_temp']) || (pre[m] ? pre[m].temp : '');
     if (/^[0-9a-f]{6}$/i.test(col || '')) $('u-fil-color').value = '#' + col;
@@ -1320,7 +1331,7 @@
     return Array.prototype.filter.call($('u-la-list').children, function (r) { return r.querySelector('input[type="checkbox"]').checked; })
       .map(function (r) { return { t: +r.dataset.tool, m: r.querySelector('select').value, c: r.querySelector('input[type="color"]').value.replace('#', '') }; });
   }
-  function laSave() { $('u-la-go').disabled = !laPicked().length; }
+  function laSave() { $('u-la-go').disabled = $('u-la-unload').disabled = !laPicked().length; }
   INDX.confirmClick($('u-la-go'), function () {
     var p = laPicked();
     if (!p.length) return;
@@ -1336,6 +1347,11 @@
         + '. Each pickup may lock short of the release (frozen): that is expected, the heat of the load carries it past. Each tool is heated, fed until the filament reaches the melt zone, primed in its purge lane slot and its tip shaped. Keep the purge lane clear.',
       ok: 'Filament is in: load' };
   } });
+  // Unload marked tools [EL-UI-046]: INDX_UNLOAD TOOLS= with the marked tools (the macro asks first)
+  $('u-la-unload').addEventListener('click', function () {
+    var p = laPicked();
+    if (p.length) INDX.run('INDX_UNLOAD TOOLS=' + p.map(function (x) { return x.t; }).join(','));
+  });
   $('u-fil-tool').addEventListener('change', function () { INDX.lockSync(); });   // Mark empty is locked per tool
   $('u-unload').addEventListener('click', function () { INDX.run('INDX_UNLOAD TOOL=' + $('u-fil-tool').value); });
   $('u-unload-all').addEventListener('click', function () { INDX.run('INDX_UNLOAD TOOLS=all'); });   // the macro asks first

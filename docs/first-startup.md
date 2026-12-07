@@ -84,7 +84,19 @@ The induction heater is controlled by an on/off (watermark) loop, which suits in
 
 - The nozzle gets hot during the calibration: keep flammable material away from the Smart Head. `INDX_CAL_HEATER` asks first, needs the printer homed and the part cooling chosen, and never runs on a tool with filament in it.
 - The measured model is used at once, so the loads follow without a restart. A restart before the final `SAVE_CONFIG` loses it, and the step goes back to to do.
-- The model and the fan term belong to the tool type and the part cooling: do not hand-edit them afterwards. Run the calibration again when the tool type or the part cooling changes. Choosing another part cooling later marks the heater model for redo by itself.
+- The model and the fan term belong to the nozzle kind and the part cooling: do not hand-edit them afterwards. Run the calibration again when the part cooling changes, or on one tool of a kind when that kind's nozzles change. Choosing another part cooling later marks the heater model for redo by itself.
+
+#### One Heater Model per Nozzle Kind
+
+A CHT nozzle and a Standard nozzle take heat differently, so INDX keeps one heater model per nozzle kind. The kind of each tool is the one recorded with `INDX_SET_NOZZLE` (or the Tool editor on the INDX page).
+
+- `INDX_CAL_HEATER` stores what it measures as the model of the kind of the tool it ran on. At each pickup INDX applies the model of the tool's kind, only when it differs from the one in use: one command, no motion, no wait.
+- On a printer with both kinds, the setup measures one kind (on the first tool to load). Run `INDX_CAL_HEATER TOOL=<n>` once more on one empty tool of the other kind. Until then that kind runs on the model in `printer.cfg`, as every tool did before, and `INDX_STATUS` says which kind runs on which model. A kind that already has its own model keeps it when you calibrate the other kind.
+- Run it again for a kind when its nozzles change. Changing a tool's kind takes effect at its next pickup, and at once for the tool on the head.
+- `SAVE_CONFIG` writes the last calibration into `[indx]`; the model per kind is kept in `variables.cfg` (`heater_models`). An install from before this has none stored: every tool keeps using `[indx]` until you run `INDX_CAL_HEATER` again.
+- The part fan term stays one for the printer.
+- INDX remembers what `[indx]` holds once an `INDX_CAL_HEATER` is saved. When `[indx]` later holds another model (a restart without `SAVE_CONFIG` after a calibration, `INDX_CALIBRATE` run by hand, or an edit of `[indx]`), INDX puts the models per kind on hold, says so once and every tool runs on the model in `printer.cfg`; `INDX_CAL_HEATER TOOL=<n>` on one tool of each kind stores the models again.
+- If your Kalico does not take the model terms at a tool change, INDX says so once, puts the model from `printer.cfg` back and every tool runs on that one model. Update Kalico to use a model per kind.
 - Why the setup runs it there, and the fan term values per part cooling: [Heat and Filament in the Setup](setup-streamline.md#heat-and-filament-in-the-setup) and [Part Fan Term](setup-streamline.md#part-fan-term).
 
 #### Calibrating a CPAP or Other High-Flow Part Cooling
