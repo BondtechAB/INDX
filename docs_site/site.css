@@ -45,3 +45,28 @@
   font-weight: 700;
   letter-spacing: 0;
 }
+
+/* The section titles in the side navigation: full black or full white, in capitals, with
+ * a line above, so the groups read as headings and not as one more link. */
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary .md-nav__item--section {
+    margin-top: 1.4em;
+    padding-top: 0.9em;
+    border-top: 1px solid var(--md-default-fg-color--lightest);
+  }
+  .md-nav--primary .md-nav__item--section > .md-nav__link,
+  .md-nav--primary .md-nav__item--section > .md-nav__link[for] {
+    color: #000000;
+    font-weight: 700;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+}
+
+@media screen and (min-width: 76.25em) {
+  [data-md-color-scheme="slate"] .md-nav--primary .md-nav__item--section > .md-nav__link,
+  [data-md-color-scheme="slate"] .md-nav--primary .md-nav__item--section > .md-nav__link[for] {
+    color: #FFFFFF;
+  }
+}
