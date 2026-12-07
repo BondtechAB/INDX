@@ -1,0 +1,56 @@
+# Builds the documentation site (mkdocs.yml) and deploys it to GitHub Pages.
+# It runs on every push to the suite-beta branch, which only the public
+# repository has, and when a person starts it by hand (Actions,
+# "Documentation site", Run workflow). A push names the release in the
+# header open beta; a run by hand takes the name given. It deploys only where Pages is set
+# to deploy from GitHub Actions in the repository settings and the
+# github-pages environment lets this branch deploy.
+name: Documentation site
+
+on:
+  push:
+    branches: [suite-beta]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release name for the header, for example v1.0-beta.15 (empty: read from the tags or the setup revision)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-docs.txt
+      - run: mkdocs build --strict
+        env:
+          INDX_DOCS_RELEASE: ${{ github.event_name == 'push' && 'open beta' || inputs.release }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
