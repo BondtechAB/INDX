@@ -96,7 +96,7 @@
       <p id="u-head" class="hint" hidden></p>
       <p id="u-temp" class="hint" hidden></p>
       <div class="row">
-        <button type="button" data-cmd="PARK_TOOL">Park the tool</button>
+        <button type="button" id="glance-park" data-cmd="PARK_TOOL">Park the tool</button>
         <button type="button" data-cmd="G28">Home all axes</button>
       </div>
     </div>
@@ -346,6 +346,7 @@
           <li>The bed is clear.</li>
           <li>Filament for each tool is within reach, for the last step.</li>
         </ul>
+        <p id="setup-kind" class="hint" hidden><span id="setup-kind-text"></span> <button type="button" id="setup-kind-btn" data-cmd="INDX_SINGLE_TOOL">Set up a single tool</button></p>
       </div>
       <div id="next-run">
         <div class="meter" id="meter" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><span></span></div>

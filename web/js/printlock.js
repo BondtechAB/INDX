@@ -15,7 +15,7 @@
   // place the page reads them: the status of _INDX_SETTINGS, variable
   // locked_in_print. When the status does not have it (older macros) this
   // list stands in.
-  var FALLBACK_KEYS = ['TOOL_POSITIONS.dock_dir', 'TOOL_POSITIONS.tool_clearance_depth', 'TOOL_POSITIONS.no_heat_tools', '_INDX_HOME_AXIS.order'];
+  var FALLBACK_KEYS = ['TOOL_POSITIONS.dock_dir', 'TOOL_POSITIONS.tool_clearance_depth', 'TOOL_POSITIONS.no_heat_tools', 'TOOL_POSITIONS.single_tool', '_INDX_HOME_AXIS.order'];
   var KEYS_OBJECT = 'gcode_macro _INDX_SETTINGS', KEYS_VAR = 'locked_in_print';
 
   // The commands the macros refuse in a print. The one place the page reads

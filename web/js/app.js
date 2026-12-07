@@ -130,11 +130,29 @@
   }
   function sv() { return (state.save_variables && state.save_variables.variables) || {}; }
   function macro(name) { return state['gcode_macro ' + name] || {}; }
+  // [EL-SET-095] A single tool, no dock (TOOL_POSITIONS single_tool): the
+  // setup tables carry their own wording for it (label_single, needs_single,
+  // moves_single, hand_single), put in place of the usual one here, so every
+  // reader of the tables shows it
+  function singleTool() { var v = macro('TOOL_POSITIONS').single_tool; return v === true || v === 1 || v === 'True' || v === 'true'; }
+  function worded(list) {
+    if (!singleTool()) return list || [];
+    return (list || []).map(function (d) {
+      var o = Object.assign({}, d);
+      ['label', 'needs', 'moves', 'hand'].forEach(function (k) { if (d[k + '_single'] !== undefined) o[k] = d[k + '_single']; });
+      return o;
+    });
+  }
+  // the routines a single tool leaves out of the setup: not listed
+  var SINGLE_OUT = { docks: 1, clearance: 1, test: 1, latch: 1, lock: 1, z: 1, xy: 1, xyfind: 1 };
 
   var mr = new window.Moonraker(base);
   var listeners = [];
   var INDX = window.INDX = {
     mr: mr, state: state, sv: sv, macro: macro,
+    single: singleTool,
+    stepDefs: function () { return worded(macro('_INDX_STEPS').steps); },
+    groupDefs: function () { return worded(macro('_INDX_STEP_GROUPS').groups); },
     // the reference tool: Z homes on it, every offset is relative to it
     ref: function () { var r = parseInt(sv().ref_tool, 10); return isNaN(r) ? 0 : r; },
     onStatus: function (fn) { listeners.push(fn); },
@@ -833,7 +851,7 @@
   function render() {
     renderStatusLine();
     var st = macro('_INDX_STATE');
-    var steps = macro('_INDX_STEPS').steps || [];
+    var steps = INDX.stepDefs();
     var klippy = (state.webhooks && state.webhooks.state) || 'unknown';
     var ready = mr.connected && klippy === 'ready';
 
@@ -854,6 +872,28 @@
     else progress = st.done + ' of ' + st.total + ' steps done';
     setText('progress', progress);
     $('next-intro').hidden = !fresh;
+    // [EL-SET-095] the checklist of a single tool, and the way to the other
+    // kind of setup while nothing is done yet
+    var one1 = singleTool(), chk = $('setup-check'), kindBtn = $('setup-kind-btn');
+    // no dock to park in: At a Glance offers the way off by hand (it asks first)
+    var gpark = $('glance-park');
+    if (gpark && gpark.getAttribute('data-single') !== (one1 ? '1' : '0')) {
+      gpark.setAttribute('data-single', one1 ? '1' : '0');
+      gpark.textContent = one1 ? 'Take the tool off by hand' : 'Park the tool';
+      gpark.setAttribute('data-cmd', one1 ? 'INDX_RELEASE_TOOL_BY_HAND' : 'PARK_TOOL');
+    }
+    if (chk && chk.children.length >= 4) {
+      chk.children[1].textContent = one1 ? 'The tool is at hand, with no filament in it.' : 'Every tool sits in its dock, with no filament in it.';
+      chk.children[3].textContent = one1 ? 'Filament is within reach, for the last step.' : 'Filament for each tool is within reach, for the last step.';
+    }
+    if (kindBtn) {
+      var canSingle = one1 || +(macro('TOOL_POSITIONS').tool_count || 0) < 2;
+      $('setup-kind').hidden = !canSingle;
+      setText('setup-kind-text', one1 ? 'Set up as a single tool, with no dock.' : 'One tool and no dock?');
+      kindBtn.textContent = one1 ? 'This printer has docks' : 'Set up a single tool';
+      kindBtn.setAttribute('data-cmd', one1 ? 'INDX_SINGLE_TOOL ON=0' : 'INDX_SINGLE_TOOL');
+      kindBtn.disabled = !ready;
+    }
     $('next-run').hidden = fresh;
     var m = $('meter');
     m.setAttribute('aria-valuemax', tot); m.setAttribute('aria-valuenow', dn);
@@ -882,7 +922,7 @@
 
     // Lists are rebuilt only when their data changes: position updates
     // arrive many times a second while the head moves.
-    var sig = JSON.stringify([st.steps, st.rows, st.groups, st.times, st.next, st.next_cmd, steps.length, ready, st.hand_ok, st.running]);
+    var sig = JSON.stringify([st.steps, st.rows, st.groups, st.times, st.next, st.next_cmd, steps.length, ready, singleTool(), st.hand_ok, st.running]);
     if (sig !== lastSig) { lastSig = sig; renderSteps(st, steps, ready); }
 
     // head
@@ -983,18 +1023,18 @@
     if (!tm || !tm.total) return 'The setup takes a while. Most of it runs by itself.';
     var t = tm.known === 0 || !tm.total.n ? tm.total['4'] : tm.total.n;
     if (!t) return 'The setup takes a while. Most of it runs by itself.';
-    return 'The setup takes about ' + r5(t[0]) + ' to ' + r5(t[1], 1) + ' min, ' + r5(t[2]) + ' to ' + r5(t[3], 1) + ' min of it at the printer, in two or three visits. The rest runs by itself.' + (tm.known === 0 ? ' That is for four tools; each tool more adds some.' : '');
+    return 'The setup takes about ' + r5(t[0]) + ' to ' + r5(t[1], 1) + ' min, ' + r5(t[2]) + ' to ' + r5(t[3], 1) + ' min of it at the printer, in ' + (tm.single ? 'two' : 'two or three') + ' visits. The rest runs by itself.' + (tm.known === 0 ? ' That is for four tools; each tool more adds some.' : '');
   }
   // what a finished step did, in a few words, from what INDX saved
   function doneNote(key) {
     var v = sv(), n = +(macro('TOOL_POSITIONS').tool_count || 0), c = 0, t;
     switch (key) {
       case 'answer': return 'Answered';
-      case 'slide_ref': return 'Load cell calibrated, dock measured';
+      case 'slide_ref': return singleTool() ? 'Load cell calibrated, the tool is on the head' : 'Load cell calibrated, dock measured';
       case 'home': return 'Homed and checked';
       case 'slides': return n > 1 ? (n - 1) + (n === 2 ? ' other dock' : ' other docks') + ' measured' : 'Docks measured';
       case 'plan': return 'Chosen: part cooling' + (n > 1 ? ', XY method' : '') + ', filament';
-      case 'calibrate': return n > 1 ? 'All ' + n + ' tools tested and calibrated' : 'Tool tested and cleaned';
+      case 'calibrate': return n > 1 ? 'All ' + n + ' tools tested and calibrated' : (singleTool() ? 'Calibrated and cleaned' : 'Tool tested and cleaned');
       case 'xy': return 'XY offsets set';
       case 'filament':
         for (t = 0; t < n; t++) if (v['t' + t + '_material']) c++;
@@ -1061,7 +1101,11 @@
     // the steps as the user sees them (_INDX_STEP_GROUPS, one per
     // intervention): a row each, its routines of _INDX_STEPS under it on a
     // tap; a routine outside every step (an older macro set) is listed at the end
-    var groups = st.groups || [], gdefs = macro('_INDX_STEP_GROUPS').groups || [], placed = {};
+    var groups = st.groups || [], gdefs = INDX.groupDefs(), placed = {};
+    // a single tool: the dock and tool change routines are not part of the
+    // setup, in a step or after the steps [EL-SET-095]
+    var single1 = singleTool();
+    if (single1) Object.keys(SINGLE_OUT).forEach(function (k) { placed[k] = 1; });
     groups.forEach(function (g, i) {
       var gd = gdefs.filter(function (d) { return d.key === g[0]; })[0] || { routines: [] };
       var row = timeRow(st.times, g[0]);
@@ -1104,6 +1148,7 @@
       ul.className = 'step-routines';
       gd.routines.forEach(function (k) {
         var s = steps.filter(function (x) { return x.key === k; })[0];
+        if (single1 && SINGLE_OUT[k]) return;
         if (s) { placed[k] = 1; ul.appendChild(routineLi(s)); }
       });
       body.appendChild(ul);

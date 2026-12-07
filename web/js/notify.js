@@ -62,10 +62,10 @@
     // unfinished setup steps (what the user does, _INDX_STEP_GROUPS), the
     // next one first: one notification per step, so the Setup tab's count
     // is the number of steps left, its open routines named in the text
-    var st = INDX.macro('_INDX_STATE'), defs = INDX.macro('_INDX_STEPS').steps || [], stat = {};
+    var st = INDX.macro('_INDX_STATE'), defs = INDX.stepDefs(), stat = {};
     (st.steps || []).forEach(function (p) { stat[p[0]] = p[1]; });
     var isOpen = function (k) { return /^(todo|redo|stop|new)$/.test(stat[k] || ''); };
-    var gdefs = INDX.macro('_INDX_STEP_GROUPS').groups || [], groups = st.groups || [];
+    var gdefs = INDX.groupDefs(), groups = st.groups || [];
     if (groups.length) {
       var og = groups.map(function (g, i) { return { key: g[0], state: g[1], label: g[2], n: i + 1 }; })
         .filter(function (g) { return /^(todo|redo|stop|new)$/.test(g.state); });

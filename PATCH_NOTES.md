@@ -157,6 +157,7 @@ Everything INDX Suite adds to keep the machine, the tools and the docks from har
 | `prime_enabled` | `True` | Print start bed prime on or off |
 | `prime_corner` | `"front_right"` | Corner the purge lane starts from |
 | `prime_bed_size` | `[]` | Bed size for the purge lane; empty reads the axis limits |
+| `single_tool` | `False` | One tool, put on the head by hand, and no dock: no tool change, no move to a dock, and a setup without the dock steps. Set it with `INDX_SINGLE_TOOL` or on the INDX page, not by hand. See [A Single Tool, No Dock](README.md#a-single-tool-no-dock) |
 | `docks_calibrated` | `False` | While `False`, a dock must be measured (`INDX_CAL_DOCK`) before tool changes, parking or a G28 use it. `True` accepts every dock in `indx.cfg` (a missing setting counts as `True`) |
 | `clearance_y` | `"auto"` | The most protruding dock plus `tool_clearance_depth`, following measured docks. A fixed number is also accepted |
 | `tool_clearance_depth` | new, `26.0` | The distance from the dock sitting furthest in Y+ to the clearance line (stock tool 25 mm plus 1 mm margin). Deeper tool designs set more; also on the Settings page |

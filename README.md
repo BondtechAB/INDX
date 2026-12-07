@@ -209,6 +209,17 @@ A step is something you do: an answer, a slide of the head, a press, a choice, f
 - A four-tool first setup asks for about 15 presses, counted separately: Start in the overview, the latch answer, "head is empty" before the latch opens, the slide onto T0, "Home and check" after the first restart, the slide of T0 into its dock, the slide onto each other tool (3), "No dock there", the plan (part cooling, XY method, filament, Start: 4) and "Filament is in". Finding the XY sensor adds about 3; the camera and typed offsets add their own.
 - Before the docks are counted, the setup shows the presses and times for 4 tools, and the time each further tool adds. The times are estimates until setups have been timed; the support log records each step's time and the dock count.
 
+### A Single Tool, No Dock
+
+For a printer with one tool and no dock, turn on **Single tool, no dock**: the button "No dock: set up a single tool" in the setup's first dialog and in the load cell step, "Set up a single tool" on the INDX page's Setup tab before the setup starts, the Settings row under Docks and tool change, or `INDX_SINGLE_TOOL ON=1`. *(Checked off the printer only; not yet run on a printer.)*
+
+- **The tool goes on the head by hand and stays there.** INDX makes no tool change and drives to no dock. `T<n>` for the tool on the head passes and changes nothing. `T<n>` for another tool, `PARK_TOOL` and the routines made for docks are refused before anything moves, each with a line that says why. The print end leaves the tool on the head whatever `end_park` says.
+- **The setup counts 6 steps:** the latch answer, the load cell with the tool put on the head by hand, the first home, the plan (part cooling and filament), the calibration that runs by itself (probe check, trigger offset, heater model, hot clean), and the filament. The docks, the clearance line, the tool change test, latch homing, the lock force and the tool offsets are left out.
+- **G28's seat check is unchanged.** A G28 that homes Z with the head empty moves nothing and names the command that locks the tool on by hand (`INDX_SEAT_TOOL_BY_HAND`).
+- **A print that needs another tool stops at its start,** before anything heats.
+- **Changing the tool by hand.** `INDX_RELEASE_TOOL_BY_HAND` opens the latch, with a magnet on the head's activation button as for any release away from a dock ([Taking a Tool Off by Hand](docs/by-hand.md#taking-a-tool-off-by-hand)), and `INDX_SEAT_TOOL_BY_HAND TOOL=0` locks the next tool on.
+- **Only with one tool counted.** With more docks counted the setting is refused. `INDX_SINGLE_TOOL ON=0`, or the Settings row, turns it off: tool changes and the dock steps come back, and nothing measured is lost. It cannot be changed while a print runs or is paused.
+
 ### The Routines Inside, in Order
 
 Each step runs its routines one after the other. The routines, with the command, what each needs and what it moves, are in [The Routines Inside, in Order](docs/setup-streamline.md#the-routines-inside-in-order) in [docs/setup-streamline.md](docs/setup-streamline.md).

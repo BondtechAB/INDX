@@ -253,7 +253,7 @@
         });
         actions.append(save, msg);
         det.appendChild(actions);
-        INDX.unsaved.register(((INDX.macro('_INDX_STEPS').steps || []).filter(function (x) { return x.key === key; })[0] || {}).label || 'Setup values', save, function () { return (st.rows || (st.o ? [st.o] : [])).some(function (o) { return o && o.dirty; }); });
+        INDX.unsaved.register((INDX.stepDefs().filter(function (x) { return x.key === key; })[0] || {}).label || 'Setup values', save, function () { return (st.rows || (st.o ? [st.o] : [])).some(function (o) { return o && o.dirty; }); });
       }
       built[key] = { det: det, st: st, d: d, sig: sig };
     }

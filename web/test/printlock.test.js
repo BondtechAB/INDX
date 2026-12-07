@@ -30,7 +30,7 @@ test('the locked keys come from _INDX_SETTINGS.locked_in_print', function () {
   same(PL.of(s).keys, ['TOOL_POSITIONS.z_hop', 'TOOL_POSITIONS.dock_dir']);
 });
 test('without the status the built-in list stands in', function () {
-  same(PL.of(st('printing')).keys, ['TOOL_POSITIONS.dock_dir', 'TOOL_POSITIONS.tool_clearance_depth', 'TOOL_POSITIONS.no_heat_tools', '_INDX_HOME_AXIS.order']);
+  same(PL.of(st('printing')).keys, ['TOOL_POSITIONS.dock_dir', 'TOOL_POSITIONS.tool_clearance_depth', 'TOOL_POSITIONS.no_heat_tools', 'TOOL_POSITIONS.single_tool', '_INDX_HOME_AXIS.order']);
   same(PL.of(st('printing', { 'gcode_macro _INDX_SETTINGS': {} })).keys, PL.FALLBACK_KEYS);
 });
 test('a list sent as one string is read too', function () {

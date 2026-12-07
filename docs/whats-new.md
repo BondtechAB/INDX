@@ -49,6 +49,10 @@ The first update after the open beta opened on 4 December 2026. *(Run on one pri
 - **Installer.** The closing text lists the two required includes only (the menu include separately, and only with a `[display]`). `install.sh --uninstall` removes what the install added, and `--dry-run` shows it first. See [Uninstalling](beta-install.md#uninstalling).
 - **Smaller things.** The cold pull runs without `Malformed command`. The camera step no longer picks the INDX page's own webcam entry and lets you choose between two or more cameras. Unload marked tools on the Filament card. The question after a print explains Blobs and Starving. A pickup position stop after earlier off readings at the same dock names the tool and its dock first. The release by hand records the latch open only when the opening was proven.
 
+After that update *(checked off the printer only)*:
+
+- **A single tool, no dock.** For a printer with one tool and no dock: the tool goes on the head by hand and stays there, the setup counts 6 steps with nothing of the docks or the tool change in it, and a tool change, a park or a print for another tool is refused before anything moves. See [A Single Tool, No Dock](../README.md#a-single-tool-no-dock).
+
 ## Coming From the Closed Beta
 
 The move itself, from the zip's folder to this install, is in [beta-install.md](beta-install.md#coming-from-the-closed-beta). After it:

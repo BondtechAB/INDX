@@ -247,7 +247,11 @@
     if (id.indexOf('tool:') === 0) {
       var t = +id.slice(5), name = v['t' + t + '_name'];
       var title = 'T' + t + (name ? ' ' + name : '');
-      if (t === act) a = { title: title + ' is on the head', text: 'Park drives T' + t + ' into its dock and lets go: the head ends empty.', cmd: 'PARK_TOOL', label: 'Park T' + t,
+      // a single tool, no dock: on and off by hand, never a park or a pickup [EL-SET-095]
+      if (INDX.single()) a = t === act ? { title: title + ' is on the head', text: 'Single tool: there is no dock to park it in. It comes off by hand: the latch opens, so hold the tool.', cmd: 'INDX_RELEASE_TOOL_BY_HAND', label: 'Take it off by hand',
+        next: 'With an empty head Z cannot home: put the tool back on by hand before the next homing.' }
+        : { title: title, text: 'Single tool: T' + t + ' goes on the head by hand. Hold it on the head and run INDX_SEAT_TOOL_BY_HAND TOOL=' + t + ' in the console: the latch locks on it.', cmd: 'INDX_STATUS', label: 'State of the head' };
+      else if (t === act) a = { title: title + ' is on the head', text: 'Park drives T' + t + ' into its dock and lets go: the head ends empty.', cmd: 'PARK_TOOL', label: 'Park T' + t,
         next: 'With an empty head Z cannot home: the next homing fetches T' + ref + ', the reference tool. Stuck or crooked: take it off by hand instead and hold it.', alt: ['Take it off by hand', 'INDX_RELEASE_TOOL_BY_HAND'] };
       else a = { title: title + ' in its dock', text: home + (act >= 0 ? 'Parks T' + act + ' in its dock, then picks up T' + t : 'Picks up T' + t) + ' and comes back to the clearance line. Cold: nothing heats.',
         cmd: '_INDX_CHANGE_TOOL TOOL=' + t, label: 'Pick up T' + t, next: noHeat.indexOf(t) >= 0 ? 'A tool without heating: ready to use.' : 'Next: Load, a prime test, or its Tool properties on the tile below.' };
@@ -264,7 +268,9 @@
       else a = { title: 'Z homing spot', text: (act >= 0 ? 'T' + act + ' taps' : 'Picks up T' + ref + ', then it taps') + ' the spot and compares the contact with its saved Z offset. Nothing is saved.',
         cmd: (act >= 0 ? '' : 'T' + ref + '\n') + 'TOOL_Z_MEASURE', label: 'Check Z with T' + (act >= 0 ? act : ref), next: 'Far off: clean the tip and check again, or measure the Z offsets (Help, The first layer is too high or low on one tool).' };
     } else if (id === 'head') {
-      a = act >= 0 ? { title: 'The head, T' + act + ' on', text: 'Park drives T' + act + ' into its dock: the head ends empty.', cmd: 'PARK_TOOL', label: 'Park T' + act, next: 'Or click a dock to change straight to that tool.', alt: ['State of the head', 'INDX_STATUS'] }
+      a = act >= 0 && INDX.single() ? { title: 'The head, T' + act + ' on', text: 'Single tool: T' + act + ' comes off by hand. The latch opens, so hold the tool.', cmd: 'INDX_RELEASE_TOOL_BY_HAND', label: 'Take it off by hand', alt: ['State of the head', 'INDX_STATUS'] }
+        : act >= 0 ? { title: 'The head, T' + act + ' on', text: 'Park drives T' + act + ' into its dock: the head ends empty.', cmd: 'PARK_TOOL', label: 'Park T' + act, next: 'Or click a dock to change straight to that tool.', alt: ['State of the head', 'INDX_STATUS'] }
+        : INDX.single() ? { title: 'The head, empty', text: 'Single tool: the tool goes on the head by hand. Hold it on the head and run INDX_SEAT_TOOL_BY_HAND TOOL=' + ref + ' in the console: the latch locks on it.', cmd: 'INDX_STATUS', label: 'State of the head' }
         : { title: 'The head, empty', text: 'Click a dock on the map to pick up that tool.', cmd: 'INDX_STATUS', label: 'State of the head', next: 'A tool on the head that INDX does not know about: Help, The head does not match what INDX thinks.' };
     }
     if (!a) return;
@@ -1017,7 +1023,9 @@
         if (cls) b.className = cls;
         row.appendChild(b);
       }
-      if (!t.on) btn('Pick up', '_INDX_CHANGE_TOOL TOOL=' + t.i);
+      // a single tool, no dock: it comes off by hand (the command asks first) [EL-SET-095]
+      if (INDX.single()) { if (t.on) btn('Take off by hand', 'INDX_RELEASE_TOOL_BY_HAND'); }
+      else if (!t.on) btn('Pick up', '_INDX_CHANGE_TOOL TOOL=' + t.i);
       else btn('Park', 'PARK_TOOL');
       // the head state was lost (a restart, a reset by mistake): record this
       // tool on the head; it asks whether it is locked on, nothing moves
