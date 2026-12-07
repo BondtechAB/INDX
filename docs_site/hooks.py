@@ -25,6 +25,7 @@ import os
 import posixpath
 import re
 import subprocess
+from urllib.parse import unquote
 
 from mkdocs.exceptions import PluginError
 from mkdocs.structure.files import File
@@ -132,7 +133,8 @@ def resolve(target, src_repo, page_uri):
     if repo.startswith('..'):
         return target
     here = posixpath.dirname(page_uri)
-    full = os.path.join(ROOT, *repo.split('/'))
+    # the file on disk: a link writes a space in a file name as %20
+    full = os.path.join(ROOT, *unquote(repo).split('/'))
     if repo.endswith('.md') and os.path.isfile(full) and (repo == 'README.md' or site_uri(repo)):
         if anchor:
             hit = anchors(repo).get(anchor)
