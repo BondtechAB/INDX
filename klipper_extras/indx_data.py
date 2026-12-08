@@ -123,6 +123,11 @@ MEM_EVERY = 30.0           # s between host memory samples during a print
 HOMES_MAX = 6              # Z home touches kept per print
 LOG_MAX_KB = 4096          # the INDX log's tail in a bundle (it keeps itself near 2 MB)
 BUNDLE_WATCH_S = 0.5       # s between the reactor's checks for a print start while a bundle is made
+# [EL-DATA-016] the report's counts for the INDX page's Help tab
+REPORT_FILE = "indx_report.json"
+REPORT_FRESH_S = 30        # the page's own call (QUIET=1) makes no new one sooner
+REPORT_PAUSE_LINES = 50    # log lines between two throttle points of its thread
+REPORT_STOPPED = "stopped because the printer got busy. It is counted again when the printer is idle."
 BUNDLE_STOPPED = "stopped because a print started or the printer began to move. Make it again after the print."
 
 # ---- redaction ----
@@ -1059,6 +1064,9 @@ class IndxData:
         self.prev_state = None
         self.prev_busy = False
         self.bundle = {"busy": False, "file": "", "bytes": 0, "at": 0, "error": ""}
+        # [EL-DATA-016] the report's counts for the page: where the file is, never its content
+        self.report = {"busy": False, "file": "", "at": 0, "error": ""}
+        self.report_yield = False        # a bundle took over from a report being made
         # a bundle being made when the printer goes (see _bundle_stop)
         self.bundle_gone = threading.Event()
         self.bundle_thread = None
@@ -1074,6 +1082,11 @@ class IndxData:
                                desc="Write one zip in ~/printer_data/logs with the INDX log, the wear trends, the INDX "
                                     "settings and the tails of klippy.log and moonraker.log, network and personal values "
                                     "taken out. Nothing is uploaded. Not during a print. Moves: nothing")
+        gcode.register_command("INDX_SUPPORT_REPORT", self.cmd_INDX_SUPPORT_REPORT,
+                               desc="Count what the INDX log says (stops and errors with how often, parks and pickups per "
+                                    "tool) by the support report's fixed rules, for the INDX page's Help tab: written to "
+                                    "~/printer_data/logs/indx_report.json. Nothing is uploaded. Not during a print. "
+                                    "QUIET=1: the page's own call. Moves: nothing")
 
     # ---- printer state, read without gcode ----
     def _obj(self, name):
@@ -1110,6 +1123,11 @@ class IndxData:
                         os.remove(os.path.join(self.logs, f))
                     except OSError:
                         pass
+        except OSError:
+            pass
+        # [EL-DATA-016] a report from before the restart is still what the page shows
+        try:
+            self.report.update(file=REPORT_FILE, at=int(os.path.getmtime(os.path.join(self.logs, REPORT_FILE))))
         except OSError:
             pass
         self.reactor.register_timer(self._tick, self.reactor.monotonic() + 2.0)
@@ -1388,6 +1406,18 @@ class IndxData:
             raise gcmd.error("INDX_SUPPORT_BUNDLE: not during a print (it reads and packs several MB). Make it after the print.")
         if self.bundle["busy"]:
             raise gcmd.error("INDX_SUPPORT_BUNDLE: one is being made already.")
+        if self.report["busy"]:
+            # [EL-DATA-016] the page's count gives way to a bundle someone asked
+            # for: it stops at its next throttle point and is made again later
+            self.report_yield = True
+            self.bundle_stop = True
+            th = self.bundle_thread
+            if th is not None and th.is_alive():
+                th.join(BUNDLE_JOIN_S)
+            if th is not None and th.is_alive():
+                raise gcmd.error("INDX_SUPPORT_BUNDLE: the support report for the INDX page is still being made. "
+                                 "Make the bundle in a moment.")
+            self.report["busy"] = False
         kb_k = gcmd.get_int("KLIPPY_KB", self.klippy_kb, minval=64, maxval=16384)
         kb_m = gcmd.get_int("MOONRAKER_KB", self.moonraker_kb, minval=64, maxval=16384)
         clog = self._obj("indx_clog")
@@ -1452,6 +1482,83 @@ class IndxData:
         self.bundle_thread = threading.Thread(target=work, name="indx-bundle", daemon=True)
         self.bundle_thread.start()
 
+    # ---- the report as data, for the INDX page's Help tab [EL-DATA-016] ----
+    def cmd_INDX_SUPPORT_REPORT(self, gcmd):
+        """The counts of the support report from the INDX log alone, written
+        to logs/indx_report.json for the page. QUIET=1 is the page's own
+        call: it says nothing, and does nothing where a typed call would
+        refuse, when the printer is busy, or when the file is fresh."""
+        quiet = gcmd.get_int("QUIET", 0)
+        st = self._status("print_stats").get("state")
+        why = ""
+        if st in ("printing", "paused"):
+            why = "not during a print. Make it after the print."
+        elif self.bundle["busy"]:
+            why = "a support bundle is being made. Make it after that."
+        elif self.report["busy"]:
+            why = "one is being made already."
+        if why:
+            if quiet:
+                return
+            raise gcmd.error("INDX_SUPPORT_REPORT: " + why)
+        if quiet and (self._status("idle_timeout").get("state") == "Printing"
+                      or (self.report["at"] and not self.report["error"]
+                          and 0 <= time.time() - self.report["at"] < REPORT_FRESH_S)):
+            return
+        clog = self._obj("indx_clog")
+        args = self.printer.get_start_args() if hasattr(self.printer, "get_start_args") else {}
+        info = {"klipper": args.get("software_version", ""),
+                "indx": clog._indx_version() if clog is not None and hasattr(clog, "_indx_version") else "",
+                "id": self._sv().get("indx_telemetry_id", "")}
+        names = self._names()
+        self.report.update(busy=True, error="")
+        gcode = self.printer.lookup_object("gcode")
+        # stopped like a bundle: a print starts or the printer begins to move
+        self.bundle_stop = False
+        self.bundle_idle_seen = False
+        timer = self.reactor.register_timer(self._bundle_watch, self.reactor.NOW)
+
+        def done(eventtime, res):
+            self.reactor.unregister_timer(timer)
+            gave_way, self.report_yield = self.report_yield, False
+            if gave_way and res.get("error"):
+                self.report["busy"] = False             # stopped for a bundle: no error, nothing to say
+                return
+            self.report.update(busy=False, **dict((k, res[k]) for k in ("file", "at", "error") if k in res))
+            if quiet:
+                return
+            if res.get("error"):
+                gcode.respond_info("INDX > The support report could not be made: %s" % res["error"])
+            else:
+                gcode.respond_info("INDX > Support report: %d different stop message%s in the INDX log. The INDX page shows "
+                                   "it under Help, What the Log Shows (logs/%s). It counts by fixed rules: no cause, no "
+                                   "advice." % (res.get("stops", 0), "" if res.get("stops", 0) == 1 else "s", res["file"]))
+
+        gone = self.bundle_gone
+
+        def work():
+            try:
+                res = make_report_data(self.logs, names, info, stop=lambda: gone.is_set() or self.bundle_stop)
+            except BundleStopped:
+                if gone.is_set():
+                    return
+                res = {"error": REPORT_STOPPED}
+            except Exception as e:
+                logging.exception("indx_data: support report")
+                # an OSError's own text names the file with its home folder: the reason alone
+                res = {"error": (getattr(e, "strerror", None) or type(e).__name__ if isinstance(e, OSError) else str(e))[:200]}
+            if not gone.is_set():
+                self.reactor.register_async_callback(lambda et: done(et, res))
+        self.bundle_thread = threading.Thread(target=work, name="indx-report", daemon=True)
+        try:
+            self.bundle_thread.start()
+        except Exception:
+            self.reactor.unregister_timer(timer)
+            self.report.update(busy=False, error="the printer's computer could not start it")
+            if quiet:
+                return
+            raise gcmd.error("INDX_SUPPORT_REPORT: the printer's computer could not start it. Try again.")
+
     def _bundle_stop(self):
         """klippy:disconnect: a bundle being made stops at its next line and
         its part file goes; joined for at most BUNDLE_JOIN_S (a restart does
@@ -1467,7 +1574,7 @@ class IndxData:
         "Printing" after it was seen idle: the moves of a command just before
         the bundle do not count) stops it."""
         try:
-            if not self.bundle["busy"] or self.bundle_stop:
+            if not (self.bundle["busy"] or self.report["busy"]) or self.bundle_stop:
                 return self.reactor.NEVER
             state = self._status("print_stats", eventtime).get("state")
             moving = self._status("idle_timeout", eventtime).get("state") == "Printing"
@@ -1481,7 +1588,8 @@ class IndxData:
         return eventtime + BUNDLE_WATCH_S
 
     def get_status(self, eventtime):
-        return {"ref": self.ref, "printing": self.cur is not None, "last": dict(self.last), "bundle": dict(self.bundle)}
+        return {"ref": self.ref, "printing": self.cur is not None, "last": dict(self.last), "bundle": dict(self.bundle),
+                "report": dict(self.report)}
 
 
 def host_memory():
@@ -1614,6 +1722,61 @@ def make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonraker
         except OSError:
             pass
         raise
+
+
+def make_report_data(logs, names, info, now=None, host=None, user=None, stop=None):
+    """[EL-DATA-016] The support report's counts for the INDX page: the INDX
+    log and its kept copies through the bundle's own redaction and
+    indx_report.py's own counting, so the page shows what a bundle's
+    REPORT.md would say of the same log. klippy.log is not read (the page
+    has Klipper's state live, and it is the slow part of a bundle). Written
+    whole to logs/indx_report.json, one file that is replaced each time.
+    Runs in a thread; stop as in make_bundle. Returns {"file", "at", "stops"}."""
+    now = now or time.time()
+    try:
+        host = host if host is not None else socket.gethostname()
+    except Exception:
+        host = ""
+    try:
+        user = user if user is not None else getpass.getuser()
+    except Exception:
+        user = ""
+    red = Redactor(host, user, names, info.get("id", ""))
+    rep = _report_module().Report()
+    n = 0
+    for kept, paths, budget in ((False, indx_log_files(logs), LOG_MAX_KB * 1024), (True, indx_kept_files(logs), KEPT_BUDGET)):
+        for ln in indx_log_lines(paths, budget):
+            n += 1
+            if n % REPORT_PAUSE_LINES == 0:
+                _pause(stop)
+            rep.log_line(red.line(ln), kept=kept)
+    if stop is not None and stop():
+        raise BundleStopped()
+    rep.set_info(when=time.strftime("%Y-%m-%d %H:%M", time.localtime(now)), klipper=red.line(str(info.get("klipper", ""))),
+                 indx=red.line(str(info.get("indx", ""))), install_id=info.get("id", ""))
+    rep.offset = getattr(time.localtime(now), "tm_gmtoff", None)
+    data = rep.data()
+    data["made"] = int(now)             # never ahead of the clock: QUIET=1 reads its age
+    try:
+        data["brief"] = rep.brief()
+    except Exception:
+        logging.exception("indx_data: support report, the short text")
+        data["brief"] = ""
+        data["failed"] = list(data.get("failed") or []) + ["brief"]
+    path = os.path.join(logs, REPORT_FILE)
+    tmp = path + ".part"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    stops = data.get("stops") or {}
+    return {"file": REPORT_FILE, "at": data["made"], "stops": len(stops.get("rows") or ()) + int(stops.get("more") or 0)}
 
 
 def _bundle_name(now):

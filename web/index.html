@@ -739,11 +739,20 @@
         <button type="button" data-cmd="INDX_STOP">Stop the calibration, heater off</button>
       </div>
     </div>
+    <div class="card" id="help-rep">
+      <h2>What the Log Shows</h2>
+      <p class="hint">The stops in the printer's INDX log, newest first, with how often each came. Counted by fixed rules: no cause, no advice. <button type="button" class="more-btn" id="more-help-rep" data-more-id="more-help-rep" data-more-title="What the Log Shows" aria-haspopup="dialog" aria-label="More information about what the Log Shows" data-more-text="The stops in the printer's INDX log, newest first, with how often each came. Counted by fixed rules: no cause, no advice. The printer counts what its INDX log says (INDX_SUPPORT_REPORT): each different stop message with how often it came, when, and the tools it names. Where a message points to a problem here, its row opens that problem with the tool picked. The log writes the same message at most once in 10 minutes, so a count is the least it can be. It is the count that opens a support bundle (REPORT.md), made from the INDX log alone, when the printer is idle and never during a print. The stop that came most often is not by that what is wrong.">More information</button></p>
+      <div id="help-rep-rows" class="help-rep-rows"></div>
+      <div class="row">
+        <button type="button" id="help-rep-go" hidden>Count again</button>
+        <span id="help-rep-msg" class="hint" role="status"></span>
+      </div>
+    </div>
     <div id="help-list" class="help-list"></div>
     <div class="card" id="help-ticket">
       <h2>Still Stuck?</h2>
-      <p class="hint">Ask on the Bondtech Discord: experienced INDX users there have often seen the same thing and can help quickly. <button type="button" class="more-btn" id="more-help-stuck" data-more-id="more-help-stuck" data-more-title="Still Stuck?" aria-haspopup="dialog" aria-label="More information about Still Stuck?" data-more-text="Ask on the Bondtech Discord: experienced INDX users there have often seen the same thing and can help quickly. Or prepare a support ticket: a summary of the printer and of what you have tried here, and the support log to attach. What you tried is also recorded in the log.">More information</button></p>
-      <div class="row"><a class="button-link" href="https://discord.com/invite/YX78J235JD" target="_blank" rel="noopener">Ask on Discord ↗</a><button type="button" id="help-ticket-go" class="primary">Prepare a support ticket</button></div>
+      <p class="hint">Ask on the Bondtech Discord: experienced INDX users there have often seen the same thing and can help quickly. <button type="button" class="more-btn" id="more-help-stuck" data-more-id="more-help-stuck" data-more-title="Still Stuck?" aria-haspopup="dialog" aria-label="More information about Still Stuck?" data-more-text="Ask on the Bondtech Discord: experienced INDX users there have often seen the same thing and can help quickly. Copy the report puts the stops the log counts (What the Log Shows) and what you have tried here on the clipboard, to paste with your question. Or prepare a support ticket: a summary of the printer and of what you have tried here, and the support log to attach. What you tried is also recorded in the log.">More information</button></p>
+      <div class="row"><a class="button-link" href="https://discord.com/invite/YX78J235JD" target="_blank" rel="noopener">Ask on Discord ↗</a><button type="button" id="help-rep-copy" hidden>Copy the report</button><button type="button" id="help-ticket-go" class="primary">Prepare a support ticket</button><span id="help-rep-copy-msg" class="hint" role="status"></span></div>
       <div class="row">
         <a id="help-log-dl" class="button-link" download hidden>Download the support log</a>
         <span id="help-log-msg" class="hint" role="status"></span>

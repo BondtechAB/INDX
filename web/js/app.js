@@ -489,7 +489,7 @@
           if (o === 'indx_clog') SUBSCRIBE[o] = ['mode', 'findings', 'tools', 'log', 'wear', 'soak', 'tap', 'feedback'];
           if (o === 'indx_preflight') SUBSCRIBE[o] = null;
           if (o === 'indx_remap') SUBSCRIBE[o] = ['plan'];
-          if (o === 'indx_data') SUBSCRIBE[o] = ['bundle'];
+          if (o === 'indx_data') SUBSCRIBE[o] = ['bundle', 'report'];
           // where the head is right now and how fast it moves, for the map [EL-UI-021]
           if (o === 'motion_report') SUBSCRIBE[o] = ['live_position', 'live_velocity'];
           if (o === 'indx_api') api = true;

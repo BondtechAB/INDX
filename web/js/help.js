@@ -362,8 +362,19 @@
   }
 
   // ---- the support ticket ----
+  // what was tried in this session, as lines of text
+  function triedLines() {
+    var s = ses, sy = s && BY[s.id], lines = [];
+    if (!sy) return lines;
+    lines.push('Problem: ' + sy.title + (s.tool != null && !sy.notool ? ' (T' + s.tool + ')' : '') + '.');
+    lines.push('Tried:');
+    var WH = { r: 'ran it', t: 'done', y: 'answered yes', n: 'answered no', g: 'result good', b: 'result bad' };
+    (s.log || []).forEach(function (x) { var st = sy.steps[x[0]]; if (st) lines.push('- ' + st.t + ': ' + (WH[x[1]] || x[1]) + (x[2] ? ' (' + x[2] + ')' : '')); });
+    lines.push(s.fixed != null ? 'Fixed by: ' + sy.steps[s.fixed].t + '.' : 'Not fixed yet.');
+    return lines;
+  }
   function summary(state) {
-    var v = sv(), lines = [], s = ses, sy = s && BY[s.id];
+    var v = sv(), lines = [];
     lines.push('INDX support ticket');
     lines.push('Printer: Klipper ' + ((state.webhooks || {}).state || '?') + ', ' + (+INDX.macro('TOOL_POSITIONS').tool_count || '?') + ' docks, tool on the head T' + (v.active_tool != null ? v.active_tool : '?') +
       ', ' + (v.toolchange_count || 0) + ' tool changes.');
@@ -372,14 +383,8 @@
     var m = ((state.webhooks || {}).state_message || '').trim();
     if (m && (state.webhooks || {}).state !== 'ready') lines.push('Klipper message: ' + m.split('\n')[0]);
     if (INDX.lastError) lines.push('Last error: ' + INDX.lastError.text);
-    if (sy) {
-      lines.push('');
-      lines.push('Problem: ' + sy.title + (s.tool != null && !sy.notool ? ' (T' + s.tool + ')' : '') + '.');
-      lines.push('Tried:');
-      var WH = { r: 'ran it', t: 'done', y: 'answered yes', n: 'answered no', g: 'result good', b: 'result bad' };
-      (s.log || []).forEach(function (x) { var st = sy.steps[x[0]]; if (st) lines.push('- ' + st.t + ': ' + (WH[x[1]] || x[1]) + (x[2] ? ' (' + x[2] + ')' : '')); });
-      lines.push(s.fixed != null ? 'Fixed by: ' + sy.steps[s.fixed].t + '.' : 'Not fixed yet.');
-    }
+    var tl = triedLines();
+    if (tl.length) lines = lines.concat([''], tl);
     lines.push('');
     lines.push('Attached: the support log (logs/indx_log.jsonl).');
     return lines.join('\n');
@@ -636,7 +641,125 @@
     // connected (Klipper's status is in) and no indx_data
     if (m) m.hidden = !!state.indx_data || !state.print_stats;
   }
+  // ---- what the log shows [EL-DATA-016] ----
+  // The support report's counts, made on the printer (INDX_SUPPORT_REPORT,
+  // klipper_extras/indx_report.py) and read from logs/indx_report.json. The
+  // page only draws them: every number was counted there. A count is no
+  // cause: a row opens the problem its message points to, nothing more.
+  var REP_AGAIN_MS = 10 * 60000;                        // the page asks for a fresh count this often at most
+  var REP_PASTE = 1900;                                 // characters: one chat message
+  var REP_TRIED = 700;                                  // of them, what was tried here at most
+  var REP_RETRY_MS = 60000;                             // after a read that failed, or a count the printer stopped
+  var rep = null, repAt = 0, repTried = 0, repAsked = 0, repWant = true, repFail = 0, repNewer = false, repSig = '';
+  // the printer's clock, as the copied report and a bundle's REPORT.md have it
+  function repWhen(at) {
+    if (at == null) return '?';
+    var o = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    if (rep && rep.utc != null) { o.timeZone = 'UTC'; at += rep.utc; }
+    return new Date(at * 1000).toLocaleString([], o);
+  }
+  function repLoad(file, at) {
+    repTried = at;
+    fetch(INDX.mr.httpBase() + '/server/files/logs/' + encodeURIComponent(file) + '?t=' + at, { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { repFail = 0; repNewer = !(d && d.v === 1); rep = repNewer ? null : d; repAt = at; repSig = ''; repUi(INDX.state); },
+        function () { repFail = Date.now(); repSig = ''; repUi(INDX.state); });
+  }
+  function repRow(r) {
+    var li = el('li', 'help-rep-row'), head = el('div', 'help-rep-head');
+    head.appendChild(el('span', 'help-rep-n', r.n + 'x'));
+    head.appendChild(el('span', 'help-rep-when', r.n > 1 ? 'last ' + repWhen(r.last) + ', first ' + repWhen(r.first) : repWhen(r.last)));
+    if (r.tools && r.tools.length) head.appendChild(el('span', 'help-who', (r.named ? 'names ' : 'on the head: ') + r.tools.map(function (t) { return 'T' + t; }).join(' ')));
+    li.appendChild(head);
+    li.appendChild(el('p', 'help-rep-text', (r.label ? '[' + r.label + '] ' : '') + r.text));
+    var m = matchError(r.text);
+    if (m && BY[m.sym]) li.appendChild(btn('Open: ' + BY[m.sym].title, function () { INDX.help.show(m.sym, r.tools && r.tools.length === 1 ? r.tools[0] : null); }, 'linkish'));
+    return li;
+  }
+  function repList(rows) {
+    var ul = el('ul');
+    rows.forEach(function (r) { ul.appendChild(repRow(r)); });
+    return ul;
+  }
+  function repUi(state) {
+    var card = $('help-rep');
+    if (!card) return;
+    var d = state.indx_data, r = d && d.report, rows = $('help-rep-rows'), msg = $('help-rep-msg'), go = $('help-rep-go'), cp = $('help-rep-copy');
+    // INDX Macros has no module that counts: it says what to send instead.
+    // A full install whose Klipper still runs the module from before an update has none either
+    if (!d || !r) {
+      go.hidden = cp.hidden = true;
+      card.hidden = !!d;
+      if (!d && state.print_stats && !rows.querySelector('.full-note')) {
+        INDX.fullNote(rows, 'The printer counts the stops in its INDX log here, each with the problem it points to. On INDX Macros: send klippy.log with your question and say what you have tried.');
+      }
+      return;
+    }
+    card.hidden = false;
+    go.hidden = false;
+    var printing = /^(printing|paused)$/.test((state.print_stats || {}).state || ''), shown = !$('panel-help').hidden;
+    if (shown && r.file && r.at && !r.busy && (r.at !== repTried || (repFail && Date.now() - repFail > REP_RETRY_MS))) repLoad(r.file, r.at);
+    var idle = !printing && (state.webhooks || {}).state === 'ready' && (state.idle_timeout || {}).state !== 'Printing';
+    // a count the printer stopped because it got busy is asked for again, sooner
+    var stopped = /got busy/.test(r.error || '');
+    if ((repWant || stopped) && shown && idle && !r.busy && INDX.mr.connected && Date.now() - repAsked > (stopped ? REP_RETRY_MS : REP_AGAIN_MS)) {
+      // the page's own call, once for each time the tab is opened: quiet, and
+      // the printer makes none when it is busy or has a fresh one
+      repWant = false;
+      repAsked = Date.now();
+      INDX.mr.call('printer.gcode.script', { script: 'INDX_SUPPORT_REPORT QUIET=1' }).catch(function () {});
+    }
+    go.disabled = printing || !!r.busy;
+    go.title = printing ? 'After the print: nothing is read from the log while it runs.' : '';
+    cp.hidden = !(rep && rep.brief);
+    var s = JSON.stringify([repAt, r.busy, r.error, printing, repNewer, repFail > 0, rep && rep.made]);
+    if (s === repSig) return;
+    repSig = s;
+    var counted = rep ? 'Counted ' + repWhen(rep.made) + (rep.from != null ? ', from the log of ' + repWhen(rep.from) + ' to ' + repWhen(rep.to) : '') + '.' +
+      (rep.utc != null ? ' Times are the printer\'s clock.' : '') : '';
+    msg.textContent = r.busy ? 'Counting the log...'
+      : r.error ? ('Could not count it: ' + r.error + ' ' + counted).trim()
+      : repNewer ? 'This count was made by a newer INDX than this page: reload the page.'
+      : repFail ? ('Could not read the count from the printer. ' + counted).trim()
+      : rep ? counted + (printing ? ' Counted again after the print.' : '')
+      : printing ? 'Counted after the print: nothing is read from the log while it runs.' : '';
+    rows.textContent = '';
+    if (!rep) return;
+    var st = rep.stops, er = rep.errors;
+    if (!st) rows.appendChild(el('p', null, 'The stops could not be counted. The support bundle has the log itself.'));
+    else if (st.rows.length) {
+      rows.appendChild(repList(st.rows));
+      if (st.more) rows.appendChild(el('p', 'hint', 'And ' + st.more + ' more different stop message' + (st.more === 1 ? '' : 's') + ', older than these. The report in a support bundle lists more.'));
+    } else {
+      rows.appendChild(el('p', null, rep.from == null ? 'The INDX log is empty: it fills as the printer starts, prints and runs setup steps.' : 'No stop in the log.'));
+      if (er && er.rows.length) {
+        rows.appendChild(el('p', 'hint', 'The newest error lines:'));
+        rows.appendChild(repList(er.rows.slice(0, 3)));
+      }
+    }
+  }
+  $('help-rep-go').addEventListener('click', function () { repAsked = Date.now(); INDX.run('INDX_SUPPORT_REPORT'); });
+  // the count in a few lines (made on the printer too), with what was tried here
+  $('help-rep-copy').addEventListener('click', function () {
+    var m = $('help-rep-copy-msg'), t = ((rep && rep.brief) || '').replace(/\s+$/, ''), tl = triedLines();
+    if (tl.length > 9) tl = tl.slice(0, 2).concat(['- (' + (tl.length - 8) + ' earlier steps left out)'], tl.slice(-6));
+    // what was tried stays whole: the count gives up its last lines for it
+    var tail = tl.length ? '\n\n' + tl.join('\n').slice(0, REP_TRIED) : '', bl = t.split('\n'), cut = false;
+    while (bl.length > 2 && bl.join('\n').length + tail.length > REP_PASTE - 4) { bl.pop(); cut = true; }
+    if (cut && /^\d+x  /.test(bl[bl.length - 1])) bl.pop();       // a count is not left without its message
+    t = '```\n' + bl.join('\n') + (cut ? '\n...' : '') + tail + '\n```';
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { m.textContent = 'Copied: paste it with your question.'; },
+      function () {
+        var a = $('help-ticket-text');
+        $('help-ticket-out').hidden = false;
+        a.value = t; a.select();
+        m.textContent = 'Selected below: copy it with Ctrl+C.';
+      });
+  });
+  $('tab-help').addEventListener('click', function () { repWant = true; setTimeout(function () { repSig = ''; repUi(INDX.state); }, 0); });
+
   INDX.onStatus(render);
+  INDX.onStatus(repUi);
   INDX.onStatus(logDl);
   INDX.onStatus(bundleHelp);
   INDX.onStatus(bundleSet);

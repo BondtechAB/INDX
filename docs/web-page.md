@@ -158,6 +158,8 @@ Sharing the log with Bondtech is opt-in: Settings, Support log, or `INDX_SUPPORT
 
 Make a support bundle (the box button in the header and Support bundle in the footer on every tab, Help, Still Stuck?, and Settings, Support log) runs `INDX_SUPPORT_BUNDLE`: one zip in the printer's logs folder with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, network and personal values taken out, and `REPORT.md`, one page of what those files say, counted by fixed rules (docs/beta-data.md). The newest bundle is offered for download next to the button. The button is off during a print. Nothing is uploaded.
 
+The Help tab's card What the Log Shows (full install) lists the stops in the INDX log, newest first, with how often each came and the tools it names; a row opens the problem its message points to. The printer counts them by the support report's fixed rules (`INDX_SUPPORT_REPORT`, when the tab is opened and the printer is idle, never during a print) and the page only draws the result. Copy the report, under Still Stuck?, puts the same counts in short on the clipboard with the steps you have tried, to paste where you ask for help. No cause and no advice: see [What the Log Shows, on the INDX Page](beta-data.md#what-the-log-shows-on-the-indx-page).
+
 ## For Scripts
 
 The page uses only public Moonraker calls: `printer.objects.subscribe`, `printer.gcode.script`, `server.database.get_item` / `post_item` and `server.webcams.list`. Scripts can do the same. The setup state is in the object `gcode_macro _INDX_STATE` after `INDX_STATUS QUIET=1`:

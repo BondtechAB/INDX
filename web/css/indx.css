@@ -943,6 +943,13 @@ body.has-save-float main { padding-bottom: 5.5rem; }
 .help-steps li.help-next { outline: 2px solid var(--primary); outline-offset: 0.4rem; border-radius: 4px; }
 .help-who.w-next { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); font-weight: 700; }
 .help-result { border-left: 4px solid var(--primary); padding: 0.2rem 0.6rem; font-weight: 600; }
+/* What the Log Shows [EL-DATA-016]: the stops the printer counted in its INDX log */
+.help-rep-rows ul { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+.help-rep-row { border-left: 4px solid var(--border); padding: 0.1rem 0 0.1rem 0.75rem; }
+.help-rep-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
+.help-rep-n { font-weight: 700; }
+.help-rep-when { color: var(--muted); font-size: 0.9rem; }
+.help-rep-text { margin: 0.2rem 0; overflow-wrap: anywhere; }
 .help-ask { align-items: center; background: var(--surface-2, transparent); }
 .help-ask > span { font-weight: 600; }
 .help-img { display: block; max-width: 100%; border-radius: 6px; margin: 0.4rem 0; }

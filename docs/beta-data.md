@@ -279,6 +279,18 @@ It costs the bundle nothing to speak of: each line is read once as it is packed,
 
 **Asking for help with it.** Post `REPORT.md` or the whole zip, and say what you saw at the printer: the logs do not know what the tool or the print looked like. The report is as safe to post as the bundle is, since it holds nothing the bundle's files do not.
 
+### What the Log Shows, on the INDX Page
+
+The Help tab of the INDX page shows the report's stops where the troubleshooter is: the card What the Log Shows lists each different stop message in the INDX log, newest first, with how often it came, when (the newest, and the first) and the tools it names. Where a message points to one of the Help tab's problems, its row has a button that opens that problem with the tool picked. With no stop in the log it says so and shows the newest error lines instead. It is a count: no cause and no advice, and the stop that came most often is not by that what is wrong.
+
+The counting is the report's own, on the printer. `INDX_SUPPORT_REPORT` reads the INDX log and its kept copies, takes out the same values a bundle takes out, counts with `indx_report.py` and writes the result to `~/printer_data/logs/indx_report.json`: one file of at most some 16 kB, replaced each time. The page reads that file and draws it; it counts nothing itself. So the card and a bundle's `REPORT.md` of the same log say the same, with the times in the printer's clock in both. `klippy.log` is not read for it, which is what keeps it short (the bundle's report has Klipper's part).
+
+- **When it is made.** Each time the Help tab is opened with the printer idle, at most once in 10 minutes for a page, and from Count again on the card. Never during a print: the command refuses in a running or paused print, and one that is being made stops when a print starts or the printer gets busy (a move, and also a heater or a light being set), as a bundle does; the page then asks again once the printer is idle. Make a support bundle takes over from a count that is being made. It runs in the background and adds nothing to a tool change.
+- **Copy the report** (Help, Still Stuck?) puts the report in short on the clipboard, to paste where you ask for help: the newest stops and error lines with their counts, the tools whose park or pickup records count a failure, and the steps you have tried on the Help tab in this session. Under 2000 characters, so it fits one Discord message: when both do not fit, the count gives up its last lines and the steps you tried stay. Say what you saw at the printer with it.
+- **INDX Macros** has no module that counts: the card says what to send instead (`klippy.log`, and what you have tried).
+
+Nothing is uploaded: the file stays in the printer's logs folder, and the copied text goes where you paste it.
+
 ## Feedback per Print
 
 The existing feedback questions (indx_clog, `_INDX_FEEDBACK_ASK`) are the per print prompt: they come only once the printer is idle, never during a print and never over another dialog, so they never block anything. A finished print asks "How did it print?" with Good, Blobs, Starving and Other. Blobs and Starving are the whole answer; Good and Other go on to "Could anything have been better?". Skip and Do not ask again stay, and the setting is the existing one (`_INDX_FEEDBACK.enabled`, Settings, Machine, Console and extras, or `INDX_SETTING MACRO=_INDX_FEEDBACK VAR=enabled VALUE=0`). A cancelled or failed print keeps Good, Had issues, Failed.
@@ -344,6 +356,7 @@ Nothing leaves the printer by itself: the data stays in the support log, and goe
 
 - **Contents:** the support log, the wear trends, the INDX settings and calibration with the printer.cfg sections INDX reads, klippy.log from its start and 1 MB of moonraker.log.
 - **REPORT.md:** one page of what those files say, counted and sorted by fixed rules: the stops and errors and how often each came, the lines around the last stop, parks by time on the head, a row per tool, the prints, setup, the settings changed on the INDX page, Klipper's shutdowns and tracebacks. No cause and no advice. Start from it when you ask for help or help someone else. See [The Support Report](#the-support-report).
+- **On the INDX page (full install):** the Help tab's card What the Log Shows lists the report's stops from the INDX log, newest first, each with a button to the problem it points to, and Copy the report (Still Stuck?) puts them in short on the clipboard with what you have tried. `INDX_SUPPORT_REPORT` makes the count, never during a print. See [What the Log Shows, on the INDX Page](#what-the-log-shows-on-the-indx-page).
 - **klippy.log:** the `Stats` lines thinned to one in ten, the toolhead limit lines left out, tracebacks whole, repeated config dumps cut to a line, and the logs before it when this one is short, newest first.
 - **Taken out of every file:** IP and MAC addresses, URLs, host and user names, passwords, tokens and keys, Wi-Fi names and keys, e-mail addresses, serial ids and tool names.
 

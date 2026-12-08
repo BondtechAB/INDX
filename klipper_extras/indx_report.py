@@ -16,6 +16,9 @@
 #       python3 indx_report.py indx_support_<date>-<time>.zip
 #       python3 indx_report.py <unpacked folder> -o REPORT.md
 #   Python 3 alone: no Klipper, nothing to install, nothing sent anywhere.
+#   And on the printer for the INDX page's Help tab [EL-DATA-016]:
+#   indx_data.py feeds it the INDX log alone and takes data(), the same
+#   counts as plain values, and brief(), a few lines to paste.
 #
 # What it never does: read a print file, name a file (the logs carry codes),
 # repeat a feedback note (the user's own words), or run anything from a
@@ -65,6 +68,19 @@ AROUND_AFTER_S = 30
 AROUND_ROWS = 30            # lines shown before it at most, and half as many after
 PRINT_AFTER_S = 5           # a print's last stop or error line may come this long after its end
 TEXT_MAX = 300              # a message is cut here
+# data() and brief() [EL-DATA-016]: what the page gets is of a fixed largest size
+DATA_VERSION = 1
+DATA_STOPS = 8              # different stop messages, newest first
+DATA_ERRORS = 6
+DATA_TOOLS = 16
+DATA_AROUND = 12            # lines before the last stop, and half as many after
+DATA_TEXT = 200
+DATA_LABEL = 24             # an event's kind, cut: a damaged line can name one of any length
+BRIEF_MAX = 1700            # characters: it fits one chat message
+BRIEF_STOPS = 5
+BRIEF_ERRORS = 3
+BRIEF_TOOLS = 6
+BRIEF_TEXT = 160
 WRAP = 100
 READ_MAX = 64 * 1024 * 1024  # characters read of one file of an existing bundle
 SETTINGS_MAX = 16 * 1024 * 1024
@@ -724,6 +740,145 @@ class Report(object):
                 mine = [ln for ln in mine if ln is not None]
             out.extend(mine)
         return "\n".join(out).rstrip("\n") + "\n"
+
+    # ---- the same counts as data ----
+    def data(self):
+        """What the INDX page's Help tab draws [EL-DATA-016]: the counts of
+        the INDX log's part of the report as plain values, of a fixed largest
+        size (the DATA_ caps). Times are seconds since 1970, as the log has
+        them. The numbers are the ones render() writes: both read the same
+        lists. A part that fails is None and named in "failed"."""
+        off, known = self._offset()
+        out = {"v": DATA_VERSION, "from": self.first_at, "to": self.last_at, "lines": self.lines,
+               "utc": off if known else None, "indx": self.info.get("indx") or (self.vers[-1][0] if self.vers else ""),
+               "failed": []}
+        try:
+            v = self._view()
+        except Exception:
+            v = None
+        for name, fn in (("stops", lambda: self._data_messages(self.stops, DATA_STOPS)),
+                         ("errors", lambda: self._data_messages(self.errors, DATA_ERRORS)),
+                         ("around", self._data_around),
+                         ("parks", lambda: self._data_parks(v)),
+                         ("tools", lambda: self._data_tools(v)),
+                         ("prints", lambda: {"n": self.print_n, "results": dict(self.print_results)})):
+            try:
+                out[name] = fn()
+            except Exception:
+                out[name] = None
+                out["failed"].append(name)
+        return out
+
+    @staticmethod
+    def _data_messages(groups, show):
+        rows = groups.newest()
+        return {"rows": [{"n": e["n"], "first": e["first"], "last": e["last"], "text": _text(e["text"], DATA_TEXT),
+                          "label": _text(e["label"], DATA_LABEL), "named": bool(e["named"]),
+                          "tools": sorted(e["named"] or e["tools"])[:DATA_TOOLS]} for e in rows[:show]],
+                "more": max(0, len(rows) - show), "more_lines": sum(e["n"] for e in rows[show:]),
+                "dropped": groups.dropped}
+
+    def _data_around(self):
+        """The lines around the last stop notification, or with no stop in
+        the log around the newest error line."""
+        for slot, what in (("around_stop", "stop"), ("around_error", "error")):
+            a = getattr(self, slot)
+            if a is None or a["at"] is None:
+                continue
+            before = [r for r in a["before"] if r[0] is not None and a["at"] - AROUND_BEFORE_S <= r[0] <= a["at"]]
+            rows = [(r, "") for r in before[-DATA_AROUND:]] + [(a["row"], ">")] + [(r, "") for r in a["after"][:DATA_AROUND // 2]]
+            return {"what": what, "at": a["at"],
+                    "rows": [[at, kind[:12], tool, _text(text + ((" (" + detail + ")") if detail else ""), DATA_TEXT), mark]
+                             for (at, kind, level, tool, text, detail), mark in rows]}
+        return None
+
+    @staticmethod
+    def _park_nums(sel):
+        """_park_row's numbers: parks, no stop, not released, stop found,
+        the latch stop's median, smallest and largest (mm)."""
+        ls = [p[6] for p, f in sel if p[6] is not None]
+        r2 = (lambda x: None if x is None else round(x, 2))
+        return [len(sel), sum(f for p, f in sel), sum(1 for p, f in sel if not p[2]), len(ls),
+                r2(_median(ls)), r2(min(ls)) if ls else None, r2(max(ls)) if ls else None]
+
+    def _data_parks(self, v):
+        if v is None or v["w0"] is None:
+            return None
+        parks, rows = v["parks"], []
+        for lo, hi, name in STAY_BINS + ((None, None, "not recorded"),):
+            sel = [(p, f) for p, f in parks
+                   if (p[5] is None if lo is None else (p[5] is not None and p[5] >= lo and (hi is None or p[5] < hi)))]
+            if not sel and lo is None:
+                continue
+            rows.append([name] + self._park_nums(sel))
+        rows.append(["all"] + self._park_nums(parks))
+        return {"from": v["w0"], "rows": rows, "older": len(v["old_parks"]), "pickups": len(v["pickups"])}
+
+    def _data_tools(self, v):
+        if v is None or v["w0"] is None:
+            return []
+        parks, pickups = v["parks"], v["pickups"]
+        tools = sorted(set(p[1] for p, f in parks) | set(p[1] for p in pickups))
+        rows = []
+        for t in [t for t in tools if t is not None and t >= 0][:DATA_TOOLS]:
+            pu = [p for p in pickups if p[1] == t]
+            rows.append([t] + self._park_nums([(p, f) for p, f in parks if p[1] == t])
+                        + [len(pu), sum(1 for p in pu if not p[2]), sum(1 for p in pu if p[3])])
+        return rows
+
+    def brief(self, most=BRIEF_MAX):
+        """The report in a few lines, to paste where help is asked for: the
+        newest stops and error lines with their counts, and the tools whose
+        park or pickup records count a failure. The same lists and the same
+        wording as render(); at most `most` characters."""
+        lines = ["INDX support report, short: counted from the printer's INDX log by fixed rules. No cause, no advice."]
+        head = []
+        indx = self.info.get("indx") or (self.vers[-1][0] if self.vers else "")
+        if indx:
+            head.append("INDX Suite %s" % indx)
+        if self.first_at is not None:
+            head.append("log from %s to %s" % (self._when(self.first_at), self._when(self.last_at)))
+        head.append("%d print%s" % (self.print_n, "" if self.print_n == 1 else "s"))
+        lines.append(", ".join(head) + ". Times are %s." % self._clock_name())
+        for title, groups, show, none in (("Stops", self.stops, BRIEF_STOPS, "No stop notification in the log."),
+                                          ("Error lines", self.errors, BRIEF_ERRORS, "")):
+            rows = groups.newest()
+            if not rows:
+                if none:
+                    lines.append(none)
+                continue
+            lines.append("%s, newest first:" % title)
+            for e in rows[:show]:
+                tools = ("names " + " ".join("T%d" % t for t in sorted(e["named"]))) if e["named"] else (
+                    ("on the head " + " ".join("T%d" % t for t in sorted(e["tools"]))) if e["tools"] else "")
+                when = self._when(e["last"]) if e["n"] == 1 else "%s (first %s)" % (self._when(e["last"]), self._when(e["first"]))
+                lines.append(("%dx  %s  %s" % (e["n"], when, tools)).rstrip())
+                lines.append("    " + (("[%s] " % _text(e["label"], DATA_LABEL)) if e["label"] else "") + _text(e["text"], BRIEF_TEXT))
+            if len(rows) > show:
+                lines.append("and %d more different message%s" % (len(rows) - show, "" if len(rows) - show == 1 else "s"))
+        try:
+            v = self._view()
+        except Exception:
+            v = None
+        if v is not None and v["w0"] is not None:
+            odd = []
+            for row in self._data_tools(v):
+                t, n, nostop, notrel, _found, _med, _lo, _hi, pu, notseat, _short = row
+                if nostop or notrel or notseat:
+                    odd.append("T%d: %d park%s (%d with no latch stop found, %d not released), %d pickup%s (%d not seated)" % (
+                        t, n, "" if n == 1 else "s", nostop, notrel, pu, "" if pu == 1 else "s", notseat))
+            if odd:
+                lines.append("Tools whose records count a failure, since %s:" % self._when(v["w0"]))
+                lines.extend(odd[:BRIEF_TOOLS])
+                if len(odd) > BRIEF_TOOLS:
+                    lines.append("and %d more tool%s" % (len(odd) - BRIEF_TOOLS, "" if len(odd) - BRIEF_TOOLS == 1 else "s"))
+        text = "\n".join(lines)
+        if len(text) > most:
+            kept = text[:most - 4].rsplit("\n", 1)[0].split("\n")
+            if len(kept) > 1 and re.match(r"\d+x  ", kept[-1]):
+                kept.pop()                # a count is not left without its message
+            text = "\n".join(kept) + "\n..."
+        return text + "\n"
 
     @staticmethod
     def _block(out, lines):
