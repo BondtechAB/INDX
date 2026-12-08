@@ -52,6 +52,13 @@
 # ~/printer_data/logs/ (indx_support_<date>-<time>.zip; the INDX page offers
 # it for download through Moonraker's logs root). It holds:
 #   README.txt          what is in it and what was taken out
+#   REPORT.md           one page of what the files below say, counted and
+#                       sorted by fixed rules (indx_report.py): the stops and
+#                       errors, the lines around the last stop, parks by time
+#                       on the head, per tool, the prints, setup, the settings
+#                       changed on the INDX page, Klipper's shutdowns and
+#                       tracebacks. Made from the lines as they go into the
+#                       zip, after the redaction [EL-DATA-015]
 #   indx_log.jsonl      the INDX log (already without names, run through the
 #                       redaction again)
 #   indx_log_kept.jsonl copies of the errors, stops, print starts and
@@ -350,6 +357,37 @@ GZ_SCAN_MAX = 96 * 1024 * 1024      # a packed log that unpacks to more is not r
 def _is_dump_end(raw):
     t = raw.strip()
     return len(t) >= len(DUMP_END) and t.count(b"=") == len(t)
+
+
+_REPORT = None
+
+
+def _report_module():
+    """indx_report.py, next to this module (as indx_clog loads indx_vars),
+    loaded once."""
+    global _REPORT
+    if _REPORT is None:
+        try:
+            from . import indx_report
+        except Exception:
+            import sys
+            indx_report = sys.modules.get("indx_report")
+            if indx_report is None:
+                import importlib.util
+                path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "indx_report.py")
+                spec = importlib.util.spec_from_file_location("indx_report", path)
+                indx_report = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(indx_report)
+        _REPORT = indx_report
+    return _REPORT
+
+
+def _utc(off):
+    """The printer's clock as UTC+01:00 (seconds east of UTC), for the README."""
+    if not isinstance(off, (int, float)):
+        return "not known"
+    off = int(off)
+    return "UTC%s%02d:%02d" % ("-" if off < 0 else "+", abs(off) // 3600, abs(off) % 3600 // 60)
 
 
 class BundleStopped(Exception):
@@ -1387,7 +1425,8 @@ class IndxData:
                 gcode.respond_info("INDX > The support bundle could not be made: %s" % res["error"])
             else:
                 gcode.respond_info("INDX > Support bundle: logs/%s (%d kB). Download it from the INDX page (Help, "
-                                   "Still stuck?) or the logs folder, and send it where you ask for help. Network "
+                                   "Still stuck?) or the logs folder, and send it where you ask for help. REPORT.md "
+                                   "in it is one page of what its logs say. Network "
                                    "addresses, host and user names, passwords, keys, Wi-Fi values and print file names are taken out; "
                                    "nothing was sent anywhere." % (res["file"], max(1, res["bytes"] // 1024)))
 
@@ -1473,8 +1512,20 @@ the Bondtech Discord).
 Klipper: {klipper}
 INDX: {indx}
 Install id (random, tells logs from the same printer apart): {id}
+Clock (the printer's, for the times in REPORT.md): {clock}
 
 Files:
+  REPORT.md         start here: one page of what the files below say,
+                    counted and sorted by fixed rules. The stops and errors
+                    and how often each came, the log's lines around the
+                    last stop, parks by time on the head, a row per tool,
+                    the prints, setup, the settings changed on the INDX
+                    page, Klipper's shutdowns and tracebacks. It gives no
+                    cause and no advice: the files below are the source.
+                    It is made automatically and can be wrong or incomplete;
+                    it is not a diagnosis and not a statement from Bondtech.
+                    Made on the printer from these same files after the
+                    redaction, so it is as safe to post as they are.
   indx_log.jsonl    INDX's own log: one line per print (type print), its
                     summary (type summary), setup steps, events and feedback.
                     A long print's log is kept in parts until the printer
@@ -1586,14 +1637,36 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
     missing = []
     if stop is not None and stop():
         raise BundleStopped()
+    # [EL-DATA-015] the report reads each line as the zip gets it (after the
+    # redaction): REPORT.md says what the files next to it say. A fault in it
+    # never costs the bundle: it is logged and the bundle goes on without one.
+    rep = None
+    try:
+        rep = _report_module().Report()
+    except Exception:
+        logging.exception("indx_data: the support report")
+
+    def see(fn):
+        def feed(ln):
+            nonlocal rep
+            if rep is not None:
+                try:
+                    fn(rep, ln)
+                except Exception:
+                    logging.exception("indx_data: the support report")
+                    rep = None
+        return feed
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
-        def add_lines(arcname, lines):
+        def add_lines(arcname, lines, feed=None):
             n = 0
             with zf.open(arcname, "w") as out:
                 for ln in lines:
                     if stop is not None and stop():
                         raise BundleStopped()
-                    out.write(red.line(ln).encode("utf-8"))
+                    ln = red.line(ln)
+                    out.write(ln.encode("utf-8"))
+                    if feed is not None:
+                        feed(ln)
                     n += 1
             return n
 
@@ -1601,20 +1674,23 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
         # is rotated until the printer is idle again), as one file
         parts = indx_log_files(logs)
         if parts:
-            add_lines("indx_log.jsonl", indx_log_lines(parts, LOG_MAX_KB * 1024))
+            add_lines("indx_log.jsonl", indx_log_lines(parts, LOG_MAX_KB * 1024), see(lambda r, ln: r.log_line(ln)))
         else:
             missing.append("indx_log.jsonl")
         # [EL-DATA-010] the kept copies: a file of its own, the same
         # redaction (the lines also in indx_log.jsonl are there twice)
         kept = indx_kept_files(logs)
         if kept:
-            add_lines("indx_log_kept.jsonl", indx_log_lines(kept, KEPT_BUDGET))
+            add_lines("indx_log_kept.jsonl", indx_log_lines(kept, KEPT_BUDGET), see(lambda r, ln: r.log_line(ln, kept=True)))
         for arc, src, cap in (("klippy.log", klippy_log, klippy_bytes),
                               ("moonraker.log", os.path.join(logs, "moonraker.log"), moonraker_bytes)):
             if stop is not None and stop():
                 raise BundleStopped()
             if src and os.path.exists(src):
-                add_lines(arc, klippy_lines(src, cap, stop=stop) if arc == "klippy.log" else tail_lines(src, cap))
+                if arc == "klippy.log":
+                    add_lines(arc, klippy_lines(src, cap, stop=stop), see(lambda r, ln: r.klippy_line(ln)))
+                else:
+                    add_lines(arc, tail_lines(src, cap))
             else:
                 missing.append(arc)
         tpath = os.path.join(logs, "indx_trends.json")
@@ -1631,13 +1707,42 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
             missing.append("indx_trends.json")
         if settings:
             # [EL-DATA-006] ensure_ascii=False: the redaction sees the real letters (the file is written as UTF-8)
+            # the report reads the settings as the zip has them, like the logs
+            sent = []
             add_lines("settings.json", (ln + "\n" for ln in json.dumps(settings, indent=1, sort_keys=True, default=str,
-                                                                         ensure_ascii=False).split("\n")))
+                                                                         ensure_ascii=False).split("\n")), sent.append)
+            if rep is not None:
+                try:
+                    rep.set_settings(json.loads("".join(sent)))
+                except Exception:
+                    logging.exception("indx_data: the support report's settings")
+            del sent
         else:
             missing.append("settings.json")
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(now))
+        clock = getattr(time.localtime(now), "tm_gmtoff", None)
+        text = None
+        if rep is not None:
+            try:
+                rep.set_info(when=when, klipper=red.line(str(info.get("klipper", ""))),
+                             indx=red.line(str(info.get("indx", ""))), install_id=info.get("id", ""))
+                rep.offset = clock
+                text = rep.render()
+            except Exception:
+                logging.exception("indx_data: the support report")
+        if text:
+            # every line the report read was redacted, so it goes in as it is:
+            # redacting it once more would only rewrite the report's own words
+            # where a tool's name is one of them, and REPORT.md would no longer
+            # be what indx_report.py gives for the finished zip
+            if stop is not None and stop():
+                raise BundleStopped()
+            zf.writestr(_report_module().REPORT_NAME, text)
+        else:
+            missing.append("REPORT.md")
         zf.writestr("README.txt", README.format(
-            when=time.strftime("%Y-%m-%d %H:%M", time.localtime(now)), klipper=red.line(str(info.get("klipper", ""))),
-            indx=red.line(str(info.get("indx", ""))), id=info.get("id", ""), kk=klippy_bytes // 1024,
+            when=when, klipper=red.line(str(info.get("klipper", ""))),
+            indx=red.line(str(info.get("indx", ""))), id=info.get("id", ""), clock=_utc(clock), kk=klippy_bytes // 1024,
             mk=moonraker_bytes // 1024,
             missing=("\nNot found on this printer: %s\n" % ", ".join(missing)) if missing else ""))
     os.replace(tmp, path)

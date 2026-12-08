@@ -753,7 +753,7 @@
         <a id="help-bundle-dl" class="button-link" download hidden>Download the bundle</a>
         <span id="help-bundle-msg" class="hint" role="status"></span>
       </div>
-      <p class="hint">Support bundle: <button type="button" class="more-btn" id="more-help-bundle" data-more-id="more-help-bundle" data-more-title="The support bundle" aria-haspopup="dialog" aria-label="More information about the support bundle" data-more-text="A support bundle is one zip file with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, made on the printer (INDX_SUPPORT_BUNDLE). IP and MAC addresses, host and user names, passwords, keys, tokens, Wi-Fi values and print file names are taken out of every file. It is not uploaded: download it and send it with your ticket or question.">More information</button></p>
+      <p class="hint">Support bundle: <button type="button" class="more-btn" id="more-help-bundle" data-more-id="more-help-bundle" data-more-title="The support bundle" aria-haspopup="dialog" aria-label="More information about the support bundle" data-more-text="A support bundle is one zip file with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, made on the printer (INDX_SUPPORT_BUNDLE). It opens with REPORT.md: one page of what those files say, counted by fixed rules (the stops and errors, parks and pickups per tool, the prints), with no cause and no advice. IP and MAC addresses, host and user names, passwords, keys, tokens, Wi-Fi values and print file names are taken out of every file. It is not uploaded: download it and send it with your ticket or question.">More information</button></p>
       <p class="hint">Support log: <button type="button" class="more-btn" id="more-help-log" data-more-id="more-help-log" data-more-title="The support log" aria-haspopup="dialog" aria-label="More information about the support log" data-more-text="The support log (logs/indx_log.jsonl on the printer) holds tool changes, load cell readings, setup steps, errors and a snapshot of the INDX settings and calibration. Network values (addresses, host names, passwords, keys), serial numbers, file names and tool names are left out, and home folder paths are cut to ~. INDX sends it nowhere: the download is a copy for you, and whether you share it (on Discord, in a ticket, anywhere else) is your choice.">More information</button></p>
       <div id="help-ticket-out" hidden>
         <textarea id="help-ticket-text" class="help-ticket-text" rows="10" readonly aria-label="Ticket summary"></textarea>
@@ -1120,7 +1120,7 @@
     <div id="prog-stops" class="prog-stops">
       <button type="button" id="prog-indx-stop">Stop the calibration, heater off</button>
       <button type="button" id="prog-estop" class="estop">Emergency stop</button>
-      <p class="hint">Stop the calibration ends a measuring run that works in rounds, such as CAL_Z or the soak curve (INDX_STOP). Emergency stop halts Klipper at once (M112): afterwards the printer needs FIRMWARE_RESTART and homing.</p>
+      <p class="hint">Stop the calibration ends a measuring run that works in rounds, such as CAL_Z or the soak curve, and a filament load that is running (INDX_STOP). Emergency stop halts Klipper at once (M112): afterwards the printer needs FIRMWARE_RESTART and homing.</p>
     </div>
   </div>
 </dialog>

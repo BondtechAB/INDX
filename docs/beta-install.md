@@ -234,7 +234,7 @@ INDX Macros cannot remove saved values, so there the command shows the steps by 
 
 ## When Something Goes Wrong
 
-- **Full install:** on the INDX page, press the box button in the header (or Support bundle in the footer), then **Make a support bundle**, and send us the zip it downloads. It holds the support log, the INDX settings and the end of the Klipper and Moonraker logs, made on your printer. Nothing is sent anywhere by itself.
+- **Full install:** on the INDX page, press the box button in the header (or Support bundle in the footer), then **Make a support bundle**, and send us the zip it downloads. It holds the support log, the INDX settings and the end of the Klipper and Moonraker logs, made on your printer, and `REPORT.md`, one page of what those logs say: the stops and errors and how often each came, parks and pickups per tool, the prints. In the Discord you can post the report alone. Nothing is sent anywhere by itself.
 - **INDX Macros:** send us `klippy.log` (in Mainsail or Fluidd under the logs) and your `printer.cfg` and `indx/indx.cfg`.
 - Tell us what you did and what you saw: a photo or a short video helps a lot.
 - Known issues and their workarounds are in [beta-known-issues.md](beta-known-issues.md).

@@ -4513,6 +4513,19 @@ class IndxClog:
                            band_mean=gcmd.get_float("BMEAN", -1.0), band_n=gcmd.get_int("BN", 0), slow_n=gcmd.get_int("SLOW", 0),
                            early_n=gcmd.get_int("EARLY", 0), low_n=gcmd.get_int("LOW", 0), tool_changes_total=self._tc_count())
             return
+        if gcmd.get_int("LATCH_AGAIN", 0):
+            # a park's second latch homing in the dock found a stop: where,
+            # the latch travel both searches made up, what the unlock ran
+            # short by when that is what they made up, and whether the stop
+            # was used (the head is probed after the exit) [EL-TC-148]
+            short = gcmd.get_float("SHORT", 0.0)
+            self.log_event("latch_again", "T%d second latch homing in the dock: stop %.2f mm in%s%s" % (
+                gcmd.get_int("TOOL", -1), gcmd.get_float("STOP", -1.0), (", the unlock %.2f mm short" % short) if short > 0 else "",
+                "" if gcmd.get_int("USED", 0) else ", not trusted"), level="warn", force=True,
+                           tool=gcmd.get_int("TOOL", -1), stop_mm=gcmd.get_float("STOP", -1.0), first_mm=gcmd.get_float("FIRST", 0.0),
+                           total_mm=gcmd.get_float("TOTAL", 0.0), short_mm=short, used=gcmd.get_int("USED", 0),
+                           tool_changes_total=self._tc_count())
+            return
         if gcmd.get_int("REZERO", 0):
             # the pickup's load cell re-zero (_INDX_PICKUP_CHECK): its move from
             # the last seated zero (base 1) or the calibration (base 0) and the

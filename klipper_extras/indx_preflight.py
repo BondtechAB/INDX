@@ -2,7 +2,8 @@
 #
 # PREFLIGHT: before a print heats anything, compare what the file asks for
 # (Moonraker's file metadata: filament type, color, temperature and grams
-# per tool, nozzle size) with what is in the tools (tN_material, tN_nozzle,
+# per tool; the nozzle size per tool from the file's own nozzle_diameter
+# line, since Moonraker keeps its first value only) with what is in the tools (tN_material, tN_nozzle,
 # tN_color, tN_temp, tN_abrasive) and, with spool ids, what is left on the
 # spools (Spoolman through Moonraker). Put INDX_PREFLIGHT first in
 # PRINT_START: in mode stop a hard problem stops the print right there,
@@ -38,6 +39,7 @@
 # Copyright (C) 2026 Bondtech AB. GPLv3.
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -137,6 +139,66 @@ def hex_rgb(c):
         return None
 
 
+# The file's own list of nozzle sizes, one per slicer tool (PrusaSlicer,
+# OrcaSlicer and their forks: "; nozzle_diameter = 0.25,0.4,0.4"). Moonraker's
+# metadata keeps the first value only, which made a file sliced for tools
+# with different nozzles look sliced for one size [EL-PRI-067]
+NOZZLE_LINE = re.compile(r"^; ?nozzle_diameter\s*=\s*(.+?)\s*$", re.M)
+NOZZLE_READ = 512 * 1024   # the slicer's settings are at the file's end, or at its start
+
+
+def parse_nozzles(text):
+    """The nozzle sizes of the last nozzle_diameter line in TEXT, or [] when
+    there is none or one of its values is not a size"""
+    m = None
+    for m in NOZZLE_LINE.finditer(text or ""):
+        pass
+    if m is None:
+        return []
+    out = []
+    for x in re.split(r"[,;]", m.group(1)):
+        try:
+            v = float(x.strip().strip('"'))
+        except ValueError:
+            return []
+        if not 0.0 < v < 10.0:
+            return []
+        out.append(v)
+    return out
+
+
+def file_nozzles(path):
+    """The nozzle sizes PATH is sliced for, one per slicer tool, read from its
+    end and, when that has none, from its start. [] when the file does not
+    say or cannot be read."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            f.seek(max(0, size - NOZZLE_READ))
+            out = parse_nozzles(f.read(NOZZLE_READ).decode("utf-8", "replace"))
+            if not out and size > NOZZLE_READ:
+                f.seek(0)
+                out = parse_nozzles(f.read(NOZZLE_READ).decode("utf-8", "replace"))
+        return out
+    except (OSError, ValueError):
+        return []
+
+
+def nozzle_of(meta, i):
+    """The nozzle size the file is sliced for at the slicer's tool I, or None
+    when the file does not say. One size in the file's own list holds for
+    every tool (one nozzle, several filaments). Without that list there is
+    only Moonraker's value, which is the slicer's first tool's and says
+    nothing of the others: a check must not stop a print on a size the file
+    never gave [EL-PRI-067]"""
+    own = (meta or {}).get("indx_nozzles") or []
+    if len(own) == 1:
+        return own[0]
+    if own:
+        return own[i] if 0 <= i < len(own) else None
+    return (meta or {}).get("nozzle_diameter") if i == 0 else None
+
+
 class IndxPreflight:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -198,12 +260,26 @@ class IndxPreflight:
         with urllib.request.urlopen(req, timeout=4) as r:
             return json.load(r).get("result")
 
-    def _fetch(self, filename, spools):
+    def _file_path(self, filename):
+        # the file on disk, inside the folder Klipper prints from
+        vsd = self.printer.lookup_object("virtual_sdcard", None)
+        root = getattr(vsd, "sdcard_dirname", None)
+        if not root or not filename:
+            return None
+        root = os.path.abspath(os.path.expanduser(root))
+        path = os.path.abspath(os.path.join(root, filename.lstrip("/\\")))
+        return path if path.startswith(root + os.sep) else None
+
+    def _fetch(self, filename, spools, path=None):
         out = {"meta": None, "spools": {}, "error": ""}
         try:
             out["meta"] = self._http("/server/files/metadata?filename=" + urllib.parse.quote(filename))
         except Exception as e:
             out["error"] = "no file metadata from Moonraker (%s)" % e
+        if isinstance(out["meta"], dict) and path:
+            # the nozzle size per slicer tool, which Moonraker does not keep
+            # [EL-PRI-067]
+            out["meta"]["indx_nozzles"] = file_nozzles(path)
         for t, sid in spools.items():
             try:
                 r = self._http("/server/spoolman/proxy", {"request_method": "GET", "path": "/v1/spool/%d" % sid})
@@ -216,9 +292,10 @@ class IndxPreflight:
 
     def _fetch_blocking(self, filename, spools):
         completion = self.reactor.completion()
+        path = self._file_path(filename)
 
         def run():
-            res = self._fetch(filename, spools)
+            res = self._fetch(filename, spools, path)
             self.reactor.async_complete(completion, res)
         threading.Thread(target=run, daemon=True).start()
         return completion.wait(self.reactor.monotonic() + 10.0) or {"meta": None, "spools": {}, "error": "Moonraker did not answer in time"}
@@ -250,7 +327,6 @@ class IndxPreflight:
         if not cols or all((c or "").upper() in ("#000000", "") for c in cols):
             cols = ecols
         refs = [int(x) for x in lst(meta.get("referenced_tools")) if str(x).isdigit()]
-        nozzle = meta.get("nozzle_diameter")
         # which tools print: grams > 0, else the referenced tools, else one entry = the first tool
         if len(types) <= 1:
             pairs = [(first_tool, 0)]
@@ -301,6 +377,8 @@ class IndxPreflight:
                 if ab < lim <= ab + need:
                     add("warn", t, "%s will pass %.0f g of abrasive filament in this print: inspect the nozzle afterwards" % (who, lim))
             nz = sv.get("t%d_nozzle" % t)
+            # the size the file is sliced for at this slicer tool [EL-PRI-067]
+            nozzle = nozzle_of(meta, k)
             if nozzle and nz and abs(float(nozzle) - float(nz)) > 0.01:
                 add("hard", t, "%s has a %.2f mm nozzle, the file is sliced for %.2f mm" % (who, float(nz), float(nozzle)))
             if t in spools_left and need and spools_left[t] < need * self.margin:

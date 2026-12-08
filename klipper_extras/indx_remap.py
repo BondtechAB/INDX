@@ -163,6 +163,16 @@ def norm_material(t):
     return (re.split(r"[-+ /_]", t)[0] if t else ""), False
 
 
+def nozzle_of(meta, i):
+    # the nozzle size the file is sliced for at slicer tool i (indx_preflight
+    # reads the file's own list; Moonraker's one value is the first tool's)
+    # [EL-PRI-067]
+    p = _pre()
+    if p is not None and hasattr(p, "nozzle_of"):
+        return p.nozzle_of(meta, i)
+    return (meta or {}).get("nozzle_diameter") if i == 0 else None
+
+
 def hex_rgb(c):
     c = (c or "").strip().lstrip("#")
     if len(c) != 6:
@@ -445,7 +455,6 @@ def file_wants(meta, line, first):
         if not cols or all((c or "").upper() in ("#000000", "") for c in cols):
             cols = meta_list(meta.get("extruder_colors"))
         refs = [int(x) for x in meta_list(meta.get("referenced_tools")) if str(x).isdigit()]
-        noz = meta.get("nozzle_diameter")
         if types:
             if len(types) <= 1:
                 # one filament: the print's first tool prints it
@@ -458,7 +467,7 @@ def file_wants(meta, line, first):
                 i = idx.get(k, k)
                 wants[k] = want_record(types[i] if i < len(types) else at(lm, k),
                                        cols[i] if i < len(cols) else at(lc, k),
-                                       at(ln, k) or noz,
+                                       at(ln, k) or nozzle_of(meta, i),
                                        weights[i] if i < len(weights) else 0.0)
             return used, wants, "file"
     if any(lm):

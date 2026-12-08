@@ -29,6 +29,19 @@ A material without a preset (PVA, BVOH, HIPS and others) loads with its temperat
 
 `INDX_LOAD` and the other loads run that load through an inner macro of INDX's own, so a `LOAD_FILAMENT` macro in your `printer.cfg` does not replace them ([A Macro of Your Own Has an INDX Macro's Name](troubleshooting.md#a-macro-of-your-own-has-an-indx-macros-name)).
 
+**A tool that already holds filament.** A load is for an empty tool. When the tool has a material recorded, `INDX_LOAD` asks before anything moves: **Unload T<n> first**, or **Load anyway** when that filament is out already (pulled out by hand) or ran out and the new one is pushed in behind it. `LOAD_FILAMENT` refuses such a tool with "a load is for an empty tool" and loads it with `RELOAD=1`; `MEASURE=1` is not refused. Load several tools names those tools in its dialog before it starts. INDX goes by what is recorded, not by what is in the tool: a tool recorded empty that has filament in it is loaded as an empty one. <!-- EL-SET-096 -->
+
+**Stopping a load.** With the full install, `INDX_STOP` (Stop the calibration, heater off on the INDX page) ends a load that is running. Where it ends depends on how far the load is:
+
+| The load is | What a stop does |
+|---|---|
+| Picking the tool up | The pickup finishes, then the load ends before anything heats. |
+| Heating | The wait ends and nothing is fed. A Kalico that cannot interrupt a wait finishes the heat-up first, then feeds nothing. |
+| Feeding | No more filament is planned. The feed Klipper had already planned still runs, a few seconds, and the console says how much at most. The filament is then somewhere between the gears and the nozzle. |
+| Forming the tip (the filament is in) | The load finishes, with its filament recorded. In Load several tools the run ends there, before the next tool's pickup. |
+
+A load that was ended leaves the tool on the head with no material recorded, and the heater goes off as `INDX_STOP` runs. After a stop in the feed, `INDX_UNLOAD TOOL=<n>` takes the filament out and `INDX_LOAD TOOL=<n>` loads again. The stop has to come from the console, the INDX page or a screen. Sent from the printer's own LCD menu, or with INDX Macros, it waits until the load is over, as any command does. In a print or a pause `INDX_STOP` ends nothing: use Cancel. Emergency stop halts Klipper at once. See [A Load Was Stopped or Refused](troubleshooting.md#a-load-was-stopped-or-refused).
+
 The built-in materials are `PLA`, `PETG`, `ABS`, `ASA`, `PA`, `PC` and `TPU`. `INDX_FILAMENT_PRESET` adds or changes one (temperature, density, heat capacity, the load feed speed and the tip forming values), and keeps it across updates with the other page settings. `TPU` feeds at 2 mm/s so the soft filament does not buckle; change it with `INDX_FILAMENT_PRESET NAME=TPU SPEED=<mm/s>`.
 
 **Unloading.** `INDX_UNLOAD TOOL=<n>` picks the tool up, heats it over its purge lane slot, forms the tip and pulls the filament out of the gears, heater off; then you pull it out by hand. `INDX_UNLOAD TOOLS=all` (or `TOOLS=1,3`) does every tool with filament recorded, one after the other, after one question: once you have pulled a tool's filament out, its dialog's button starts the next one, with the count so far ("T3 unloaded, 2 of 3"). Stop here, or `INDX_STOP`, ends it; the tools not reached stay loaded. On the INDX page: Unload all on the Filament card, shown with two or more tools loaded, and Unload marked tools beside Load marked tools, which unloads only the tools you marked. <!-- EL-SET-079 -->

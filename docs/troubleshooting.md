@@ -25,6 +25,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [Camera On The Bed?](#camera-on-the-bed)
 - [The Load Cell Calibration Finds Almost No Force](#the-load-cell-calibration-finds-almost-no-force)
 - [A Macro of Your Own Has an INDX Macro's Name](#a-macro-of-your-own-has-an-indx-macros-name)
+- [A Load Was Stopped or Refused](#a-load-was-stopped-or-refused)
 - [Cancel Does Not Stop the Print](#cancel-does-not-stop-the-print)
 - [What Is Locked During a Print](#what-is-locked-during-a-print)
 
@@ -108,7 +109,7 @@ The interlock (`seat_suspect`) holds the printer until someone has looked at the
 | `INDX_CAL_LATCH: the latch is not at its open position (its homing found no stop)` | A latch that is closed opens and homes only with a magnet on the activation button, which a dock gives. With the head out of a dock: pick up a tool and run `INDX_CAL_LATCH` again (it parks that tool first, and the park homes the latch in the dock), or hold a magnet, or another tool's magnets, on the button while it homes. |
 | `its homing found a stop <mm> mm into its search, not trusted` | The stop came outside the band where the opening stop is expected. Something else stopped the latch: look at the latch and the tool in the dock. |
 | A park or pickup in a dock finds no stop, with the limits in order | Run `INDX_CAL_LATCH` so the homing gets a threshold of its own. If it still finds none, send a support bundle. |
-| `Latch homing in the dock found no stop (StallGuard <a> to <b>, ...). Backing off ... and homing once more.` | A park's homing missed its stop and tries once more. Found the second time, the head is probed for a tool after the exit and the park goes on when it is empty. A stop that follows (`found no stop (...), and a second homing after a back-off ...`) carries both homings' StallGuard values: send a support bundle with it. <!-- EL-TC-143 --> |
+| `Latch homing in the dock found no stop (StallGuard <a> to <b>, ...). Backing off ... and homing once more.` | A park's homing found no stop and tries once more. Found the second time, the head is probed for a tool after the exit and the park goes on when it is empty. `second try: stop <mm> mm into its search. ... the unlock ran about <mm> mm short` means the unlock moved the latch little or not at all and the two homings opened it instead: the park goes on the same way, but if it comes again and again, send a support bundle. A stop that follows (`found no stop (...), and a second homing after a back-off ...`) carries both homings' StallGuard values: send a support bundle with it. <!-- EL-TC-143 EL-TC-148 --> |
 
 ## No Automatic Retry
 
@@ -259,6 +260,27 @@ Nothing is applied by a calibration that stops this way: the one in use, if ther
 `LOAD_FILAMENT` and `PRIME_LINE` are names many configs have. INDX's own loads (`INDX_LOAD`, `INDX_LOAD_ALL`, the menu) and the print's re-prime lines run inner macros, so they work either way; only the command `LOAD_FILAMENT` or `PRIME_LINE` itself runs yours. A print start stops only for a macro INDX's print flow runs itself: `PRIME_CLEAN`, `PRIME_GRID`, `PRINT_TOOLCHANGE`, `PARK_TOOL`, `TOOL_Z_MEASURE`, `ZERO_Z_CLEAR`, and `CHANGE_TOOL` with INDX Macros.
 
 A macro of your own that Klipper reads before INDX's is the other way round: INDX's commands run and yours are replaced. INDX works and cannot see it; rename yours if its command stopped doing what you wrote.
+
+## A Load Was Stopped or Refused
+
+<!-- [EL-SET-096] -->
+**"LOAD_FILAMENT: T<n> has <material> recorded, and a load is for an empty tool."** INDX has a material recorded for the tool, so it takes the tool as loaded, and a load into a loaded tool feeds that filament out through the nozzle. Nothing moved. `INDX_LOAD` asks the same thing in a dialog.
+
+- The filament is in the tool: unload it first (`INDX_UNLOAD TOOL=<n>`, or Unload first in the dialog), then load.
+- The filament is out already (pulled out by hand), or it ran out and the new one is pushed in behind it: Load anyway in the dialog, or `LOAD_FILAMENT TOOL=<n> TYPE=<material> RELOAD=1`.
+- A macro of your own calls `LOAD_FILAMENT` for that tool (a filament change, a runout): it is refused the same way. Add `RELOAD=1` to its line once the macro has made sure the old filament is out.
+
+The check goes by INDX's record only. A tool recorded empty that still has filament in it is not caught: look at the tool before you load it.
+
+**"LOAD_FILAMENT: stopped by INDX_STOP ..."** `INDX_STOP` came while the load ran (the full install; the INDX page's Stop the calibration, heater off sends it). The message says where the load was and what was fed. The tool stays on the head, the heater is off and no material is recorded for it.
+
+- Stopped after the pickup or in the heat-up: nothing was fed into the nozzle (the gears may hold the first few mm). Load again when you are ready.
+- Stopped in the feed: the extruder ran on for a few seconds. That is the feed Klipper had already planned when the stop came, which INDX cannot take back; no more was added. The filament is somewhere between the gears and the nozzle: `INDX_UNLOAD TOOL=<n>` takes it out, or `INDX_LOAD TOOL=<n>` loads again.
+- The load finished although you pressed stop: the filament was in already. Once the feed has ended the load records the filament and forms the tip, so the tool is not left with a full, unrecorded nozzle.
+
+**"INDX_LOAD_ALL: stopped by INDX_STOP before the load of T<n>."** The tools loaded before it stay loaded. Nothing moved for T<n> and the tools after it: load them again with `INDX_LOAD_ALL` or one at a time.
+
+**The stop did nothing until the load was over.** It was sent from the printer's own LCD menu (it waits there; the console, the INDX page and screens reach the load), a print was running or paused (`INDX_STOP` is not for prints: use Cancel), or the printer runs INDX Macros. For a stop that must act at once whatever runs, use Emergency stop (M112): afterwards the printer needs `FIRMWARE_RESTART` and homing.
 
 ## Cancel Does Not Stop the Print
 

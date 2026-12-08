@@ -564,6 +564,8 @@ LOAD_FILAMENT TOOL=<n> TEMP=<load temperature>
 
 The load heats and feeds until the thermal model sees the filament arrive in the melt zone (the heater suddenly needs more power to melt it); the console reports how far it fed. It then primes 5 mm (`LOAD_FILAMENT` `prime_length`; the firmware's own loop feeds some more while it stops), shapes the tip and retracts the filament (`INDX_TIP_SHAPE`, 10 mm by default), so the tool is not frozen at its next cold pickup (see [Frozen filament and probing](#frozen-filament-and-probing)). The next prime refills it.
 
+A load is for an empty tool: when the tool has a material recorded, `INDX_LOAD` asks first (Unload first, or Load anyway) and `LOAD_FILAMENT` refuses unless `RELOAD=1`. With the full install `INDX_STOP` ends a load that is running. Both are in [Loading Filament](docs/using-indx.md#loading-filament).
+
 `TYPE=<material>` instead of `TEMP=` also sets the tool's filament profile from a preset; leave it out to keep a measured profile. With the full install, 3 quick taps on the nozzle answer the page's "Push the filament in" (asked after you confirm, material already chosen) with "the filament is in, start", so you need not go back to the screen with filament in hand. See [nozzle taps](#hot-cleaning-and-nozzle-taps).
 
 ## Hot Cleaning and Nozzle Taps

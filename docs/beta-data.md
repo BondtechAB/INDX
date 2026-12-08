@@ -167,6 +167,7 @@ Lines of their own:
 |---|---|---|
 | `hold_stop` | the hold after the peel stopped a pickup: `hold_g`, `need_g`, `ref_g` (the seat it came from), `cal` (0: the default `seat_ref_min_g`), `hold_pos`, and `shift_g` when the need had come down for the park's load cell shift; `empty_g` (the empty head before the pickup), `empty_park` (1: that reading came from the park), `empty_shift_g` (the park's shift), `hold2_g` (a second reading 0.3 s later, only between the loose level and the need) and `held` (1: the print was paused, not stopped) | out of the dock |
 | `latch_nostop` | a park's latch homing in the dock that found no stop: `again` (1: the second try after the back-off), `moved_mm`, `thresh` (the StallGuard threshold), the StallGuard values it ran in (`band_min`, `band_max`, `band_mean`, `band_n`) and how many samples it did not judge (`slow_n`, `early_n`, `low_n`) | no force |
+| `latch_again` | a park's second latch homing in the dock (after one with no stop) that found a stop: `stop_mm` (mm into its search), `first_mm` (the first search's travel), `total_mm` (the latch travel both made up: the first less the back-off, plus the stop), `short_mm` (what the unlock ran short by when the stop was further in than the back-off and used, else 0), `used` (1: the latch taken as open and homed, the head probed after the exit; 0: not trusted, the stop) | no force |
 | `rezero` | the pickup's load cell re-zero before a probe: `rz_g` (its move), `limit_g` (the jump that counts as a lost tool), `base` (1: against the last seated zero, 0: against the calibration), `weak` | out of the dock |
 | `home_seat` | G28's seat read that passed: `seat_g`, `min_g`; with no tool recorded and a park's empty head from the last 10 minutes as the zero, also the empty head that passed, with `cal_g` (the reading against the load cell calibration), `zero_g` (the park's empty head) and `zero_s` (its age, s) | out of the dock |
 | `pickup_pos` | the pickup position check that passed, is still learning, read off once (the tool is picked up again) or only warned: `on_mm` (the clamp onset), `dev_mm`, `lim_mm`, `n`, `v` (ok, learn, off or warn); off and warn also `ses` (the homing sessions in the dock's history, the summarised older ones counted), `why` (limit, hard: over the fixed 1 mm, sessions: warned because the dock has too few homing sessions) and `fin` (1: the confirmation pickup) | latch mm, no force |
@@ -222,7 +223,8 @@ The `heat_watch` event (the heater soft stop's stops, its model gap warning, its
 
 | File | What |
 |---|---|
-| `README.txt` | what is in it, what was taken out, the Klipper and INDX versions, the random install id |
+| `README.txt` | what is in it, what was taken out, the Klipper and INDX versions, the random install id, the printer's clock as its offset from UTC |
+| `REPORT.md` | one page of what the files below say, counted and sorted by fixed rules: [The Support Report](#the-support-report) |
 | `indx_log.jsonl` | the support log, a long print's parts joined oldest first (at most 4 MB: then the first part's end and the newest lines, with a `{"type":"cut","bytes":...}` line where lines were left out) |
 | `indx_log_kept.jsonl` | the kept copies (above), redacted like the log; only when there are any. A line can be in both files |
 | `indx_trends.json` | the wear trends, tool names replaced by T numbers |
@@ -235,6 +237,47 @@ Taken out of every file, line by line: IPv4 and IPv6 addresses, MAC addresses, U
 For a Pi 3B: the files are streamed a line at a time into the zip (no log is held in memory, however long klippy.log is), in a background thread, refused during a print (no heavy IO while printing) and stopped if a print starts or the printer begins to move while it is made (the partial zip is removed and an `INDX >` line says to make it again after the print), and only the newest 3 bundles are kept (`keep`). The support log download is separate; the bundle extends it with the logs support needs alongside it.
 
 Options, in an `[indx_data]` section (not needed): `max_changes` (200), `klippy_kb` (2048), `moonraker_kb` (1024), `keep` (3).
+
+## The Support Report
+
+`REPORT.md` in the bundle is the page to start from, for whoever is asked for help: another user, support, or a program. It says what the bundle's logs say, in counts and short lists, so a reader does not start from megabytes of log. It is plain text under a few headings and reads the same in a text editor, on GitHub and pasted into a chat.
+
+It is made by fixed rules that count, group and sort. It gives no cause and no advice, and it can miss what its rules do not look for: the files next to it are the source, and every number in it can be checked against them. The same bundle always gives the same report.
+
+Every report says so under its first lines: it is made automatically, its counting rules rest on assumptions about how the logs are written, so it can be wrong or incomplete, and it is not a diagnosis and not a statement, advice or a support answer from Bondtech.
+
+| Section | What |
+|---|---|
+| At a Glance | the INDX and Klipper versions, the install id, the tool count and tool change mode, the tool changes so far, setup progress, the time the INDX log covers, how many park and pickup records it holds, the INDX versions in the log, the least free memory in a print |
+| What Stands Out | a numbered list from a fixed set, each only when the log has it: the last print's end when it did not complete, with the last stop inside it or, without one, the last error line; a stop that came more than once; parks whose latch homing found no stop, on either side of 30 minutes on the head (a fixed line to count by, not a finding); parks not confirmed released; pickups not seated; Klipper shutdowns; setup steps to do again; a change of INDX version inside the log; Klipper stalls. Nothing else is looked for |
+| Stops | the stop notifications, grouped by message (the same message with other numbers is one), newest first, each with its count, its newest and first time, and the tools its lines name, a slicer's own tool number left out (where they name none, the tool that was on the head when the line was written) |
+| Around the Last Stop | the log's lines from 120 s before the last stop notification to 30 s after it, as they were written, at most 30 lines before and 15 after. The same around the newest error line, when there is no stop or that line is more than 30 s newer than the last stop |
+| Error Lines | every error line of the console, Klipper's and INDX's, and the error events INDX logs itself, grouped the same way |
+| Warnings | the warning notifications, grouped the same way |
+| Parks by Time on the Head | one row per span of time the tool had been on the head before its park: the parks, how many had a latch homing that found no stop, how many the park check could not confirm released, and where the homing found its stop (median and range) |
+| Tools | per tool: the material and nozzle saved for it, its parks and pickups, the same counts as the table above, pickups not seated and locks that stopped short |
+| Prints | how the prints in the log ended, and the newest 10 with their length and tool changes; under each, the last stop notification the log has between the print's start and 5 s after its end, or else the last error line there |
+| Setup | setup progress, the checks behind the steps by their state, and the newest setup steps that ended with an error |
+| Settings Changed on the INDX Page | each setting saved from the page next to the value the config files give it |
+| Klipper | the shutdowns in the INDX log with the print state, and from `klippy.log` as the bundle has it (the earlier logs it put in front of a short one included, and said): starts, shutdown reasons, tracebacks by the error they end with, the Klipper version, each MCU's firmware version, Python and the CPU |
+| How This Report Is Made | the rules below, in the report itself |
+
+The rules a count depends on:
+
+- **Where the counting starts.** The log keeps failures longer than the ordinary records of their days. Parks and pickups are counted from the oldest ordinary park or pickup record on, so a failure has ordinary records to be held against; older failures are counted apart, under the table.
+- **A count is the least it can be.** The log writes the same message at most once in 10 minutes. Park and pickup records are always written.
+- **Kept copies.** Stops, error lines, warnings and shutdowns also count the lines of `indx_log_kept.jsonl` that the log no longer has; a line in both files counts once, and At a Glance says how many the kept copies added.
+- **A park with no latch stop.** A park counts as no stop when the log has a `latch_nostop` event, or the console line `INDX: latch homing found no stop`, at most 20 s before the park record of the same tool. The console line can also come from a homing that was no park's: without a park record it is listed apart. INDX versions from before the `latch_nostop` event leave only the console line, which the log writes at most once in 10 minutes: for such a log the report says that No stop is the least it can be.
+- **Caps.** The report keeps 300 different messages apart per list, 20,000 park and 20,000 pickup records, and the newest 4,000 stop and error lines to find a print's last one among; a log the bundle can hold stays under all three. Past a cap the further lines are still counted, and the list says how many it did not keep apart. A section that cannot be made says so in its place, and the rest of the report stands.
+- **Times** are the printer's clock, which `README.txt` names. A bundle from before the report existed has no such line: the report then takes the clock from a start line of `klippy.log`, and says UTC when there is none.
+
+What is not in it: it is made from each file's lines as they go into the zip, after the redaction above, so it holds no file name, tool name or address that the bundle's files do not. It reads no feedback note. Of an MCU's firmware it shows only the version, without the build's date and the name of the computer it was built on. A message is cut at 300 characters, as the log cuts it. Every message taken from a log line stands in a code block, so a page that renders the report shows a `<file:...>` or `<ip>` code as the file has it.
+
+It costs the bundle nothing to speak of: each line is read once as it is packed, in the same background thread (some 1.5 microseconds a line of klippy.log on a desktop computer, under 1 MB of memory for the largest bundles of the closed beta), and what the report keeps is capped, however long the logs are. A fault in the report never costs the bundle: the zip is then made without it, and `README.txt` names `REPORT.md` among the files not found. `REPORT.md` in a zip is, line for line, what `indx_report.py` gives for that zip.
+
+**Off the printer.** For a bundle from before the report existed, or to make it again: `python3 klipper_extras/indx_report.py indx_support_<date>-<time>.zip` prints the report, an unpacked bundle folder works the same, and `-o REPORT.md` writes it to a file. It needs Python 3 and nothing else, on any computer: no Klipper, nothing to install, nothing sent anywhere. It reads the bundle's files by their names and runs nothing from the bundle.
+
+**Asking for help with it.** Post `REPORT.md` or the whole zip, and say what you saw at the printer: the logs do not know what the tool or the print looked like. The report is as safe to post as the bundle is, since it holds nothing the bundle's files do not.
 
 ## Feedback per Print
 
@@ -300,6 +343,7 @@ Nothing leaves the printer by itself: the data stays in the support log, and goe
 **Support bundle.** Make a support bundle (the box button in the header, Support bundle in the footer, Help, Still Stuck?, or Settings, Support log), or `INDX_SUPPORT_BUNDLE`, writes one zip in the printer's logs folder for download; it is not uploaded. It is made in the background, a line at a time (fine on a Raspberry Pi 3B), not during a print, and the newest 3 are kept. Details: `docs/beta-data.md`.
 
 - **Contents:** the support log, the wear trends, the INDX settings and calibration with the printer.cfg sections INDX reads, klippy.log from its start and 1 MB of moonraker.log.
+- **REPORT.md:** one page of what those files say, counted and sorted by fixed rules: the stops and errors and how often each came, the lines around the last stop, parks by time on the head, a row per tool, the prints, setup, the settings changed on the INDX page, Klipper's shutdowns and tracebacks. No cause and no advice. Start from it when you ask for help or help someone else. See [The Support Report](#the-support-report).
 - **klippy.log:** the `Stats` lines thinned to one in ten, the toolhead limit lines left out, tracebacks whole, repeated config dumps cut to a line, and the logs before it when this one is short, newest first.
 - **Taken out of every file:** IP and MAC addresses, URLs, host and user names, passwords, tokens and keys, Wi-Fi names and keys, e-mail addresses, serial ids and tool names.
 

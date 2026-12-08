@@ -645,6 +645,17 @@ class IndxApi:
         # move to end (StatusHold) [EL-PY-036]. Read here: a change needs a restart
         self.hold_on = bool(gb("hold_status_in_homing", True)) if gb is not None else True
         self.status_hold = StatusHold(self.printer) if self.hold_on else None
+        # INDX_STOP reaches a running filament load (LoadStop) [EL-SET-096]
+        self.load_stop = LoadStop(self.printer)
+        # printer.indx_load_stop: the load's macros send _INDX_LOAD_STOP only
+        # when it is there (macros read anew by a RESTART run on the modules
+        # of the Klipper process that was started before an update)
+        add = getattr(self.printer, "add_object", None)
+        if add is not None:
+            try:
+                add("indx_load_stop", self.load_stop)
+            except Exception:
+                logging.exception("INDX: load stop: not in the printer's objects")
 
     # ---- registration ------------------------------------------------------
 
@@ -709,7 +720,7 @@ class IndxApi:
     def _ready_status(self):
         """klippy:ready: the config dump trim and the status hold, each in its
         own try (both never raise; this is the second guard)."""
-        for step in (self._trim_config, self._hold_status):
+        for step in (self._trim_config, self._hold_status, self._stop_load):
             try:
                 step()
             except Exception:
@@ -732,6 +743,16 @@ class IndxApi:
             logging.info(HOLD_LINE)
         else:
             logging.info(HOLD_LINE + " (moves read from Klipper's homing events)")
+
+    def _stop_load(self):
+        """Put LoadStop in place at klippy:ready. Never raises; one
+        klippy.log line."""
+        try:
+            why = self.load_stop.install()
+        except Exception:
+            logging.exception("INDX: load stop: not in place")
+            return
+        logging.info("INDX: load stop: %s", why if why is not None else "INDX_STOP ends a running filament load")
 
     def _trim_config(self):
         """The G-code text of INDX's hidden macros out of the config dump
@@ -3361,6 +3382,346 @@ class StatusHold:
                 self.fail_said = True
                 logging.exception("INDX: status answers: the wait failed, answered at once")
             return False
+
+
+# ---- INDX_STOP reaches a running filament load -------------------------------
+#
+# [EL-SET-096] A load is one G-code script: the pickup, the travel to the
+# purge spot, the heat wait and Kalico's INDX_LOAD_FILAMENT, which feeds in
+# a loop of its own. Klipper runs one script at a time, so an INDX_STOP sent
+# meanwhile waits until the load is over: it stopped nothing. Here the stop
+# is seen as it arrives and the load ends on it.
+#   seen      Every console, button and screen sends G-code through
+#             Klipper's gcode/script webhook, and a webhook callback does not
+#             wait for the running script. At klippy:ready that callback in
+#             Klipper's endpoint table (webhooks._endpoints) is replaced by
+#             one that looks for a line whose command is INDX_STOP, notes it
+#             while a load runs, and passes every request on unchanged
+#             (INDX_STOP itself still runs after the load, as before: heater
+#             off, dialog closed). Nothing of Klipper's classes is changed.
+#   armed     The load's macros say where they are (_INDX_LOAD_STOP ARM=<n>,
+#             CHECK=1, PHASE=heat, END=1). A stop counts only between ARM
+#             and END (or a command error, or LOAD_ARM_MAX_S), and while
+#             INDX_LOAD_FILAMENT runs. Outside that nothing is noted: a stop
+#             can never wait for a later load.
+#   several   INDX_LOAD_ALL is one script for all its tools. It arms once
+#             (CHAIN=1) and END then keeps the load armed, so a stop that
+#             comes while one tool's tip is formed is kept: that tool
+#             finishes and the next one's CHECK=1 AT=next ends the run
+#             before its pickup. CHAIN=0 after the last tool.
+#   print     With a print running or paused nothing is noted: INDX_STOP
+#             refuses there (Cancel is for prints), so it ends no load
+#             either.
+#   pickup    A tool change is never cut short. CHECK=1 after it raises,
+#             and again after the cold grab and the travel to the purge
+#             spot: nothing heated.
+#   heat      Kalico's own interruption of a wait (gcode.interrupt, what
+#             HEATER_INTERRUPT does) ends TEMPERATURE_WAIT at once where
+#             this Kalico has it. It is handed the load's own error, which
+#             the wait raises as its own, so the load ends with INDX's
+#             text; an interruption that takes no error ends the wait with
+#             Klipper's "Command interrupted". Without any the wait runs
+#             out and the feed refuses to start.
+#   feed      INDX_LOAD_FILAMENT is wrapped (Kalico's handler runs inside
+#             ours). For its duration the toolhead's manual_move, which
+#             Kalico's loop calls for every segment, is one that raises once
+#             a stop is noted, only in the load's own greenlet; put back in
+#             a finally. No more filament is planned from there on. What
+#             Klipper has planned already still runs: Kalico's loop keeps
+#             about 4.5 s of feed ahead of the motor (two tester loads with
+#             PRIME_LENGTH 5 primed 46.5 and 50.4 mm), and nothing here cuts
+#             planned motion short.
+#   after     Once the feed has ended the filament is in: the load records
+#             it and forms the tip as always, and INDX_STOP runs after it.
+#   typed     INDX_LOAD_FILAMENT sent without the macros (no ARM) stops in
+#             its feed too; nothing of a stop is kept past its end.
+# Cost: a healthy load pays four commands that set a flag and one function
+# call per feed segment. Nothing is added to a tool change. State: eight
+# values, none grows.
+STOP_PATH = "gcode/script"
+STOP_CMD = "INDX_STOP"
+LOAD_CMD = "INDX_LOAD_FILAMENT"
+LOAD_ARM_MAX_S = 1800.0
+LOAD_STOP_AT = {"pickup": "after the pickup, before it heated", "heat": "in its heat-up", "feed": "before the feed"}
+
+try:
+    import greenlet as _greenlet
+except Exception:           # off the printer (tests): no greenlets, one caller
+    _greenlet = None
+
+
+def _greenlet_now():
+    return _greenlet.getcurrent() if _greenlet is not None else None
+
+
+def stop_in_script(script):
+    """A line of the script is INDX_STOP (any case, with or without
+    parameters or a comment). Anything odd: False."""
+    try:
+        for line in str(script).split("\n"):
+            parts = line.split(";", 1)[0].split()
+            if parts and parts[0].upper() == STOP_CMD:
+                return True
+    except Exception:
+        pass
+    return False
+
+
+class LoadStop:
+    def __init__(self, printer):
+        self.printer = printer
+        self.reactor = printer.get_reactor()
+        self.gcode = printer.lookup_object("gcode")
+        self.tool = -1                # the tool of the load in progress (-1: none)
+        self.armed_at = 0.0
+        self.phase = ""               # "", "heat", "feed" or "after" (a tool of several is loaded)
+        self.chain = False            # INDX_LOAD_ALL: END keeps the load armed for its next tool
+        self.asked = False            # INDX_STOP came while the load ran
+        self.feeding = False          # Kalico's INDX_LOAD_FILAMENT runs
+        self.prev = None              # Kalico's INDX_LOAD_FILAMENT
+        self.stopped = 0              # loads ended by a stop since the start
+        self.cut = False              # the heat wait was handed the load's own error (counted already)
+        self.fail_said = False
+        self.gcode.register_command(
+            "_INDX_LOAD_STOP", self.cmd_INDX_LOAD_STOP,
+            desc="Inner - where a filament load is, for INDX_STOP: ARM=<tool> (the load starts), CHECK=1 AT=pickup|heat|feed|next "
+                 "(raises when INDX_STOP came since ARM), PHASE=heat|none (the heat wait runs), END=1 (the feed is over), "
+                 "CHAIN=1|0 (several tools in one run: END keeps it armed until CHAIN=0). Moves: nothing")
+        # nothing here may run G-code or raise (sent with the G-code mutex held)
+        printer.register_event_handler("gcode:command_error", self._disarm)
+
+    # ---- state ----
+    def _now(self):
+        return self.reactor.monotonic()
+
+    def _armed(self):
+        return self.tool >= 0 and self._now() - self.armed_at < LOAD_ARM_MAX_S
+
+    def running(self):
+        """A load is between ARM and END, or its feed runs."""
+        return self.feeding or self._armed()
+
+    def _printing(self):
+        """A print runs or is paused: INDX_STOP refuses there (Cancel is
+        for prints), so it ends no load either."""
+        ps = self.printer.lookup_object("print_stats", None)
+        if ps is None:
+            return False
+        return (ps.get_status(self._now()) or {}).get("state") in ("printing", "paused")
+
+    def _disarm(self, *args):
+        self.tool = -1
+        self.phase = ""
+        self.asked = False
+        self.chain = False
+        self.cut = False
+
+    def _name(self):
+        return ("T%d" % self.tool) if self.tool >= 0 else "the tool on the head"
+
+    def get_status(self, eventtime=None):
+        return {"tool": self.tool, "phase": self.phase, "asked": bool(self.asked), "chain": bool(self.chain),
+                "feed": self.prev is not None, "stopped": self.stopped}
+
+    def _error(self):
+        return getattr(self.printer, "command_error", None) or self.gcode.error
+
+    # ---- the stop arrives ----
+    def install(self):
+        """Wrap Klipper's gcode/script callback and Kalico's
+        INDX_LOAD_FILAMENT. None when both are in place, else what is
+        missing (the rest is in place)."""
+        why = []
+        wh = self.printer.lookup_object("webhooks", None)
+        eps = getattr(wh, "_endpoints", None) if wh is not None else None
+        cb = eps.get(STOP_PATH) if isinstance(eps, dict) else None
+        if cb is None or not callable(cb):
+            why.append("no gcode/script callback in Klipper's webhooks: INDX_STOP waits for a load as before")
+        elif not getattr(cb, "_indx_stop", False):
+            eps[STOP_PATH] = self._wrap(cb)
+        if self.prev is None:
+            prev = self.gcode.register_command(LOAD_CMD, None)
+            if prev is None:
+                why.append("no %s in this Klipper: a stop ends a load before its feed only" % LOAD_CMD)
+            else:
+                self.prev = prev
+                desc = (getattr(self.gcode, "gcode_help", {}) or {}).get(LOAD_CMD)
+                self.gcode.register_command(LOAD_CMD, self.cmd_LOAD, desc=desc)
+        return "; ".join(why) if why else None
+
+    def _wrap(self, orig):
+        def seen(web_request):
+            try:
+                if stop_in_script(web_request.get_str("script", "")):
+                    self.request()
+            except Exception:
+                if not self.fail_said:
+                    self.fail_said = True
+                    logging.exception("INDX: load stop: reading a script failed, passed on as it came")
+            return orig(web_request)
+        seen._indx_stop = True
+        return seen
+
+    def request(self):
+        """INDX_STOP came in. True when a load runs and ends on it. Never
+        raises: this runs in the webhook's callback."""
+        try:
+            if not self.running() or self._printing():
+                return False
+            if self.asked:
+                return True
+            self.asked = True
+            name = self._name()
+            if self.feeding:
+                msg = ("INDX > Stop: the load of %s ends now. No more filament is planned; the extruder still runs "
+                       "what Klipper has planned already, a few seconds at most." % name)
+            elif self.phase == "heat":
+                cut = getattr(self.gcode, "interrupt", None)
+                if callable(cut):
+                    msg = "INDX > Stop: the load of %s ends in its heat-up. Nothing is fed." % name
+                    try:
+                        try:
+                            # the wait raises this as its own error: the load ends with INDX's text
+                            cut(self._error()(self._stop_text("heat")))
+                            self.cut = True
+                            self.stopped += 1
+                        except TypeError:
+                            cut()       # an interruption that takes no error: "Command interrupted"
+                    except Exception:
+                        logging.exception("INDX: load stop: the heat wait was not interrupted")
+                else:
+                    msg = ("INDX > Stop: the load of %s ends when its heat-up is over (this Kalico cannot interrupt the wait). "
+                           "Nothing is fed." % name)
+            elif self.phase == "after":
+                msg = ("INDX > Stop: %s is loaded and finishes (its filament recorded, its tip formed). "
+                       "The tools after it are not loaded." % name)
+            else:
+                msg = "INDX > Stop: the load of %s ends after the move in progress, before it heats." % name
+            logging.info("INDX: load stop: INDX_STOP came in the load of %s (%s)", name, self.phase or "moves")
+            self.gcode.respond_info(msg)
+            return True
+        except Exception:
+            logging.exception("INDX: load stop: the request failed")
+            return False
+
+    # ---- the load says where it is ----
+    def cmd_INDX_LOAD_STOP(self, gcmd):
+        arm = gcmd.get("ARM", None)
+        if arm is not None:
+            try:
+                tool = int(float(arm))
+            except (TypeError, ValueError):
+                tool = -1
+            if not (self.tool >= 0 and self._now() - self.armed_at < LOAD_ARM_MAX_S):
+                self.asked = False        # a stop from before this load never counts
+                self.chain = False
+            self.armed_at = self._now()
+            self.tool = tool if tool >= 0 else self.tool
+            self.phase = ""
+        chain = gcmd.get("CHAIN", None)
+        if chain is not None and chain not in ("0", 0):
+            self.chain = self.tool >= 0
+        if gcmd.get("CHECK", None) not in (None, "0", 0):
+            self.phase = ""
+            if self.asked and self.running():
+                self._stopped(gcmd, str(gcmd.get("AT", "pickup") or "pickup").lower())
+        phase = gcmd.get("PHASE", None)
+        if phase is not None and self.tool >= 0:
+            self.phase = "heat" if str(phase).lower() == "heat" else ""
+        if gcmd.get("END", None) not in (None, "0", 0):
+            if self.chain and self.tool >= 0:
+                self.phase = "after"      # this tool is loaded; a stop is kept for the next one
+            else:
+                self._disarm()
+        if chain is not None and chain in ("0", 0):
+            self._disarm()
+
+    def _stopped(self, gcmd, at, planned=None):
+        """Raise the load's end on a stop."""
+        text = self._stop_text(at, planned)
+        counted = self.cut
+        self._disarm()
+        if not counted:
+            self.stopped += 1
+        raise gcmd.error(text)
+
+    def _stop_text(self, at, planned=None):
+        """The load's end on a stop: where it was, what was fed, where the
+        tool is, what to do next."""
+        name = self._name()
+        tool = self.tool
+        if at == "next":
+            return ("INDX_LOAD_ALL: stopped by INDX_STOP before the load of %s. Nothing moved for it: %s and the tools "
+                    "after it are not loaded, the tools loaded before it stay loaded." % (name, name))
+        if planned is None:
+            fed = "Nothing was fed into the nozzle."
+        else:
+            fed = ("At most %.0f mm of filament are fed in all: the extruder runs what Klipper had planned, a few seconds. "
+                   "The filament is somewhere between the gears and the nozzle." % planned)
+        nxt = (" Next: INDX_UNLOAD TOOL=%d takes the filament out, INDX_LOAD TOOL=%d loads again." % (tool, tool)) if tool >= 0 else ""
+        return ("LOAD_FILAMENT: stopped by INDX_STOP %s. %s %s stays on the head, and no material was recorded for it.%s"
+                % (LOAD_STOP_AT.get(at, at) if planned is None else "in the feed", fed, name if tool >= 0 else "The tool", nxt))
+
+    # ---- Kalico's feed, stoppable ----
+    def _e(self, th):
+        try:
+            return float(th.get_position()[3])
+        except Exception:
+            return None
+
+    def cmd_LOAD(self, gcmd):
+        if not self._armed():
+            self.asked = False        # typed without the macros: a stop from before this feed never counts
+        if self.asked:
+            self._stopped(gcmd, "feed")
+        th = self.printer.lookup_object("toolhead", None)
+        orig = getattr(th, "manual_move", None)
+        own = isinstance(getattr(th, "__dict__", None), dict) and "manual_move" in th.__dict__
+        me = _greenlet_now()
+        e0 = self._e(th)
+        hit = []
+
+        def guarded(*args, **kwargs):
+            if self.asked and self.feeding and _greenlet_now() is me:
+                hit.append(True)
+                raise self._error()("INDX: load stopped")
+            return orig(*args, **kwargs)
+
+        patched = False
+        if callable(orig):
+            try:
+                th.manual_move = guarded
+                patched = True
+            except Exception:
+                logging.exception("INDX: load stop: the feed cannot be stopped in this Klipper")
+        self.feeding = True
+        self.phase = "feed"
+        try:
+            try:
+                self.prev(gcmd)
+            except Exception:
+                if not hit:
+                    raise
+                e1 = self._e(th)
+                self.feeding = False
+                self._stopped(gcmd, "feed", planned=max(0.0, e1 - e0) if e0 is not None and e1 is not None else 0.0)
+            if self.asked:
+                # the stop came as the last segment was planned: the filament is in
+                gcmd.respond_info("INDX > Stop came as the feed ended: the filament is in, so the load finishes "
+                                  "(the filament recorded, the tip formed). INDX_STOP runs after it.")
+        finally:
+            self.feeding = False
+            self.phase = ""
+            if not self._armed():
+                self.asked = False    # no END follows a typed feed: nothing of a stop is kept
+            if patched:
+                try:
+                    if own:
+                        th.manual_move = orig
+                    else:
+                        del th.manual_move
+                except Exception:
+                    logging.exception("INDX: load stop: the toolhead's manual_move was not put back")
 
 
 def load_config(config):

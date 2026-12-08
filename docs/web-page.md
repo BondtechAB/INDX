@@ -17,7 +17,7 @@ A dialog button that starts a long routine (a dock measurement, `INDX_FIRST_HOME
 
 - the step's name, the latest `INDX >` lines as they arrive (the last six, newest at the bottom, read out politely by screen readers), and a bar. The bar shows a real count when the macro prints one ("tool 2 of 4"); otherwise it moves without a percentage, next to the time it has run.
 - **Hide** closes the view while the step keeps running; an error or the next dialog brings it back. Escape does the same.
-- **Stop the calibration, heater off** sends `INDX_STOP`: it ends a run that works in rounds (CAL_Z, the soak curve). **Emergency stop** sends M112 through Moonraker (`printer.emergency_stop`), which acts at once even while a macro runs; afterwards the printer needs `FIRMWARE_RESTART` and homing. Neither has focus when the view opens: focus goes to the step name.
+- **Stop the calibration, heater off** sends `INDX_STOP`: it ends a run that works in rounds (CAL_Z, the soak curve) and a filament load that is running (in its pickup, heat-up or feed; the feed Klipper had already planned still runs). **Emergency stop** sends M112 through Moonraker (`printer.emergency_stop`), which acts at once even while a macro runs; afterwards the printer needs `FIRMWARE_RESTART` and homing. Neither has focus when the view opens: focus goes to the step name.
 - **When it ends**, the dialog the macro shows next (the result, Save, Measure again) takes over in the same window. If none follows within 1.5 s, it says Done, with Close.
 - **On an error** it says Stopped, keeps what it did above the error (`role="alert"`), and offers Close, Try again (the button you pressed, when there was one) and Open the Console tab. It never closes by itself on an error.
 
@@ -156,7 +156,7 @@ It keeps itself small: over 2 MB (`log_max_kb` in `[indx_clog]`) it is condensed
 
 Sharing the log with Bondtech is opt-in: Settings, Support log, or `INDX_SUPPORT_LOG SHARE=1`. Shared logs set INDX's defaults from real use instead of a few printers, show which setup steps need work, make tool changes quicker and gentler, tune wear warnings on many more machines and get common errors fixed sooner; the card lists this under What sharing is for. The beta does not upload anything yet; until it does, sharing means sending the downloaded file.
 
-Make a support bundle (the box button in the header and Support bundle in the footer on every tab, Help, Still Stuck?, and Settings, Support log) runs `INDX_SUPPORT_BUNDLE`: one zip in the printer's logs folder with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, network and personal values taken out (docs/beta-data.md). The newest bundle is offered for download next to the button. The button is off during a print. Nothing is uploaded.
+Make a support bundle (the box button in the header and Support bundle in the footer on every tab, Help, Still Stuck?, and Settings, Support log) runs `INDX_SUPPORT_BUNDLE`: one zip in the printer's logs folder with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, network and personal values taken out, and `REPORT.md`, one page of what those files say, counted by fixed rules (docs/beta-data.md). The newest bundle is offered for download next to the button. The button is off during a print. Nothing is uploaded.
 
 ## For Scripts
 

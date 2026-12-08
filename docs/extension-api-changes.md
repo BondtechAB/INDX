@@ -11,6 +11,11 @@ What a tool manager or another extension sees change in `printer.indx_api`, the 
 
 `api_minor` came with 1.1. Its absence means 1.0.
 
+## Open Beta (no new level)
+
+- **`load`'s `confirmed` command refuses a tool with a material recorded.** `LOAD_FILAMENT TOOL={tool} TYPE={type}` now stops before anything moves when the tool's `material` in `tools` is set: a load is for an empty tool. `cmd` (`INDX_LOAD`) asks INDX's own question instead (unload first, or load anyway). A screen that asks its user that question itself appends ` RELOAD=1` to the confirmed line. `allowed` stays true for such a tool.
+- **`INDX_STOP` ends a running filament load** when it comes through Moonraker's `printer.gcode.script`, as a screen sends it: after the pickup, in the heat-up or in the feed. Nothing changes in how it is sent. `printer.indx_load_stop` (`tool`, `phase`, `asked`, `chain`, `feed`, `stopped`) is INDX's own state for it and not part of the extension API.
+
 ## Beta 14 (no new level)
 
 - **`release_by_hand` asks first when a tool is locked on.** Its `confirmed` command is still `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1`. With a tool on the head or the latch recorded locked it now opens INDX's own question with the magnet step (a locked latch opens only with a magnet on the activation button) instead of opening at once, and nothing moves until that question's button is pressed. With the full install the head is recorded empty only after the latch homing found it open. A screen that shows Klipper's prompts shows the question; one that does not should tell its user to hold a magnet and send `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1 MAGNET=1`.
