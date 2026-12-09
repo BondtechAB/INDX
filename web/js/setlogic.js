@@ -112,8 +112,19 @@
     return out;
   }
 
+  // The line next to "Reset to the default presets" when the reset fails:
+  // the error of the command (Moonraker's answer), else the printer's last
+  // error line if it came after the press (sinceMs), else a plain line.
+  function presetResetFail(e, lastError, sinceMs) {
+    var why = e && e.message ? String(e.message) : '';
+    if (!why && lastError && lastError.text && (!sinceMs || lastError.at >= sinceMs)) why = String(lastError.text);
+    why = why.replace(/^(!!|echo:|\/\/)\s*/, '').trim();
+    return 'Not reset, the presets are as they were' + (why ? ': ' + why : '.');
+  }
+
   var api = { slug: slug, tokens: tokens, matches: matches, haystack: haystack, counts: counts, evaluate: evaluate, statusText: statusText,
-    depMet: depMet, depReason: depReason, hasBasic: hasBasic, startOpen: startOpen, parseSaved: parseSaved, countWords: countWords };
+    depMet: depMet, depReason: depReason, hasBasic: hasBasic, startOpen: startOpen, parseSaved: parseSaved, countWords: countWords,
+    presetResetFail: presetResetFail };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.INDXSetLogic = api;
 })(typeof self !== 'undefined' ? self : this);

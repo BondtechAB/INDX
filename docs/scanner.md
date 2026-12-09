@@ -167,7 +167,23 @@ Without a scanner in `printer.cfg`, or on INDX Macros, `MESH=scanner` meshes the
 
 `INDX_PRINT_START DRY=1` lists the steps it would run, so you can check the mesh line before a print.
 
-**Not for leveling.** Use the load cell for `QUAD_GANTRY_LEVEL` and `Z_TILT_ADJUST`. The scanner sits 34.47 mm behind the nozzle and reads the gantry tilt slightly differently from the nozzle, enough to matter at leveling tolerances.
+**Leveling uses the load cell by default.** `QUAD_GANTRY_LEVEL` and `Z_TILT_ADJUST` tap with the load cell, and that is what we recommend. The scanner sits 34.47 mm behind the nozzle and reads the gantry tilt slightly differently from the nozzle, enough to matter at leveling tolerances.
+
+To level with the scanner instead (faster, off by default), give INDX its Kalico probe name as `LIST_PROBES` shows it (letters, digits and underscore; anything else is ignored with a line in the console):
+
+```
+INDX_SETTING MACRO=_INDX_HOME_LEVEL VAR=scanner_probe VALUE=<probe name>
+```
+
+INDX then runs `QUAD_GANTRY_LEVEL` or `Z_TILT_ADJUST` with `PROBE=<probe name> METHOD=rapid_scan`, in the print start and wherever an INDX routine levels first, and homes Z with the load cell after it as before. A Cartographer has no rapid scan: Kalico says so and probes the points with it one by one. `INDX_SETTING MACRO=_INDX_HOME_LEVEL VAR=scanner_probe RESET=1` goes back to the load cell.
+
+Check these first, on a gantry that is not levelled (after the motors were off), because the rapid scan takes what the scanner reads:
+
+- **The scan height stays inside the scanner calibration at every point.** The rapid scan runs at `horizontal_move_z` of `[quad_gantry_level]` or `[z_tilt]`, not of `[bed_mesh]`. On a racked gantry the corners can sit a few mm higher or lower than at the homing spot. A reading outside the calibration stops the leveling (Kalico: "gathered one or more invalid samples"); a reading inside it is used as it is.
+- **The scanner reads the bed at every point.** The points are where the scanner is, behind the nozzle: none on a bed edge, a magnet, a clip or a cutout, where the reading is wrong but in range and the gantry is levelled to it.
+- **The scanner calibration is from the bed temperature you level at.** A scanner calibrated cold reads a hot bed a little off; the levelling takes that as tilt.
+
+After one leveling with the scanner, `QUAD_GANTRY_LEVEL` (or `Z_TILT_ADJUST`) with the load cell should find almost nothing left to correct. If it does, go back to the load cell.
 
 ## Safer Z Home (Full Install)
 

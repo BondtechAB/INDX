@@ -296,5 +296,23 @@ test('css: tokens only after the [EL-UI-019] block stays true; the new rules use
   assert.ok(css.indexOf('Machine Settings: an index') < css.indexOf('[EL-UI-019]'));
 });
 
+// ---- the filament presets reset: a failure is said, the card stays ----
+test('a failed preset reset says why next to the button', function () {
+  var e = new Error("Unable to parse '{PLA: {temp: 210' as a literal");
+  assert.strictEqual(L.presetResetFail(e, null, 0), "Not reset, the presets are as they were: Unable to parse '{PLA: {temp: 210' as a literal");
+  assert.strictEqual(L.presetResetFail(new Error(''), { text: '!! some error', at: 2000 }, 1000), 'Not reset, the presets are as they were: some error');
+  assert.strictEqual(L.presetResetFail(new Error(''), { text: 'old error', at: 500 }, 1000), 'Not reset, the presets are as they were.');
+});
+test('the reset handler marks the rows clean only when the reset worked', function () {
+  var a = sj.indexOf("INDX.confirmClick($('presets-reset')"), b = sj.indexOf('INDX.unsaved.register', a);
+  var blk = sj.slice(a, b);
+  assert.ok(/rethrow: true/.test(blk), 'the run rejects on an error');
+  var ok = blk.indexOf('.then(function () {'), fail = blk.indexOf('}, function (e) {');
+  assert.ok(ok > 0 && fail > ok, 'a success and a failure branch');
+  assert.ok(blk.slice(ok, fail).indexOf('r.dirty = false') > 0 && blk.slice(fail).indexOf('r.dirty = false') < 0, 'clean only on success');
+  assert.ok(/presets-msg/.test(blk) && /presetResetFail/.test(blk.slice(fail)));
+  assert.ok(/id="presets-msg"[^>]*role="status"/.test(src('index.html')));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

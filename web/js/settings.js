@@ -555,8 +555,16 @@
 
   // ---- filament presets: the materials Load offers ----
   var presetSig = '', presetRows = [];
+  // A refused reset says why next to the button and leaves the card as it
+  // was (changes being typed stay marked as not saved).
   INDX.confirmClick($('presets-reset'), function () {
-    INDX.run('INDX_FILAMENT_PRESET RESET=1').then(function () { presetRows.forEach(function (r) { r.dirty = false; }); presetSig = ''; presets(); });
+    var msg = $('presets-msg'), t0 = Date.now();
+    if (msg) msg.textContent = '';
+    INDX.run('INDX_FILAMENT_PRESET RESET=1', { rethrow: true }).then(function () {
+      presetRows.forEach(function (r) { r.dirty = false; }); presetSig = ''; presets();
+    }, function (e) {
+      if (msg) msg.textContent = L.presetResetFail(e, INDX.lastError, t0);
+    });
   });
   INDX.unsaved.register('Filament presets', $('presets-save'), function () { return presetRows.some(function (r) { return r.dirty; }); });
   $('presets-save').addEventListener('click', function () {

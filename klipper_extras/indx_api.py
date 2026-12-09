@@ -1730,6 +1730,7 @@ class IndxApi:
             v = gcmd.get_float(key, -99999.0)
             if v > -99999.0:
                 more[name] = round(v) if name == "med_g" else int(v)
+        more.update(self._latch_driver())
         try:
             clog.log_event("park", "T%d park %s" % (t, "ok" if ok else "may still be on the head"),
                            level="info" if ok else "error", force=True, tool=t, change_g=round(g, 1),
@@ -1737,6 +1738,36 @@ class IndxApi:
                            ok=ok, own_n=gcmd.get_int("N", 0), **more)
         except Exception:
             logging.exception("INDX park log")
+
+    def _latch_driver(self):
+        # [EL-TC-150] the park record's latch driver: its temperature as the
+        # driver's status left it. Klipper's TMC check reads it once a second
+        # while the motor is enabled and reports none while it is off (a
+        # TMC2240 has one; other drivers none), so it is at most about a
+        # second old or absent. The driver is the one the latch modules
+        # found for their configured stepper (tmc_sg_log, indx_tc_fast:
+        # their tmc); without either, nothing. Values already in memory: no
+        # driver read, no gcode, nothing added to the park. The unlock's
+        # current is the configured _INDX_CONSTANTS run_current every latch
+        # move passes: the support report shows it once, not per park.
+        out = {}
+        try:
+            tmc = getattr(self, "_latch_tmc", None)
+            if tmc is None:
+                for mod in ("tmc_sg_log", "indx_tc_fast"):
+                    tmc = getattr(self.printer.lookup_object(mod, None), "tmc", None)
+                    if tmc is not None:
+                        break
+                # not cached while no module has found its driver yet
+                if tmc is not None:
+                    self._latch_tmc = tmc
+            if tmc is not None:
+                temp = tmc.get_status(None).get("temperature")
+                if isinstance(temp, (int, float)) and not isinstance(temp, bool):
+                    out["drv_c"] = round(float(temp), 1)
+        except Exception:
+            logging.exception("INDX park log: latch driver")
+        return out
 
     def post(self, ev, params):
         """A state event from outside the gcode stream (the dock sensor

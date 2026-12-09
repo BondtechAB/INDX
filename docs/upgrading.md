@@ -45,6 +45,35 @@ Do not load both sets. The INDX Suite defines macros under the same names as the
 | Your own RESUME or CANCEL_PRINT | Make `_INDX_RESUME_HOOK` the first line of RESUME and `_INDX_CANCEL_HOOK` the first line of CANCEL_PRINT. |
 | Your own PAUSE | After its base PAUSE, replace its park move with `_INDX_PAUSE_PARK`. |
 
+**When INDX says RESUME or CANCEL_PRINT does not run the hook.** Add the lines for your case and restart Klipper.
+
+Mainsail's or Fluidd's macros: in your own `_CLIENT_VARIABLE` (or a new one in printer.cfg when you have none):
+
+```
+[gcode_macro _CLIENT_VARIABLE]
+variable_user_resume_macro: "_INDX_RESUME_HOOK"
+variable_user_cancel_macro: "_INDX_CANCEL_HOOK"
+gcode:
+```
+
+Keep the other `variable_` lines your `_CLIENT_VARIABLE` has. Your own RESUME and CANCEL_PRINT: the hook as the first line of each, before anything else they do:
+
+```
+[gcode_macro RESUME]
+rename_existing: RESUME_BASE
+gcode:
+    _INDX_RESUME_HOOK
+    # ... the rest of your RESUME, ending with RESUME_BASE
+
+[gcode_macro CANCEL_PRINT]
+rename_existing: CANCEL_PRINT_BASE
+gcode:
+    _INDX_CANCEL_HOOK
+    # ... the rest of your CANCEL_PRINT, ending with CANCEL_PRINT_BASE
+```
+
+Until it is fixed, resume a print INDX holds with `INDX_RESUME`.
+
 **How INDX hooks in.** `indx_client.cfg` (included by `indx_includes.cfg`) sets `variable_user_resume_macro: "_INDX_RESUME_HOOK"` and `variable_user_cancel_macro: "_INDX_CANCEL_HOOK"` in `_CLIENT_VARIABLE`. Klipper merges that into your own `_CLIENT_VARIABLE`, which keeps its other settings; if yours sets either of the two as well, the one Klipper reads last wins. The print start and `INDX_STATUS` warn when RESUME or CANCEL_PRINT no longer runs the hook. The CANCEL_PRINT check also reads `_CLIENT_VARIABLE.variable_user_cancel_macro` when the gcode command itself is not wired. Call the hook on every RESUME. Do not gate the hook on `PRIME_GRID` `held` alone.
 
 **When INDX holds a print** (a held print start, a failed tool change, a failed purge station visit), it uses the base PAUSE, so your PAUSE macro does not run.

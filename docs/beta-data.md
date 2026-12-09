@@ -6,7 +6,7 @@ In this beta nothing leaves the printer by itself. INDX keeps its data in its ow
 
 One compact JSON line per print in INDX's own log, `~/printer_data/logs/indx_log.jsonl`, with `"type": "summary"`. It is written when the print ends (finished, cancelled, error, or a Klipper shutdown during the print) through the same writer thread as the rest of the log, so it never blocks Klipper's main loop.
 
-It holds what the existing `print` line does not, and nothing twice. The `print` line keeps the extrusion force tables, the clog watch's drops by size (`drops`, `drop_hist`, `steady_s` per tool) and its drop record (below), the seat readings and the changes' timing (below). The summary, the `print` line and the feedback answer for the print all carry the same `ref` (`print_ref` in the feedback line), so they join.
+It holds what the existing `print` line does not, and nothing twice. The `print` line keeps the extrusion force tables, the clog watch's drops by size (`drops`, `drop_hist`, `steady_s` per tool) and the drops it held back as no sign of skipping (`held_back` per tool: below the resting force, in the first 3 s after a pickup whose lock stopped short of the release, and the highest peak of those) and its drop record (below), the seat readings and the changes' timing (below). The summary, the `print` line and the feedback answer for the print all carry the same `ref` (`print_ref` in the feedback line), so they join.
 
 The `print` line's changes, from this beta on (`"v": 4`; a line of version 3 has one object per change, at most 2000):
 
@@ -159,7 +159,7 @@ The `pickup` event (one per seat check):
 
 Before this beta the pickup line had `built_g` and `push_g`: on an empty tool they were the clamp sense's, read in the dock, on a tool with filament the lock's, read out of the dock. They are now `dock_built_g`, `dock_push_g`, `lock_built_g` and `lock_push_g`.
 
-The `park` event (one per park check, out of the dock): `change_g` (the load cell change at the park), `limit_g`, `stopper`, `ok`, `own_n` (parks in the dock's own normal), `empty_g`, `stick_g`, `stick_s`, `latch_stop` (this park's latch homing in the dock, mm, no force), and what the check worked out: `under` (1: the change was under the usual limit `min_change_g`), `blind` (1: a weak tool whose release the load cell cannot tell, left to the hanging tool check), `med_g` (the median of the ooze stopper dock's own normal it compared with, once it has one), `oob` (1: this park's latch homing was out of its window, the hanging tool check follows).
+The `park` event (one per park check, out of the dock): `change_g` (the load cell change at the park), `limit_g`, `stopper`, `ok`, `own_n` (parks in the dock's own normal), `empty_g`, `stick_g`, `stick_s`, `latch_stop` (this park's latch homing in the dock, mm, no force), `drv_c` (the latch driver's temperature in C, as Klipper's driver check read it in the last second; a TMC2240 only, and absent while the latch motor is off), and what the check worked out: `under` (1: the change was under the usual limit `min_change_g`), `blind` (1: a weak tool whose release the load cell cannot tell, left to the hanging tool check), `med_g` (the median of the ooze stopper dock's own normal it compared with, once it has one), `oob` (1: this park's latch homing was out of its window, the hanging tool check follows).
 
 Lines of their own:
 

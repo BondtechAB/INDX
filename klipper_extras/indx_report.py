@@ -122,7 +122,7 @@ BUNDLE_NOTES = ("----- INDX bundle:", "(INDX bundle:", "[INDX bundle:")     # li
 # the numbers shown with a line in "Around the Last Stop": field, label, unit
 DETAIL = {
     "park": (("change_g", "load cell change", "g"), ("limit_g", "limit", "g"), ("stick_s", "on the head", "s"),
-             ("latch_stop", "latch stop", "mm")),
+             ("latch_stop", "latch stop", "mm"), ("drv_c", "latch driver", "C")),
     "pickup": (("lock_pos", "latch ended at", "mm"), ("lock_g", "lock", "g"), ("seat_g", "seat", "g")),
     "latch_nostop": (("moved_mm", "searched", "mm"), ("band_min", "StallGuard lowest", ""),
                      ("band_max", "highest", ""), ("thresh", "stop under", "")),
@@ -140,6 +140,15 @@ def _num(v):
     if v != v or abs(v) > NUM_MAX:
         return None
     return v
+
+
+def _num_text(v):
+    """A number written as text (the settings snapshot keeps config values
+    as written), or None."""
+    try:
+        return _num(float(str(v).strip()))
+    except (TypeError, ValueError):
+        return None
 
 
 def _int(v, default=None):
@@ -291,6 +300,10 @@ class Report(object):
         self.stall_max = None
         self.marks = collections.deque(maxlen=MAX_MARKS)      # (at, 1 a stop notification / 0 an error line, text)
         self.prints = collections.deque(maxlen=SHOW_PRINTS)   # the newest: (start, end, result, tool changes)
+        # the clog watch's drops held back, summed over the print lines
+        # [EL-CLOG-031]: tool -> [below the resting force, in the settling,
+        # the highest held-back peak g]; at most SHOW_TOOLS tools
+        self.held = {}
         self.print_n = 0
         self.print_results = collections.Counter()
         self.rollup_prints = 0
@@ -312,6 +325,8 @@ class Report(object):
         self.k_offset = None
         self.k_shut = _Groups()
         self.k_tracebacks = _Groups()
+        # BlockingIOError [Errno 11] tracebacks, counted apart (_traceback)
+        self.k_eagain = 0
         self.k_connect = collections.Counter()
         self.k_mcus = collections.OrderedDict()
         self.k_host = {}
@@ -513,6 +528,20 @@ class Report(object):
         self.print_results[res] += 1
         self.print_n += 1
         self.prints.append((start, end, res, _int(r.get("tool_changes"))))
+        tools = r.get("tools")
+        for k, t in (tools.items() if isinstance(tools, dict) else ()):
+            hb = t.get("held_back") if isinstance(t, dict) else None
+            tn = int(k) if isinstance(k, str) and k.isdigit() and len(k) <= 3 else None
+            if not isinstance(hb, list) or len(hb) < 3 or tn is None or tn < 0:
+                continue
+            if tn not in self.held and len(self.held) >= SHOW_TOOLS:
+                continue
+            h = self.held.setdefault(tn, [0, 0, 0.0])
+            h[0] += max(_int(hb[0], 0), 0)
+            h[1] += max(_int(hb[1], 0), 0)
+            pk = _num(hb[2])
+            if pk is not None and pk > h[2]:
+                h[2] = pk
         self._setup(end or start, r.get("setup"))
         tc = _num(r.get("tool_changes_total"))
         if tc is not None and (self.tc_total is None or tc > self.tc_total):
@@ -602,6 +631,12 @@ class Report(object):
         # (the redaction reads Kalico's module path klippy.gcode as a file name:
         # the code it leaves in front of the error's name is not shown)
         s = s.strip()
+        if s.startswith("BlockingIOError: [Errno 11]"):
+            # Klipper's write of a response to its serial pseudo terminal
+            # (gcode.py _respond_raw) when nothing reads it: logged with a
+            # traceback, the print goes on. Counted apart, not as a traceback.
+            self.k_eagain += 1
+            return
         head = RX_FILECODE.sub("", s)
         name = head.split(":", 1)[0].strip().split(".")[-1][:60] or "?"
         if not re.match(r"^[A-Za-z_]\w*$", name):
@@ -724,6 +759,7 @@ class Report(object):
                                      "The notifications INDX sent as a warning.", None),
             lambda o: self._parks(o, v),
             lambda o: self._tools(o, v, saved),
+            lambda o: self._held(o),
             lambda o: self._prints(o),
             lambda o: self._setup_part(o),
             lambda o: self._overrides(o, saved),
@@ -1143,6 +1179,16 @@ class Report(object):
                         "Not released: the park check could not confirm the tool left the head (ok 0). Stop "
                         "found: the parks whose record has a latch stop, then how far into its search the "
                         "homing found it (the median, and the smallest and largest)." % self._when(v["w0"]))
+        # [EL-TC-150] the current every latch move runs at, once: the
+        # configured _INDX_CONSTANTS run_current, or the INDX page's value
+        macros = self.settings.get("indx_macros") if isinstance(self.settings, dict) else None
+        cfg = (macros.get("_indx_constants") or {}).get("run_current") if isinstance(macros, dict) else None
+        ov = self._saved().get("indx_settings")
+        pg = ov.get("_INDX_CONSTANTS.run_current") if isinstance(ov, dict) else None
+        cur = _num(pg) if _num(pg) is not None else _num(cfg if not isinstance(cfg, str) else _num_text(cfg))
+        if cur is not None:
+            self._para(out, "The latch moves, the unlock among them, run at %s A (run_current in _INDX_CONSTANTS%s)." % (
+                _g(cur), ", saved from the INDX page" if _num(pg) is not None else ""))
         rows = []
         for lo, hi, name in STAY_BINS + ((None, None, "not recorded"),):
             sel = [(p, f) for p, f in parks
@@ -1210,6 +1256,21 @@ class Report(object):
                          len(pu), sum(1 for p in pu if not p[2]), sum(1 for p in pu if p[3])))
         self._block(out, table(("Tool", "Material", "Nozzle", "Parks", "No stop", "Not released", "Median mm", "Range mm",
                                 "Pickups", "Not seated", "Lock short"), rows, right=(3, 4, 5, 6, 8, 9, 10)))
+
+    def _held(self, out):
+        rows = [("T%d" % t, h[0], h[1], _g(round(h[2])) if h[1] else "")
+                for t, h in sorted(self.held.items()) if h[0] or h[1]]
+        if not rows:
+            return
+        out.append("## Clog Watch: Drops Held Back")
+        out.append("")
+        self._para(out, "Force drops the clog watch saw but did not count as a sign of skipping, summed over the "
+                        "print lines in the log. Below rest: the peak was at or below the resting force (the "
+                        "nozzle on the print, a retraction). Settling: in the first 3 s of extrusion after a "
+                        "pickup whose lock stopped short of the release, where the latch passes the release "
+                        "and the melt builds pressure again. Highest peak: the largest of the settling ones, in g; "
+                        "one near the skip level is worth a look at that tool's extruder.")
+        self._block(out, table(("Tool", "Below rest", "Settling", "Highest peak g"), rows, right=(1, 2, 3)))
 
     def _prints(self, out):
         if not self.prints:
@@ -1314,6 +1375,8 @@ class Report(object):
             return
         rows = [("Lines read", str(self.k_lines)), ("Klipper starts", str(self.k_starts)),
                 ("Shutdowns", str(self.k_shut.lines)), ("Tracebacks", str(self.k_tracebacks.lines))]
+        if self.k_eagain:
+            rows.append(("Busy terminal writes (BlockingIOError, Errno 11), not counted as tracebacks", str(self.k_eagain)))
         for k in sorted(self.k_connect):
             rows.append(('Lines with "%s"' % k, str(self.k_connect[k])))
         if self.k_host.get("git"):

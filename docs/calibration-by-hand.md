@@ -11,6 +11,7 @@ How to do or check a calibration step yourself, from the console: the load cell,
 - [First Tool Change Test](#first-tool-change-test)
 - [Tool Offsets](#tool-offsets)
 - [Z Offsets: CAL_Z](#z-offsets-cal_z)
+- [Loaded Z Offsets: CAL_Z_LOADED](#loaded-z-offsets-cal_z_loaded)
 - [Which Method to Use](#which-method-to-use)
 
 ## When to Use This
@@ -151,6 +152,31 @@ For each tool it:
 5. Goes on to the next tool.
 
 The reference tool's Z offset is 0: Z itself comes from G28 with the reference tool ([The Reference Tool's Z Offset Is 0](z-reference.md#the-reference-tools-z-offset-is-0)). Every other tool is saved as `t<n>_offset_z` against it. `INDX_STATUS DETAIL=1` shows the offsets (INDX main: `CAL_CHECK_OFFSETS`). `INDX_STOP` ends a run with the heater off and nothing saved.
+
+## Loaded Z Offsets: CAL_Z_LOADED
+
+`CAL_Z_LOADED` is for tools with filament in them. It primes and cleans each tool in its purge lane slot, then taps it at the Z homing spot at 70 °C, the reference tool first and last.
+
+```
+CAL_Z_LOADED
+```
+
+| Option | What it does |
+|---|---|
+| `TOOLS=1,2` | Only those tools, against the reference tool. |
+| `LOADED=1,3` | Only those are primed and cleaned; the other measured tools are tapped as they are. Default: every measured tool. |
+| `EMPTY=1` | The tools in `LOADED=` have no filament but dirty tips: each is heated and coasted on the bed, not primed. |
+| `TEMP=<C>` `TEMPS=<C>,<C>,...` | The prime temperature (default: each tool's recorded one). |
+| `SAVE=1` | Saves at the end without asking. `SAVE=0` only reports. |
+
+A prime feeds filament and checks that it comes out (the flow check). A tool with no filament fails that check after it has heated, so `CAL_Z_LOADED` checks first: when a tool it would prime is recorded empty (its last filament record said empty, as an unload or `INDX_SET_MATERIAL ... TYPE=NONE` leaves it), it stops before anything heats or moves and names the tool. A tool with no filament record at all (loaded by hand and never recorded) gets a note instead and the run goes on.
+
+**Some tools loaded, some empty.** Run it twice, each time for one kind:
+
+1. The loaded tools: `CAL_Z_LOADED TOOLS=1,3` (or `CAL_Z_LOADED LOADED=1,3`, which also taps the empty ones without priming them).
+2. The empty tools: `CAL_Z TOOLS=2` when their tips are clean, or `CAL_Z_LOADED TOOLS=2 EMPTY=1` when they are dirty.
+
+Each run measures against the reference tool, so the results of the two fit together. A tool that has filament but is recorded empty: record it first with `INDX_SET_MATERIAL TOOL=<n> TYPE=<material>` (nothing moves). Naming it in `LOADED=` also works: the run goes on with a note.
 
 ## Which Method to Use
 

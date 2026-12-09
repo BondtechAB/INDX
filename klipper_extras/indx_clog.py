@@ -386,6 +386,24 @@ VISIT_EARLY_S = 20.0       # the early force: the visit's first 20 s of extrusio
 VISIT_DROPS_S = 30.0       # drops30: the drops in its first 30 s of extrusion
 VISIT_HEAT_BAND = 1.0      # C: the heater counts as at its target from 1 C under it
 VISIT_DROP_BINS = (10.0, 30.0, 60.0, 120.0, 300.0)
+# [EL-CLOG-031] Drops that are no sign of skipping: counted in the INDX log
+# ("held_back": [below the resting force, in the settling], the highest peak
+# of the settling ones), never toward a finding.
+#  - a peak at or below the resting force (peak_g <= 0): the force climbed
+#    the other way (the nozzle on the print or the bed, a retraction), not
+#    an extruder losing its grip on the filament;
+#  - SETTLE_S of a visit's first extrusion after a pickup whose lock stopped
+#    short of the release (the lock mark's short, lock_short): the gears met
+#    the filament held solid in the nozzle that cooled in its dock and
+#    stopped there. That is the usual pickup of a loaded tool in a print, not
+#    a fault: on a 3 h print with 358 changes, 190 of the 200 pickups the
+#    clog watch saw had it. The first pushes carry the latch past the release
+#    and build the melt's pressure again: 142 of the 151 drops kept came in
+#    the first 3 s of a visit's extrusion (a visit's extrusion ran 9.8 s on
+#    average), and 1 visit of the 10 after a pickup without it had drops. So
+#    nearly every visit's first 3 s is held back: a skipping extruder goes on
+#    skipping after them and is found then.
+SETTLE_S = 3.0
 # s: the print start's priming lasts this long past its flags (pa_start,
 # PRIME_GRID active), which are set as the macro runs, ahead of the motion by
 # the queued moves (Klipper queues up to about 2 s) and the load cell's batch
@@ -1928,10 +1946,24 @@ class IndxClog:
         # filament speed and how long it had held steady (_analyse); the drop
         # record only, nothing here decides on them
         t = self._tool(tool)
+        tt = self.tele.get(str(tool)) if self.tele else None
+        why = self._held_back(tool, pt, peak_g)
+        if why is not None:
+            # [EL-CLOG-031] no sign of skipping: counted and kept in the drop
+            # record, never toward a finding
+            if tt is not None:
+                hb = tt.setdefault("held_back", [0, 0, 0.0])
+                hb[why] += 1
+                if why == 1 and peak_g > hb[2]:
+                    hb[2] = round(peak_g, 1)
+                try:
+                    self._drop_rec(tt, tool, pt, peak_g, drop_g, fall_s, ev, steady_s, None)
+                except Exception:
+                    logging.exception("indx_clog: drop record")
+            return
         t["skips"] += 1
         # every steady drop by size, per print, for the INDX log (the data
         # behind drop_g and skip_count)
-        tt = self.tele.get(str(tool)) if self.tele else None
         if tt is not None:
             tt["drops"] = tt.get("drops", 0) + 1
             b = int(drop_g // DROP_BIN_G) * DROP_BIN_G
@@ -1955,6 +1987,19 @@ class IndxClog:
                 self._drop_rec(tt, tool, pt, peak_g, drop_g, fall_s, ev, steady_s, found)
             except Exception:
                 logging.exception("indx_clog: drop record")
+
+    def _held_back(self, tool, pt, peak_g):
+        # [EL-CLOG-031] a drop that is no sign of skipping: 0 its peak is at
+        # or below the resting force, 1 in the settling after a pickup whose
+        # lock stopped short of the release (SETTLE_S of the visit's first
+        # extrusion: nearly every loaded pickup in a print); None: it counts
+        if peak_g <= 0.0:
+            return 0
+        v = getattr(self, "visit", None)
+        if (v is not None and v["tool"] == tool and v.get("frozen") and v["ext"] is not None
+                and 0.0 <= pt - v["ext"] < SETTLE_S):
+            return 1
+        return None
 
     def _drop_rec(self, tt, tool, pt, peak_g, drop_g, fall_s, ev, steady_s, found):
         # [EL-CLOG-026] the drop record (DROP_KEYS): one drop that counted, into the
@@ -2228,13 +2273,14 @@ class IndxClog:
         except Exception:
             return None
 
-    def _visit_begin(self, tool, t0, c, paused=False):
+    def _visit_begin(self, tool, t0, c, paused=False, frozen=0):
         # a visit of tool from print time t0: after a change c (its pickup
         # on its way in vpick, its park times), or the print's start (c None);
-        # paused: the print is paused (a held pickup, or its redo in RESUME)
+        # paused: the print is paused (a held pickup, or its redo in RESUME);
+        # frozen: its pickup's lock stopped short of the release (SETTLE_S)
         if tool is None or tool < 0 or getattr(self, "vis_tail", None) is None:
             return
-        v = {"tool": tool, "n": self.tele_cn if c is not None else 0, "t0": t0, "end": None,
+        v = {"tool": tool, "n": self.tele_cn if c is not None else 0, "t0": t0, "end": None, "frozen": 1 if frozen else 0,
              "pick_c": None, "dock_s": None, "reach": None, "heat_s": None, "ext": None, "base_g": None,
              "mm0": None, "drops": 0, "drop1_s": None, "drops30": 0,
              "early": [0, 0.0, 0.0], "late": [0, 0.0, 0.0], "min_g": 0.0, "min_at": None, "ef": None,
@@ -2761,6 +2807,10 @@ class IndxClog:
                 "steady_s": round(t.get("steady_n", 0) / snap["sps"], 1),
                 "drops": t.get("drops", 0),
                 "drop_hist": {str(b): n for b, n in sorted((t.get("drop_hist") or {}).items())},
+                # drops that are no sign of skipping [EL-CLOG-031]: below the
+                # resting force, in the settling after a short lock, and the
+                # highest peak of those
+                "held_back": list(t.get("held_back") or [0, 0, 0.0]),
                 "force": force}
             if self._w_tool_drops(tools[k], t.get("dr")):
                 rec["drop_keys"] = list(DROP_KEYS)
@@ -2868,7 +2918,7 @@ class IndxClog:
                     # head first): ended where the change started
                     self._visit_end(vis)
                 if c["to"] >= 0 and self._active() == c["to"]:
-                    self._visit_begin(c["to"], pt, c, paused=ps == "paused")
+                    self._visit_begin(c["to"], pt, c, paused=ps == "paused", frozen=row["short"])
             self._trend_add(c["to"], row)
 
     # ---- wear trends per tool ----

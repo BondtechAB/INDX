@@ -59,7 +59,7 @@ A head that lost steps in X or Y (blocked or bumped, a slipping belt or pulley) 
 
 | When | Do this |
 |---|---|
-| In a print (the print pauses there) | Look at the head and the belts, run `G28 X Y`, then `INDX_RESUME`. It refuses until X and Y are homed again, then parks the tool and runs the tool change again. |
+| In a print (the print pauses there) | Look at the head and the belts, run `G28 X Y`, then `INDX_RESUME`. It refuses until X and Y are homed again, then parks the tool and runs the tool change again. Tools changed by hand while it waits do not change that: the resume parks whatever is on the head and redoes the held change, which heats the tool. |
 | In a print, after earlier off readings at this dock that a second pickup cleared | The message names the tool and its dock first: look at them before the head and the belts. It also says that a `G28 X Y` in a print on sensorless X and Y puts the head back only as close as the stall homing repeats, so the layers after the resume can shift: if that matters, cancel the print instead. Otherwise as above; `INDX_RESUME` still refuses until X and Y are homed again. The count is kept per tool since Klipper started and decides nothing. <!-- EL-TC-145 --> |
 | Outside a print | Look, then `G28` (it homes X and Y before it goes near a dock). |
 
