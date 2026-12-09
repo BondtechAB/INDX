@@ -1,12 +1,16 @@
 # INDX Suite (Beta)
 
-INDX Suite is Bondtech's tool changer software for Kalico and Klipper: the INDX macros, the INDX Suite web page, Klipper modules for latch homing, the clog watch and the support log, and a Moonraker component for updates and toolhead firmware. It comes as the full install (recommended) or as INDX Macros, the macros only: see [Full Install (Recommended) or INDX Macros](#full-install-recommended-or-indx-macros). This README is the documentation of INDX Suite, which is in beta. `PATCH_NOTES.md` lists what changed against the current public INDX release.
+INDX Suite is Bondtech's tool changer software for Kalico and Klipper: the INDX macros, the INDX Suite interface, Klipper modules for latch homing, the clog watch and the support log, and a Moonraker component for updates and toolhead firmware. It comes as the full install (recommended) or as INDX Macros, the macros only: see [Full Install (Recommended) or INDX Macros](#full-install-recommended-or-indx-macros). This README is the documentation of INDX Suite, which is in beta. `PATCH_NOTES.md` lists what changed against the current public INDX release.
 
 INDX (INduction Dynamic eXtruder) is Bondtech's automatic tool changer for FDM printers. One Smart Head stays on the gantry and heats the nozzle of the tool it holds with an induction coil; the Thin Passive Tools wait in their docks, each with its own filament path and nozzle and no electronics. What INDX is and how a tool change goes: [docs/about-indx.md](docs/about-indx.md).
 
 ![Line drawing of the INDX toolhead seen from the front left and a little below, with a tool seated in it; the tool is drawn in red, the head in the normal line colour, and the nozzle tip is at the bottom.](docs/img/head-and-tool-iso.svg)
 
 *The INDX head with a tool seated in it. The tool is the red part.*
+
+![The INDX Suite interface in its dark theme, on the Tools tab: the header with Connected, the status line "Connected. Homed. Head empty.", the tabs Tools, Setup, Print, Help and More; the At a Glance card, where Printer, Head and Calibration each show a green dot; Head: by hand folded; and the Tools card with a tile per dock, T0 to T3, each tool docked, named, with its color, a 0.4 mm nozzle, its material (PLA, PETG, PLA, TPU), the filament used so far, Tip clean, and the buttons Pick up, Seated, Load and Unload.](docs/img/page-hero.png)
+
+*The INDX Suite interface, which comes with the full install: the printer's state, the setup, the tools and the help in one place. Here a printer that is set up and idle, every tool in its dock. Example values, not from a printer.*
 
 Known issues and normal behavior in this beta (frozen pickups, high hot taps, the return over the infill, memory on 1 GB hosts, macro reloads, clog warnings, scanner twist map and the service restart): [docs/beta-known-issues.md](docs/beta-known-issues.md).
 
