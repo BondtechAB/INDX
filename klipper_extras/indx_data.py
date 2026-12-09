@@ -49,14 +49,14 @@
 #   INDX_PRINT_SUMMARY   the last summary, in short, in the console
 #
 # SUPPORT BUNDLE: INDX_SUPPORT_BUNDLE writes one zip archive in
-# ~/printer_data/logs/ (indx_support_<date>-<time>.zip; the INDX page offers
+# ~/printer_data/logs/ (indx_support_<date>-<time>.zip; the INDX Suite interface offers
 # it for download through Moonraker's logs root). It holds:
 #   README.txt          what is in it and what was taken out
 #   REPORT.md           one page of what the files below say, counted and
 #                       sorted by fixed rules (indx_report.py): the stops and
 #                       errors, the lines around the last stop, parks by time
 #                       on the head, per tool, the prints, setup, the settings
-#                       changed on the INDX page, Klipper's shutdowns and
+#                       changed in the INDX Suite interface, Klipper's shutdowns and
 #                       tracebacks. Made from the lines as they go into the
 #                       zip, after the redaction [EL-DATA-015]
 #   indx_log.jsonl      the INDX log (already without names, run through the
@@ -123,9 +123,9 @@ MEM_EVERY = 30.0           # s between host memory samples during a print
 HOMES_MAX = 6              # Z home touches kept per print
 LOG_MAX_KB = 4096          # the INDX log's tail in a bundle (it keeps itself near 2 MB)
 BUNDLE_WATCH_S = 0.5       # s between the reactor's checks for a print start while a bundle is made
-# [EL-DATA-016] the report's counts for the INDX page's Help tab
+# [EL-DATA-016] the report's counts for the Help tab of the INDX Suite interface
 REPORT_FILE = "indx_report.json"
-REPORT_FRESH_S = 30        # the page's own call (QUIET=1) makes no new one sooner
+REPORT_FRESH_S = 30        # the interface's own call (QUIET=1) makes no new one sooner
 REPORT_PAUSE_LINES = 50    # log lines between two throttle points of its thread
 REPORT_STOPPED = "stopped because the printer got busy. It is counted again when the printer is idle."
 BUNDLE_STOPPED = "stopped because a print started or the printer began to move. Make it again after the print."
@@ -1064,7 +1064,7 @@ class IndxData:
         self.prev_state = None
         self.prev_busy = False
         self.bundle = {"busy": False, "file": "", "bytes": 0, "at": 0, "error": ""}
-        # [EL-DATA-016] the report's counts for the page: where the file is, never its content
+        # [EL-DATA-016] the report's counts for the interface: where the file is, never its content
         self.report = {"busy": False, "file": "", "at": 0, "error": ""}
         self.report_yield = False        # a bundle took over from a report being made
         # a bundle being made when the printer goes (see _bundle_stop)
@@ -1084,9 +1084,9 @@ class IndxData:
                                     "taken out. Nothing is uploaded. Not during a print. Moves: nothing")
         gcode.register_command("INDX_SUPPORT_REPORT", self.cmd_INDX_SUPPORT_REPORT,
                                desc="Count what the INDX log says (stops and errors with how often, parks and pickups per "
-                                    "tool) by the support report's fixed rules, for the INDX page's Help tab: written to "
+                                    "tool) by the support report's fixed rules, for the Help tab of the INDX Suite interface: written to "
                                     "~/printer_data/logs/indx_report.json. Nothing is uploaded. Not during a print. "
-                                    "QUIET=1: the page's own call. Moves: nothing")
+                                    "QUIET=1: the interface's own call. Moves: nothing")
 
     # ---- printer state, read without gcode ----
     def _obj(self, name):
@@ -1125,7 +1125,7 @@ class IndxData:
                         pass
         except OSError:
             pass
-        # [EL-DATA-016] a report from before the restart is still what the page shows
+        # [EL-DATA-016] a report from before the restart is still what the interface shows
         try:
             self.report.update(file=REPORT_FILE, at=int(os.path.getmtime(os.path.join(self.logs, REPORT_FILE))))
         except OSError:
@@ -1407,7 +1407,7 @@ class IndxData:
         if self.bundle["busy"]:
             raise gcmd.error("INDX_SUPPORT_BUNDLE: one is being made already.")
         if self.report["busy"]:
-            # [EL-DATA-016] the page's count gives way to a bundle someone asked
+            # [EL-DATA-016] the interface's count gives way to a bundle someone asked
             # for: it stops at its next throttle point and is made again later
             self.report_yield = True
             self.bundle_stop = True
@@ -1415,7 +1415,7 @@ class IndxData:
             if th is not None and th.is_alive():
                 th.join(BUNDLE_JOIN_S)
             if th is not None and th.is_alive():
-                raise gcmd.error("INDX_SUPPORT_BUNDLE: the support report for the INDX page is still being made. "
+                raise gcmd.error("INDX_SUPPORT_BUNDLE: the support report for the INDX Suite interface is still being made. "
                                  "Make the bundle in a moment.")
             self.report["busy"] = False
         kb_k = gcmd.get_int("KLIPPY_KB", self.klippy_kb, minval=64, maxval=16384)
@@ -1454,7 +1454,7 @@ class IndxData:
             elif res.get("error"):
                 gcode.respond_info("INDX > The support bundle could not be made: %s" % res["error"])
             else:
-                gcode.respond_info("INDX > Support bundle: logs/%s (%d kB). Download it from the INDX page (Help, "
+                gcode.respond_info("INDX > Support bundle: logs/%s (%d kB). Download it from the INDX Suite interface (Help, "
                                    "Still stuck?) or the logs folder, and send it where you ask for help. REPORT.md "
                                    "in it is one page of what its logs say. Network "
                                    "addresses, host and user names, passwords, keys, Wi-Fi values and print file names are taken out; "
@@ -1482,10 +1482,10 @@ class IndxData:
         self.bundle_thread = threading.Thread(target=work, name="indx-bundle", daemon=True)
         self.bundle_thread.start()
 
-    # ---- the report as data, for the INDX page's Help tab [EL-DATA-016] ----
+    # ---- the report as data, for the Help tab of the INDX Suite interface [EL-DATA-016] ----
     def cmd_INDX_SUPPORT_REPORT(self, gcmd):
         """The counts of the support report from the INDX log alone, written
-        to logs/indx_report.json for the page. QUIET=1 is the page's own
+        to logs/indx_report.json for the interface. QUIET=1 is the interface's own
         call: it says nothing, and does nothing where a typed call would
         refuse, when the printer is busy, or when the file is fresh."""
         quiet = gcmd.get_int("QUIET", 0)
@@ -1530,7 +1530,7 @@ class IndxData:
             if res.get("error"):
                 gcode.respond_info("INDX > The support report could not be made: %s" % res["error"])
             else:
-                gcode.respond_info("INDX > Support report: %d different stop message%s in the INDX log. The INDX page shows "
+                gcode.respond_info("INDX > Support report: %d different stop message%s in the INDX log. The INDX Suite interface shows "
                                    "it under Help, What the Log Shows (logs/%s). It counts by fixed rules: no cause, no "
                                    "advice." % (res.get("stops", 0), "" if res.get("stops", 0) == 1 else "s", res["file"]))
 
@@ -1725,10 +1725,10 @@ def make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonraker
 
 
 def make_report_data(logs, names, info, now=None, host=None, user=None, stop=None):
-    """[EL-DATA-016] The support report's counts for the INDX page: the INDX
+    """[EL-DATA-016] The support report's counts for the INDX Suite interface: the INDX
     log and its kept copies through the bundle's own redaction and
-    indx_report.py's own counting, so the page shows what a bundle's
-    REPORT.md would say of the same log. klippy.log is not read (the page
+    indx_report.py's own counting, so the interface shows what a bundle's
+    REPORT.md would say of the same log. klippy.log is not read (the interface
     has Klipper's state live, and it is the slow part of a bundle). Written
     whole to logs/indx_report.json, one file that is replaced each time.
     Runs in a thread; stop as in make_bundle. Returns {"file", "at", "stops"}."""

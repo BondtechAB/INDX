@@ -1,8 +1,8 @@
-// When the page sends INDX_STATUS QUIET=1 [EL-PY-025]. The status is worked
+// When the interface sends INDX_STATUS QUIET=1 [EL-PY-025]. The status is worked
 // out by macros in Klipper's main thread, and on a slow host a long render
 // while the head moves starves the moves: the MCU stops with "Timer too
-// close". The page asked for it right as a job ended, while the job's last
-// move still ran. So the page holds the request while the printer moves or
+// close". The interface asked for it right as a job ended, while the job's last
+// move still ran. So the interface holds the request while the printer moves or
 // runs commands: Klipper's idle_timeout reads Printing from the first queued
 // move until the moves are done (and half a second more) and no command
 // runs. A held request goes when that changes, a Refresh click too; it is
@@ -49,7 +49,7 @@
     };
   }
 
-  // [EL-API-009] The same idea for the page's other requests that make
+  // [EL-API-009] The same idea for the interface's other requests that make
   // Klipper work on its main thread: the config read (Klipper serialises the
   // whole printer.cfg, more than a MB on a big one) and the firmware check
   // (the Moonraker component reads the toolboard's serial from the config).

@@ -1,4 +1,4 @@
-/* INDX page: the pure parts of the Machine Settings overview [EL-UI-036]: which
+/* INDX Suite interface: the pure parts of the Machine Settings overview [EL-UI-036]: which
  * rows a filter shows, the counts of changed and unsaved rows, the status
  * line, what a dependency says, and which groups start open. No DOM here:
  * settings.js draws and calls these, the tests run them in Node
@@ -49,7 +49,7 @@
         if (active && r.wh && !r.dirty) out.whenHidden++;
       }
       if (!expert && r.x && active && match) out.moreExpert++;
-      // a group with only rows the page keeps out of sight has nothing to show
+      // a group with only rows the interface keeps out of sight has nothing to show
       if (show && (!r.wh || r.dirty || !active)) out.groupShown[r.gi] = true;
     });
     return out;

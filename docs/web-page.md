@@ -1,15 +1,23 @@
-# The INDX Web Page
+# The INDX Suite Interface
 
-A phone-first page for INDX setup and calibration, and the nozzle camera on a Pro head. It lives in `web/`: static HTML, CSS and plain JavaScript. There is no build step and nothing is loaded from the internet. The page talks to Moonraker and to the camera stream, nothing else.
+A phone-first page for INDX setup and calibration, and the nozzle camera on a Pro head. It lives in `web/`: static HTML, CSS and plain JavaScript. There is no build step and nothing is loaded from the internet. The interface talks to Moonraker and to the camera stream, nothing else.
+
+The tabs along the top are Tools, Setup, Print and Help; More opens a second row with Camera, Console and Settings. The status line above them says in one sentence how the printer stands, on every tab.
+
+![The top of the INDX Suite interface in its dark theme: the INDX Suite logo with Connected, the support bundle button and the notification bell on the right; the status line "Connected. Homed. Head empty."; the tabs Tools, Setup, Print, Help and More; and the Tools tab's At a Glance card with the rows Printer, Head and Calibration, each with a green dot, and the buttons Park the tool and Home all axes.](img/page-overview.png)
+
+*The top of the interface on the Tools tab, on a printer that is set up and idle with every tool in its dock. Example values, not from a printer.*
 
 What it does:
 
-- **Setup**: where the setup stands (step n of N and a bar), the next action in one sentence with what it needs ("Hands at the printer, about 5 min", "Runs by itself, about 35 min") and one button; on a fresh install the checklist of what to prepare and how long it takes comes first. Below, one row per step (a tap opens its routines, each with its Start button), a line for Head: by hand, a Details fold (the time estimate, the command, Refresh status, the status rows, the load cell rating) and a fold "Type values in by hand" with the value editors. <!-- EL-UI-018 --> The Start buttons of the tool change test, the heater model and the hot clean stay off until you tick their two prerequisites, such as every tool empty and the bed clear; the ticks last until the page is loaded again. <!-- EL-UI-042 --> When you set the XY or Z offsets yourself and every tool has them saved, that step's row offers "Offsets already set: mark done" (`INDX_SETUP_MARK_DONE STEP=xy` or `STEP=z`, which asks first). <!-- EL-SET-067 --> The hot clean's row offers "Tools already clean: mark done" while it is still to do (`INDX_SETUP_MARK_DONE STEP=clean`, which asks first: only for new tools). A step marked this way shows "Marked by hand", never as measured or cleaned. The mark buttons are off while a setup step runs. <!-- EL-SET-074 -->
-- **Dialogs**: shows the INDX dialogs (action:prompt) with the command under each button, the same ones Mainsail, Fluidd and KlipperScreen show.
-- **Camera**: camera pick, rotation, flip, crop, a movable crosshair, auto-calibration (focus, nozzle center, scale), and per tool: measure, then Save or adjust by hand.
-- **Slicer**: the Print start card (below), then PrusaSlicer or OrcaSlicer setup for INDX: where each setting is, the start, tool change and end G-code with a copy button each, and the printer's tool count, bed, tool records, priming station and macros filled in from Moonraker. OrcaSlicer is marked as not yet tested on a printer.
-- **Console**: send commands, read the replies.
-- **Settings**: see below.
+- **Tools**: At a Glance, Head: by hand, the Upkeep routines, a tile per dock with its tool, the first-layer trim, the machine map, temperatures and load cell, Tool Change Speed and the Filament card.
+- **Setup**: where the setup stands (step n of N and a bar), the next action in one sentence with what it needs ("Hands at the printer, about 5 min", "Runs by itself, about 35 min") and one button; on a fresh install the checklist of what to prepare and how long it takes comes first. Below, one row per step (a tap opens its routines, each with its Start button), a line for Head: by hand, a Details fold (the time estimate, the command, Refresh status, the status rows, the load cell rating) and a fold "Type values in by hand" with the value editors. <!-- EL-UI-018 --> The Start buttons of the tool change test, the heater model and the hot clean stay off until you tick their two prerequisites, such as every tool empty and the bed clear; the ticks last until the interface is loaded again. <!-- EL-UI-042 --> When you set the XY or Z offsets yourself and every tool has them saved, that step's row offers "Offsets already set: mark done" (`INDX_SETUP_MARK_DONE STEP=xy` or `STEP=z`, which asks first). <!-- EL-SET-067 --> The hot clean's row offers "Tools already clean: mark done" while it is still to do (`INDX_SETUP_MARK_DONE STEP=clean`, which asks first: only for new tools). A step marked this way shows "Marked by hand", never as measured or cleaned. The mark buttons are off while a setup step runs. <!-- EL-SET-074 -->
+- **Print**: the Print Start card (below), then PrusaSlicer or OrcaSlicer setup for INDX: where each setting is, the start, tool change and end G-code with a copy button each, and the printer's tool count, bed, tool records, priming station and macros filled in from Moonraker. OrcaSlicer is marked as not yet tested on a printer.
+- **Help**: What Is Wrong?, the guided troubleshooter; What the Log Shows (full install); Still Stuck?, with the support log and the support bundle.
+- **Camera** (under More): camera pick, rotation, flip, crop, a movable crosshair, auto-calibration (focus, nozzle center, scale), and per tool: measure, then Save or adjust by hand.
+- **Console** (under More): send commands, read the replies.
+- **Settings** (under More): see below.
+- **Dialogs**: not a tab. The INDX dialogs (action:prompt), the same ones Mainsail, Fluidd and KlipperScreen show, open over whichever tab is shown, with the command under each button when Show commands is on.
 
 ## Progress of a Running Step
 
@@ -21,11 +29,15 @@ A dialog button that starts a long routine (a dock measurement, `INDX_FIRST_HOME
 - **When it ends**, the dialog the macro shows next (the result, Save, Measure again) takes over in the same window. If none follows within 1.5 s, it says Done, with Close.
 - **On an error** it says Stopped, keeps what it did above the error (`role="alert"`), and offers Close, Try again (the button you pressed, when there was one) and Open the Console tab. It never closes by itself on an error.
 
-How the page knows: a step starts when you press a dialog button, or when the macros mark one with `_INDX_RUNNING STEP="<name>"` (`save_variables` `indx_cal.running`), so steps started from a Setup button, the console or the display show too. It ends when the command has returned and the mark is cleared (`STEP=none`). An error is a failed command (`action_raise_error`), a `!!` line, or Klipper leaving the ready state (shutdown, disconnect). A mark left over from an earlier run that stopped does not hold a new one open, and a mark already set when the page loads is not shown. Close and Cancel buttons (`_INDX_PROMPT_END`) still close at once.
+How the interface knows: a step starts when you press a dialog button, or when the macros mark one with `_INDX_RUNNING STEP="<name>"` (`save_variables` `indx_cal.running`), so steps started from a Setup button, the console or the display show too. It ends when the command has returned and the mark is cleared (`STEP=none`). An error is a failed command (`action_raise_error`), a `!!` line, or Klipper leaving the ready state (shutdown, disconnect). A mark left over from an earlier run that stopped does not hold a new one open, and a mark already set when the interface loads is not shown. Close and Cancel buttons (`_INDX_PROMPT_END`) still close at once.
 
 ## Print Start
 
-The Print start card at the top of the Print tab sets what `INDX_PRINT_START` and `INDX_PRINT_END` do on this printer, the same settings as `INDX_PRINT_SETUP` (README, Print start). It reads `indx_print` from `save_variables` over the defaults in `gcode_macro _INDX_PRINT_DEFAULTS` (`cfg`), and shows what Automatic finds: `QUAD_GANTRY_LEVEL` with `[quad_gantry_level]`, `Z_TILT_ADJUST` with `[z_tilt]` or `[z_tilt_ng]`, else none, and a note when there is no `[bed_mesh]`.
+The Print Start card at the top of the Print tab sets what `INDX_PRINT_START` and `INDX_PRINT_END` do on this printer, the same settings as `INDX_PRINT_SETUP` (README, Print start). It reads `indx_print` from `save_variables` over the defaults in `gcode_macro _INDX_PRINT_DEFAULTS` (`cfg`), and shows what Automatic finds: `QUAD_GANTRY_LEVEL` with `[quad_gantry_level]`, `Z_TILT_ADJUST` with `[z_tilt]` or `[z_tilt_ng]`, else none, and a note when there is no `[bed_mesh]`.
+
+![The Print Start card: Leveling set to Automatic, with the line "Automatic on this printer: none" under it; Bed mesh set to "Adaptive: only where the print is"; Bed soak before homing set to "Automatic: the measured time, else 10 min"; When the bed is already at the print temperature set to "Skip the soak: it counts as soaked"; Park the tool at the print end, not ticked; a folded More marked Expert; and the buttons Save, Back to the defaults and Show the steps.](img/page-print-start.png)
+
+*The Print Start card with the defaults, on a printer without a gantry to level. Example values.*
 
 - Shown to everyone: leveling (Automatic, None, quad gantry, Z tilt, My own command), bed mesh (adaptive, full bed, none, My own command), bed soak (automatic or minutes), what to do when the bed is already at the print temperature (skip the soak or soak in full), and whether the print end parks the tool. A My own command choice shows its command field.
 - Under More (marked Expert, open when Settings shows Expert): extra leveling and mesh parameters, home Z again after leveling, a command before homing and a command after the mesh.
@@ -49,20 +61,24 @@ The Settings tab has seven sections, shown one at a time as tabs (arrow keys mov
 | Filament and spools: spool tracker (off, Spoolman, hook macro) | Spool tracker macro, abrasive filament before a nozzle check, unloading (push first, pull back) |
 | Safety watches: pause on a heater fault, watch the bed too | Deviation that pauses, time over the deviation |
 | Homing and Z: level the gantry, clean the reference tool before homing Z, let a print start with a homing that is not INDX's | Tool expansion limits, clearances, speeds, Z homing spot, seat check, endstop check touches |
-| | Load cell: the force limits and the values shown on the page |
+| | Load cell: the force limits and the values shown in the interface |
 | Console and extras: detailed console, questions after prints and stops, easter eggs, the prime line tune, dated tunes | Tune octave |
 | | Hardware connections: camera power device, Z homing and load cell tare commands |
 | Phone notifications, health check, updates, firmware, backup, support log, connection, this page, about | |
 
 In Machine, the Jump to list at the top links to each group (Basic lists only the groups with a Basic row) and opens the group it goes to. A group's name is a button that folds it. The open and folded groups are remembered in this browser; on a narrow screen only the first group starts open. Find a setting looks in the label, the help text and the setting's name, shows the matching rows and opens the groups that have one; Escape in the box clears it. Show only changed keeps the rows saved over `indx.cfg`. A row with an unsaved edit always stays, and a line under the box says how many settings show. Each group name carries "N changed" and "N not saved" when there are some. A row that matters only while another setting is on is dimmed, stays editable and says why ("Used when ... is on"). A long help text is cut to its first sentence, and a More information button next to it opens the rest in a dialog.
 
-Changes in Machine are saved together with its Save button. A link elsewhere on the page that points into Settings (a notification, At a glance, a Help step) opens the right section, and Expert when the setting is an Expert one.
+![The Machine Settings card in Settings, Machine: Jump to with a link per group (Purge lane and print start, Park cooling, Part cooling fan, Docks and tool change, Latch at rest, Filament and spools, Safety watches, Homing and Z, Console and extras), the Find a setting box with Show only changed next to it, and the first group, Purge lane and print start, open with its first setting, Prime and clean tools in the purge lane, set to On.](img/page-settings-machine.png)
 
-Everything the page does is also a command, so the console, the dialogs and the printer display (`indx_menu.cfg`) can do the same, except the automatic nozzle finding.
+*Settings, Machine: Jump to, Find a setting and the first group. Example values.*
+
+Changes in Machine are saved together with its Save button. A link elsewhere in the interface that points into Settings (a notification, At a glance, a Help step) opens the right section, and Expert when the setting is an Expert one.
+
+Everything the interface does is also a command, so the console, the dialogs and the printer display (`indx_menu.cfg`) can do the same, except the automatic nozzle finding.
 
 ## Install
 
-The INDX page is part of the full install, which is recommended for every INDX printer (see the README, [Full Install (Recommended) or INDX Macros](../README.md#full-install-recommended-or-indx-macros)). `install.sh` links it and Moonraker's update manager keeps it current. There is nothing to set up for the page itself: the INDX Moonraker extension serves it, through the nginx that already serves Mainsail or Fluidd (every stock setup passes `/server/` to Moonraker), so it is on the same address as Moonraker and the camera (no CORS setup needed).
+The INDX Suite interface is part of the full install, which is recommended for every INDX printer (see the README, [Full Install (Recommended) or INDX Macros](../README.md#full-install-recommended-or-indx-macros)). `install.sh` links it and Moonraker's update manager keeps it current. There is nothing to set up for the interface itself: the INDX Moonraker extension serves it, through the nginx that already serves Mainsail or Fluidd (every stock setup passes `/server/` to Moonraker), so it is on the same address as Moonraker and the camera (no CORS setup needed).
 
 - Open `http://<printer>/server/indx/web/` on a phone or computer.
 - In Mainsail, INDX is in the left sidebar: `install.sh` (and the Updates card's repair) adds an INDX entry to `~/printer_data/config/.theme/navi.json`, Mainsail's own custom navigation, next to any entries you have there.
@@ -90,11 +106,11 @@ Change `/home/pi` to your home folder. nginx needs to read that folder the same 
 
 ### Another Address
 
-The page can also run from elsewhere (a computer, another nginx). Open Settings and enter the Moonraker address, for example `http://<printer>:7125`. Moonraker then has to allow the page's address in `cors_domains` under `[authorization]`. The address is stored in that browser only. You can also pass it once in the address bar: `index.html?moonraker=http://<printer>:7125`.
+The interface can also run from elsewhere (a computer, another nginx). Open Settings and enter the Moonraker address, for example `http://<printer>:7125`. Moonraker then has to allow the interface's address in `cors_domains` under `[authorization]`. The address is stored in that browser only. You can also pass it once in the address bar: `index.html?moonraker=http://<printer>:7125`.
 
 ## The Camera
 
-The page lists the cameras Moonraker knows (`[webcam]` sections or the Mainsail / Fluidd camera settings) and picks one whose name contains "nozzle" or "tip" first. Webcams of the type iframe, and the INDX card the installer adds to the webcam panel, are web pages and not cameras: they are left out. With no camera left the step says so and how to add one (a webcam with an MJPEG stream address in Mainsail or Fluidd, or type the stream address), and with more than one the calibration dialog has a camera choice. You can also type a stream address. A jog click while the head is still moving is kept and added to the next nudge, within the 1 mm limit of one nudge. <!-- EL-UI-045 -->
+The interface lists the cameras Moonraker knows (`[webcam]` sections or the Mainsail / Fluidd camera settings) and picks one whose name contains "nozzle" or "tip" first. Webcams of the type iframe, and the INDX card the installer adds to the webcam panel, are web pages and not cameras: they are left out. With no camera left the step says so and how to add one (a webcam with an MJPEG stream address in Mainsail or Fluidd, or type the stream address), and with more than one the calibration dialog has a camera choice. You can also type a stream address. A jog click while the head is still moving is kept and added to the next nudge, within the 1 mm limit of one nudge. <!-- EL-UI-045 -->
 
 With `cam_power_device` set in `indx.cfg`, the camera is only on while in use: INDX switches it on when a tool goes to the camera for a view or a calibration, and off when the head leaves, so a dark camera between uses is normal. Without it, INDX never switches the camera. <!-- EL-UI-042 -->
 
@@ -104,24 +120,24 @@ With `cam_power_device` set in `indx.cfg`, the camera is only on while in use: I
 - **Nozzle found.** The detection ring (a dashed circle with a dot, labeled "Nozzle found") shows while an automatic run works and for a few seconds after Find the nozzle or Read the offset. A head move clears it, and moving the head by hand never draws it.
 - **Crosshair.** Two-tone (white with a black outline). Drag it, tap where it should go, use the arrow keys on the view (Shift: 10 pixels), or the X and Y buttons.
 
-Reading the camera pixels needs the image from the same address as the page, or a camera server that allows CORS. Through the usual nginx `/webcam/` path this is the case. When it is not, the page says so; the view and the crosshair still work, and you can center the nozzle by hand.
+Reading the camera pixels needs the image from the same address as the interface, or a camera server that allows CORS. Through the usual nginx `/webcam/` path this is the case. When it is not, the interface says so; the view and the crosshair still work, and you can center the nozzle by hand.
 
 ### Calibrating the Camera
 
-1. The first time, pick up T0 and jog it over the camera (Setup > Jog, or `INDX_JOG`: up first, out to Y5, along X, then straight in), then Measure T0 and Save: that is the camera reference. The page marks that spot with `INDX_CAM_HERE` so it can focus and nudge there. After that, "Go to the camera" drives any tool there on the safe route: up to Z15, straight out to Y5, along X, straight in, down.
+1. The first time, pick up T0 and jog it over the camera (Setup > Jog, or `INDX_JOG`: up first, out to Y5, along X, then straight in), then Measure T0 and Save: that is the camera reference. The interface marks that spot with `INDX_CAM_HERE` so it can focus and nudge there. After that, "Go to the camera" drives any tool there on the safe route: up to Z15, straight out to Y5, along X, straight in, down.
 2. **Auto-calibrate** runs, with the nozzle over the camera:
    - a focus sweep: 21 steps of 0.05 mm from 0.5 mm below to 0.5 mm above, upward, sharpness per frame, then to the sharpest Z (`INDX_CAM_FOCUS_STEP`; never more than 1 mm from the start, never below the bed + 0.2 mm),
    - the nozzle center (threshold, then a circle fit to the edge of the dark hole; choose "brighter" if your light makes the hole bright),
    - the scale: the head moves 0.5 mm each way in X and Y (`INDX_CAM_NUDGE`), which gives the pixel-to-mm matrix, its rotation, and how well the start position repeats.
 
    The result reads like "0.0042 mm per pixel, rotated 1.8°, repeatable to 2 px".
-3. **Per tool**: Measure Tn. The page drives the tool to the camera, focuses (optional), finds the nozzle center and shows how far it sits from the crosshair and what the offset becomes, old value next to it. Save calls `INDX_CAM_SAVE_TOOL DX= DY=`; for T0 it is `INDX_CAM_SET_REF`. **Adjust by hand** lets you nudge until the nozzle sits on the crosshair and saves that position.
+3. **Per tool**: Measure Tn. The interface drives the tool to the camera, focuses (optional), finds the nozzle center and shows how far it sits from the crosshair and what the offset becomes, old value next to it. Save calls `INDX_CAM_SAVE_TOOL DX= DY=`; for T0 it is `INDX_CAM_SET_REF`. **Adjust by hand** lets you nudge until the nozzle sits on the crosshair and saves that position.
 
 ### In the Setup Dialogs
 
-The camera XY dialogs of the setup ("Camera XY offsets" and "Center Tn in the crosshair") show the nozzle camera inside the dialog on this page, with the crosshair, the head position and the offset so far. The first choice is "Calibrate every tool automatically" (or "One tool automatically"): it runs the Camera tab's automatic calibration (the camera scale first when it is not measured yet), shows its progress in the dialog and ends with each tool's offset against T0. When every result passes its checks (T0 moved at most 0.02 mm between its two visits, every offset within 3 mm, every bore within 0.04 mm of its face center) the offsets save by themselves; a failed check saves nothing and names the tool. The automatic choices sit above the image. By hand, the orange arrows on the image move the head 0.1 or 0.02 mm per press (the step toggle right below the image, next to "Find the nozzle and center it"), then "Centered: save". If the camera is switched off, the dialog says so and offers to switch it on. Mainsail and KlipperScreen show the same dialogs as text, with the nudges as an X row and a Y row.
+The camera XY dialogs of the setup ("Camera XY offsets" and "Center Tn in the crosshair") show the nozzle camera inside the dialog in this interface, with the crosshair, the head position and the offset so far. The first choice is "Calibrate every tool automatically" (or "One tool automatically"): it runs the Camera tab's automatic calibration (the camera scale first when it is not measured yet), shows its progress in the dialog and ends with each tool's offset against T0. When every result passes its checks (T0 moved at most 0.02 mm between its two visits, every offset within 3 mm, every bore within 0.04 mm of its face center) the offsets save by themselves; a failed check saves nothing and names the tool. The automatic choices sit above the image. By hand, the orange arrows on the image move the head 0.1 or 0.02 mm per press (the step toggle right below the image, next to "Find the nozzle and center it"), then "Centered: save". If the camera is switched off, the dialog says so and offers to switch it on. Mainsail and KlipperScreen show the same dialogs as text, with the nudges as an X row and a Y row.
 
-Do not move the crosshair after the reference is taken: tool offsets are measured against it. The page asks before it moves, and "Back to the reference spot" puts it back.
+Do not move the crosshair after the reference is taken: tool offsets are measured against it. The interface asks before it moves, and "Back to the reference spot" puts it back.
 
 The camera settings (camera, rotation, flip, crop, crosshair, matrix, polarity) are stored in Moonraker's database, namespace `indx`, key `camera`, so every phone and computer sees the same. The reference position itself is a machine position in `variables.cfg` (`cam_pos_x`, `cam_pos_y`, `cam_pos_z`).
 
@@ -136,7 +152,7 @@ git clone -b suite-beta https://github.com/BondtechAB/INDX.git ~/INDX-Suite
 
 `install.sh` links (never copies) the macros (not your own `indx.cfg`, which it copies from the template only when there is none) into `~/printer_data/config/indx/`, the Klipper modules into `klippy/plugins/` (Kalico, so its git tree stays clean; `klippy/extras/` on Klipper) and the Moonraker extension into Moonraker's components, and adds `[indx]` and `[update_manager indx]` to moonraker.conf. An existing `indx.cfg` is brought up to the INDX Suite template with its values kept, after a backup (`tools/indx_migrate.py`). printer.cfg then needs `[include indx/indx.cfg]` and `[include indx/indx_includes.cfg]` (updates add new macro files to that one). With the full install, `indx_includes.cfg` also loads the INDX modules (`indx_suite.cfg`: `[indx_api]`, `[indx_clog]`, `[indx_preflight]`, `[tmc_sg_log]`, `[indx_heat_watch]`), so printer.cfg needs no section for them; options go into printer.cfg under the same section name, and sections an older install put there can stay ([Installing](../README.md#installing)). Run it again any time; it only fixes what is missing.
 
-Settings, System, INDX updates shows the version and the changes waiting, and **Update INDX** runs Moonraker's update (Klipper and Moonraker restart) and links any new file afterwards. **Repair** shows when something is missing or `indx.cfg` needs the upgrade: it links the missing parts, brings `indx.cfg` up to the template (with a backup) and restarts Klipper only when Klipper is idle; otherwise it says a restart is still needed. An update also shows in Mainsail and Fluidd with the rest, and as a notification on this page.
+Settings, System, INDX updates shows the version and the changes waiting, and **Update INDX** runs Moonraker's update (Klipper and Moonraker restart) and links any new file afterwards. **Repair** shows when something is missing or `indx.cfg` needs the upgrade: it links the missing parts, brings `indx.cfg` up to the template (with a backup) and restarts Klipper only when Klipper is idle; otherwise it says a restart is still needed. An update also shows in Mainsail and Fluidd with the rest, and as a notification in this interface.
 
 ## Optional Parts
 
@@ -158,11 +174,15 @@ Sharing the log with Bondtech is opt-in: Settings, Support log, or `INDX_SUPPORT
 
 Make a support bundle (the box button in the header and Support bundle in the footer on every tab, Help, Still Stuck?, and Settings, Support log) runs `INDX_SUPPORT_BUNDLE`: one zip in the printer's logs folder with the support log, the wear trends, the INDX settings and the end of klippy.log and moonraker.log, network and personal values taken out, and `REPORT.md`, one page of what those files say, counted by fixed rules (docs/beta-data.md). The newest bundle is offered for download next to the button. The button is off during a print. Nothing is uploaded.
 
-The Help tab's card What the Log Shows (full install) lists the stops in the INDX log, newest first, with how often each came and the tools it names; a row opens the problem its message points to. The printer counts them by the support report's fixed rules (`INDX_SUPPORT_REPORT`, when the tab is opened and the printer is idle, never during a print) and the page only draws the result. Copy the report, under Still Stuck?, puts the same counts in short on the clipboard with the steps you have tried, to paste where you ask for help. No cause and no advice: see [What the Log Shows, on the INDX Page](beta-data.md#what-the-log-shows-on-the-indx-page).
+![The Support Bundle panel open under the interface's header: a short text that says the file holds the support log, the INDX settings and the end of the Klipper and Moonraker logs, with network and personal values taken out, and that nothing is sent anywhere by itself; the button Make a support bundle; and Close.](img/page-support-bundle.png)
+
+*The panel the box button in the header opens.*
+
+The Help tab's card What the Log Shows (full install) lists the stops in the INDX log, newest first, with how often each came and the tools it names; a row opens the problem its message points to. The printer counts them by the support report's fixed rules (`INDX_SUPPORT_REPORT`, when the tab is opened and the printer is idle, never during a print) and the interface only draws the result. Copy the report, under Still Stuck?, puts the same counts in short on the clipboard with the steps you have tried, to paste where you ask for help. No cause and no advice: see [What the Log Shows, on the INDX Suite Interface](beta-data.md#what-the-log-shows-on-the-indx-suite-interface).
 
 ## For Scripts
 
-The page uses only public Moonraker calls: `printer.objects.subscribe`, `printer.gcode.script`, `server.database.get_item` / `post_item` and `server.webcams.list`. Scripts can do the same. The setup state is in the object `gcode_macro _INDX_STATE` after `INDX_STATUS QUIET=1`:
+The interface uses only public Moonraker calls: `printer.objects.subscribe`, `printer.gcode.script`, `server.database.get_item` / `post_item` and `server.webcams.list`. Scripts can do the same. The setup state is in the object `gcode_macro _INDX_STATE` after `INDX_STATUS QUIET=1`:
 
 - `rows`: `[state, text]` per status line, state one of `ok`, `todo`, `redo`, `stop`, `new`, `info`
 - `steps`: `[key, state]` per setup step, `done` and `total`

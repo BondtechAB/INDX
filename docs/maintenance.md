@@ -31,7 +31,7 @@ Work through these checks with the printer switched off, or with the head taken 
 
 ## The Health Check Reminder
 
-Separate from the inspection above, INDX counts tool changes and print hours and reminds you of a short machine check: `INDX_MACHINE_CHECKS` (X and Y endstop accuracy and 10 taps for the probe accuracy) and one round of tool changes (`INDX_CYCLE_TOOLS ROUNDS=1`). It is due every 50,000 tool changes or 500 print hours, whichever comes first (`every_tc` and `every_h` of `INDX_HEALTH`; the INDX page adds a days limit). A due check is said when a print ends, on the console, the display and as a notification.
+Separate from the inspection above, INDX counts tool changes and print hours and reminds you of a short machine check: `INDX_MACHINE_CHECKS` (X and Y endstop accuracy and 10 taps for the probe accuracy) and one round of tool changes (`INDX_CYCLE_TOOLS ROUNDS=1`). It is due every 50,000 tool changes or 500 print hours, whichever comes first (`every_tc` and `every_h` of `INDX_HEALTH`; the INDX Suite interface adds a days limit). A due check is said when a print ends, on the console, the display and as a notification.
 
 | Command | What it does |
 |---|---|
@@ -44,7 +44,7 @@ Separate from the inspection above, INDX counts tool changes and print hours and
 
 INDX counts the abrasive filament (carbon or glass filled, glow in the dark, metal filled) each tool has fed. Mark a filament abrasive when you record it (Tool properties on the Tools tab, or `ABRASIVE=1` on `INDX_SET_MATERIAL` or `LOAD_FILAMENT`). After 1000 g since its last inspection (Settings: Abrasive filament before a nozzle check, 100 to 10,000 g), INDX says the tool's nozzle is due for a check.
 
-Look for a worn nozzle: a wider, rounded or scored opening and a shorter tip; in the prints, lines wider than set, softer details and more ooze than the same filament gave before. A worn nozzle means a new nozzle tool. If it looks fine, `INDX_TOOL_INSPECTED TOOL=<n>` (Inspected on the INDX page) starts the count again.
+Look for a worn nozzle: a wider, rounded or scored opening and a shorter tip; in the prints, lines wider than set, softer details and more ooze than the same filament gave before. A worn nozzle means a new nozzle tool. If it looks fine, `INDX_TOOL_INSPECTED TOOL=<n>` (Inspected in the INDX Suite interface) starts the count again.
 
 ## Cold Pull: Clearing a Blocked Nozzle
 
@@ -52,7 +52,7 @@ A cold pull clears carbonized plastic, debris, and partial or full clogs from a 
 
 **What you need:** standard PLA, or a nylon cleaning filament. A light color shows the dirt it brings out. Flexible filament does not work: it stretches instead of pulling the plug out, and `INDX_COLD_PULL` refuses it.
 
-`INDX_COLD_PULL TOOL=<n>` runs it (or the Help tab of the INDX page: Little or nothing comes out of the nozzle, Cold pull). It asks first, then:
+`INDX_COLD_PULL TOOL=<n>` runs it (or the Help tab of the INDX Suite interface: Little or nothing comes out of the nozzle, Cold pull). It asks first, then:
 
 1. Picks up the tool. With `LOAD=1` (the default when the tool is recorded empty) it picks the tool up first, then asks you to push the filament in by hand until it stops at the gears, with the tool on the head, and loads it. Keep the filament out of a docked tool until then.
 2. Heats the tool over its purge lane slot to the hot temperature and pushes 15 mm of fresh filament through the nozzle. This fills the melt zone and takes the old residue into the new plug.

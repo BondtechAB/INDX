@@ -357,7 +357,7 @@ def plan(used, wants, tools, spools=None, margin=1.0):
         state = "ask"
     level = {k: (lv[(k, prop[k])][0] if prop[k] >= 0 else NO) for k in used}
     # rows: what each slicer tool needs, the tool that prints it and a badge
-    # (the INDX page draws them as a grid); lines: the same as one line each
+    # (the INDX Suite interface draws them as a grid); lines: the same as one line each
     # for Mainsail and the console: "White PLA 0.40 mm (slicer T0) -> T1 name,
     # white PLA 0.40 mm: match"
     lines, rows, why, short = [], [], {}, {}

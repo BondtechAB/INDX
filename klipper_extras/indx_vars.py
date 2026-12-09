@@ -74,7 +74,7 @@ class LazyStatus(dict):
     module built before: [], .get, in, keys (only the keys that are there),
     items, values, iteration, len, ==, repr, dict(), json (the first key's
     place is held from the start, so json's empty-dict shortcut never sees
-    it empty). A subscription to some fields (the INDX page's) builds those
+    it empty). A subscription to some fields (the INDX Suite interface's) builds those
     fields only; a read that starts at the first key (Klipper's status
     polling of the whole object) builds it whole at once, with the module's
     own whole builder when it has one. Its deep copy (a template's) is a

@@ -26,16 +26,16 @@ Do not load both sets. The INDX Suite defines macros under the same names as the
 |---|---|
 | Every setting you have | Keeps its value. |
 | Settings new to INDX Suite | Get their defaults. |
-| `lc_stick_g` | `80.0`, the earlier default, gets the new default, 140 g (measured load cell stick across printers), and the report says so. Any other value stays. A value set on the INDX page is kept in `variables.cfg` and still applies. |
+| `lc_stick_g` | `80.0`, the earlier default, gets the new default, 140 g (measured load cell stick across printers), and the report says so. Any other value stays. A value set in the INDX Suite interface is kept in `variables.cfg` and still applies. |
 | `home_check_seat` | Keeps its name. `True` stays; INDX main's default `False` gets INDX Suite's default, `True`, and the report says so. |
-| `home_min_force_g` | Gets INDX Suite's default, 590 g, whatever it was: in INDX Suite this level also judges every pickup, not only G28. The report gives your old value. Set it again on the INDX page if you need another. |
+| `home_min_force_g` | Gets INDX Suite's default, 590 g, whatever it was: in INDX Suite this level also judges every pickup, not only G28. The report gives your old value. Set it again in the INDX Suite interface if you need another. |
 | `seat_check_enabled`, `seat_min_force_g`, `seat_empty_max_g`, `park_min_change_g` (INDX main's pickup and park check) | Not carried over: INDX Suite checks every pickup and park from per-tool values measured in the setup. |
 | An older file with only `seat_check_enabled` and `seat_min_force_g` | They are renamed to `home_check_seat` and `home_min_force_g`. |
 | Settings INDX Suite no longer reads | Move to a commented block at the end. |
 | Your docks, `T<n>` macros and your own options | Stay. |
 
 - **To see the changes first:** `python3 ~/INDX-Suite/tools/indx_migrate.py --dry-run ~/printer_data/config/indx/indx.cfg`
-- **After an update:** the INDX page's Repair (Settings, System, INDX updates) does the same, and restarts Klipper only when it is idle.
+- **After an update:** the INDX Suite interface's Repair (Settings, System, INDX updates) does the same, and restarts Klipper only when it is idle.
 
 ### Your PAUSE, RESUME and CANCEL_PRINT Macros
 

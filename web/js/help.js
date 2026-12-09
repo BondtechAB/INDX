@@ -1,4 +1,4 @@
-/* INDX page: Help tab. Problems, each with its steps: what the
+/* INDX Suite interface: Help tab. Problems, each with its steps: what the
  * printer can do runs from a button (the macros ask first when they move or
  * heat), what needs hands is said plainly. The printer's state, its last
  * error and the notifications pick the likely problems. Steps that measure
@@ -254,7 +254,7 @@
     ] }
   ];
   // commands that heat, move or reset a count without asking on the printer:
-  // their buttons get the page's second step
+  // their buttons get the interface's second step
   var NOASK = /INDX_CLEAN_TOOL|PRIME_CLEAN|INDX_PRIME_TEST|TOOL_Z_MEASURE|INDX_TOOL_INSPECTED|INDX_PREFLIGHT_SKIP|^M83/;
   var BY = {};
   SYMPTOMS.forEach(function (s) { BY[s.id] = s; });
@@ -646,7 +646,7 @@
   // klipper_extras/indx_report.py) and read from logs/indx_report.json. The
   // page only draws them: every number was counted there. A count is no
   // cause: a row opens the problem its message points to, nothing more.
-  var REP_AGAIN_MS = 10 * 60000;                        // the page asks for a fresh count this often at most
+  var REP_AGAIN_MS = 10 * 60000;                        // the interface asks for a fresh count this often at most
   var REP_PASTE = 1900;                                 // characters: one chat message
   var REP_TRIED = 700;                                  // of them, what was tried here at most
   var REP_RETRY_MS = 60000;                             // after a read that failed, or a count the printer stopped
@@ -703,7 +703,7 @@
     // a count the printer stopped because it got busy is asked for again, sooner
     var stopped = /got busy/.test(r.error || '');
     if ((repWant || stopped) && shown && idle && !r.busy && INDX.mr.connected && Date.now() - repAsked > (stopped ? REP_RETRY_MS : REP_AGAIN_MS)) {
-      // the page's own call, once for each time the tab is opened: quiet, and
+      // the interface's own call, once for each time the tab is opened: quiet, and
       // the printer makes none when it is busy or has a fresh one
       repWant = false;
       repAsked = Date.now();

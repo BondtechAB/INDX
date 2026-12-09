@@ -660,7 +660,7 @@
 
     <div class="card">
       <h2>Your Slicer</h2>
-      <p class="hint">What to set in the slicer for INDX, and the G-code to paste. <button type="button" class="more-btn" id="more-slc-intro" data-more-id="more-slc-intro" data-more-title="Your Slicer" aria-haspopup="dialog" aria-label="More information about Your Slicer" data-more-text="What to set in the slicer for INDX, and the G-code to paste. Values from this printer are filled in when the page is connected.">More information</button></p>
+      <p class="hint">What to set in the slicer for INDX, and the G-code to paste. <button type="button" class="more-btn" id="more-slc-intro" data-more-id="more-slc-intro" data-more-title="Your Slicer" aria-haspopup="dialog" aria-label="More information about Your Slicer" data-more-text="What to set in the slicer for INDX, and the G-code to paste. Values from this printer are filled in when the interface is connected.">More information</button></p>
       <div class="radios slc-pick" role="radiogroup" aria-labelledby="slc-pick-label">
         <span class="label" id="slc-pick-label">Slicer</span>
         <div id="slc-pick" class="slc-pick-row"></div>
@@ -876,7 +876,7 @@
         <label class="hc-row"><span>Every</span><input id="hc-hours" type="number" min="0" max="10000" step="10" inputmode="numeric"><span>print hours</span></label>
         <label class="hc-row"><span>Every</span><input id="hc-days" type="number" min="0" max="365" step="1" inputmode="numeric"><span>days</span></label>
       </div>
-      <p class="hint">Whichever comes first. 0 turns one off. <button type="button" class="more-btn" id="more-set-health-limits" data-more-id="more-set-health-limits" data-more-title="The Health Check limits" aria-haspopup="dialog" aria-label="More information about The Health Check limits" data-more-text="Whichever comes first. 0 turns one off. The printer counts tool changes and print hours (INDX_HEALTH, also on the LCD and KlipperScreen; print hours since INDX started counting them). This page counts the days. These are starting points: shared support logs will show what suits most machines, and the defaults will follow.">More information</button></p>
+      <p class="hint">Whichever comes first. 0 turns one off. <button type="button" class="more-btn" id="more-set-health-limits" data-more-id="more-set-health-limits" data-more-title="The Health Check limits" aria-haspopup="dialog" aria-label="More information about The Health Check limits" data-more-text="Whichever comes first. 0 turns one off. The printer counts tool changes and print hours (INDX_HEALTH, also on the LCD and KlipperScreen; print hours since INDX started counting them). This interface counts the days. These are starting points: shared support logs will show what suits most machines, and the defaults will follow.">More information</button></p>
       <p id="hc-last" role="status"></p>
       <div class="row"><button type="button" data-cmd="INDX_MACHINE_CHECKS">Machine checks</button><button type="button" data-cmd="INDX_CYCLE_TOOLS ROUNDS=1">Cycle every tool once</button><button type="button" id="hc-done">Mark as done</button></div>
     </section>
@@ -952,7 +952,7 @@
           <li>How far setup has come, and for each setup step that runs: how long it took and the errors it raised.</li>
           <li>Events: each Klipper start (Klipper and INDX versions), shutdowns with their message, error messages and INDX notifications, the same one at most every 10 minutes.</li>
           <li>Your feedback answers and notes (Settings, About, Feedback), with how the print ended, its length, tool changes and the last error.</li>
-          <li>The settings the print ran with, kept again only when something changes: the hardware sections of printer.cfg (steppers, drivers, extruder, heaters, load cell, scanner), the INDX settings and page overrides, the calibration (tool offsets, docks, trigger offset, machine checks), the load cell calibration, the Klipper version and which version of each INDX file.</li>
+          <li>The settings the print ran with, kept again only when something changes: the hardware sections of printer.cfg (steppers, drivers, extruder, heaters, load cell, scanner), the INDX settings and interface overrides, the calibration (tool offsets, docks, trigger offset, machine checks), the load cell calibration, the Klipper version and which version of each INDX file.</li>
           <li>Not kept: file names, what you print, tool names, MCU serial numbers, network settings, passwords or anything about you. A random code tells your printer's log apart.</li>
         </ul>
         <p class="hint">logs/indx_log.jsonl on the printer, one line per print, setup step or event, written when it ends. Over its size limit (2 MB, <code>log_max_kb</code> in [indx_clog]) it is condensed while the printer is idle: the newest 100 prints keep every detail, older ones keep their totals, the oldest are summed per month. A long print splits it into parts instead (the first and the newest stay), joined again after the print. The errors, stops and print starts are also copied to logs/indx_log_kept.jsonl, so they stay however long the print runs; the support bundle adds it, and clearing the log clears it.</p>
@@ -962,7 +962,7 @@
       <h2 id="set-conn-h">Connection to the Printer</h2>
       <label for="mr-url">Moonraker address</label>
       <input id="mr-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="mr-help">
-      <p id="mr-help" class="hint">Empty: this page's own address (served next to Mainsail or Fluidd). Or for example http://printer.local:7125 (Moonraker must then allow this page in cors_domains).</p>
+      <p id="mr-help" class="hint">Empty: this interface's own address (served next to Mainsail or Fluidd). Or for example http://printer.local:7125 (Moonraker must then allow this interface in cors_domains).</p>
       <label for="ui-url">Printer interface link</label>
       <input id="ui-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="ui-url-help">
       <p id="ui-url-help" class="hint">The button in the header. Empty: found by itself. <button type="button" class="more-btn" id="more-set-uibutton" data-more-id="more-set-uibutton" data-more-title="The interface button" aria-haspopup="dialog" aria-label="More information about the interface button" data-more-text="The button in the header. Empty: found by itself (Mainsail, Fluidd or OctoPrint at the printer's address). Or for example http://printer.local:81 for a second interface.">More information</button></p>
@@ -972,7 +972,7 @@
 
     <div class="set-section" id="sg-page" role="tabpanel" aria-labelledby="stab-page" hidden>
       <h2 class="set-group sr-only">This Page</h2>
-      <p class="hint set-group-note">How the INDX page looks on this device.</p>
+      <p class="hint set-group-note">How the INDX Suite interface looks on this device.</p>
     <div class="card">
       <h2>Look</h2>
       <div class="radios" role="radiogroup" aria-label="Color theme">
@@ -1007,7 +1007,7 @@
         <li><a href="https://www.bondtech.se/knowledge-base/" target="_blank" rel="noopener">Knowledge base ↗</a> and <a href="https://github.com/BondtechAB" target="_blank" rel="noopener">Bondtech on GitHub ↗</a>.</li>
       </ul>
       <p class="hint about-social">Bondtech elsewhere: <a href="https://www.youtube.com/@bondtechab" target="_blank" rel="noopener">YouTube</a> · <a href="https://www.instagram.com/bondtech3d" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.facebook.com/bondtech3D" target="_blank" rel="noopener">Facebook</a> · <a href="https://www.linkedin.com/company/bondtech-ab" target="_blank" rel="noopener">LinkedIn</a></p>
-      <p>This page talks only to Moonraker and the camera stream. <button type="button" class="more-btn" id="more-set-about" data-more-id="more-set-about" data-more-title="About this page" aria-haspopup="dialog" aria-label="More information about about this page" data-more-text="This page talks only to Moonraker and the camera stream. Camera settings are stored in Moonraker's database (namespace indx). The Moonraker address, the theme, the Settings level and the slicer you picked stay in this browser only.">More information</button></p>
+      <p>This interface talks only to Moonraker and the camera stream. <button type="button" class="more-btn" id="more-set-about" data-more-id="more-set-about" data-more-title="About this interface" aria-haspopup="dialog" aria-label="More information about about this interface" data-more-text="This interface talks only to Moonraker and the camera stream. Camera settings are stored in Moonraker's database (namespace indx). The Moonraker address, the theme, the Settings level and the slicer you picked stay in this browser only.">More information</button></p>
     </div>
     <section class="card" id="fb-card" aria-labelledby="fb-h">
       <h2 id="fb-h">Feedback (Beta)</h2>
@@ -1040,9 +1040,9 @@
       <ul class="about-links credits-list">
         <li><a href="https://github.com/Klipper3d/klipper" target="_blank" rel="noopener"><strong>Klipper</strong> ↗</a>: Kevin O'Connor and contributors. The firmware INDX runs in, its load cell probe included.</li>
         <li><a href="https://github.com/KalicoCrew/kalico" target="_blank" rel="noopener"><strong>Kalico</strong> ↗</a>: the Klipper fork INDX also runs on.</li>
-        <li><a href="https://github.com/Arksine/moonraker" target="_blank" rel="noopener"><strong>Moonraker</strong> ↗</a>: Eric Callahan (Arksine). The API this page talks to, and the update manager behind INDX updates.</li>
+        <li><a href="https://github.com/Arksine/moonraker" target="_blank" rel="noopener"><strong>Moonraker</strong> ↗</a>: Eric Callahan (Arksine). The API this interface talks to, and the update manager behind INDX updates.</li>
         <li><a href="https://github.com/KlipperScreen/KlipperScreen" target="_blank" rel="noopener"><strong>KlipperScreen</strong> ↗</a>: the touch screen interface the INDX menu sits in.</li>
-        <li><a href="https://github.com/mainsail-crew/mainsail" target="_blank" rel="noopener"><strong>Mainsail</strong> ↗</a> and <a href="https://github.com/fluidd-core/fluidd" target="_blank" rel="noopener"><strong>Fluidd</strong> ↗</a>: the web interfaces this page is served next to.</li>
+        <li><a href="https://github.com/mainsail-crew/mainsail" target="_blank" rel="noopener"><strong>Mainsail</strong> ↗</a> and <a href="https://github.com/fluidd-core/fluidd" target="_blank" rel="noopener"><strong>Fluidd</strong> ↗</a>: the web interfaces this interface is served next to.</li>
       </ul>
       <p class="hint">Klipper, Kalico, Moonraker, Mainsail and Fluidd are GPLv3, KlipperScreen is AGPLv3. The INDX modules that run inside Klipper and Moonraker are GPLv3 as well.</p>
     </section>

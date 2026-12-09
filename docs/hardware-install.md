@@ -180,11 +180,11 @@ Set both switches to **CAN** if you use RRF. Set both to **USB** if you use Klip
 
 *Switch set to USB mode.*
 
-INDX Suite's toolhead firmware update on the INDX page works over USB only: with the board on CAN it says so and does not flash ([flashing.md](flashing.md)).
+INDX Suite's toolhead firmware update in the INDX Suite interface works over USB only: with the board on CAN it says so and does not flash ([flashing.md](flashing.md)).
 
 ## 4. Flash the Bondtech INDX PCB
 
-The Bondtech INDX PCB needs the right firmware before the Smart Head can talk to the printer. The board is flashed in place, wired as in step 3 and with the printer switched on. On Kalico and Klipper the first flash is by hand over SSH; the INDX page only updates a board that already runs Klipper firmware. How, for Kalico, Klipper and RRF: [flashing.md](flashing.md).
+The Bondtech INDX PCB needs the right firmware before the Smart Head can talk to the printer. The board is flashed in place, wired as in step 3 and with the printer switched on. On Kalico and Klipper the first flash is by hand over SSH; the INDX Suite interface only updates a board that already runs Klipper firmware. How, for Kalico, Klipper and RRF: [flashing.md](flashing.md).
 
 ## 5. Load Passive Tools Into the Dock
 

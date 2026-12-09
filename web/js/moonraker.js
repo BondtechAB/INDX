@@ -1,5 +1,5 @@
-/* INDX page: a small Moonraker JSON-RPC client over the websocket.
- * Talks to Moonraker only. Base URL: empty = the page's own origin (the
+/* INDX Suite interface: a small Moonraker JSON-RPC client over the websocket.
+ * Talks to Moonraker only. Base URL: empty = the interface's own origin (the
  * nginx that serves Mainsail or Fluidd proxies /websocket), or a URL such
  * as http://printer.local:7125.
  */
@@ -93,7 +93,7 @@
     this.timer = setTimeout(function () { if (!self.closedByUser) self.connect(); }, t);
   };
 
-  // Try again now instead of at the next timer (the page is visible again,
+  // Try again now instead of at the next timer (the interface is visible again,
   // the network is back). Nothing when a socket is open or opening.
   Moonraker.prototype.reconnectNow = function () {
     if (this.closedByUser || (this.ws && this.ws.readyState <= 1)) return;
@@ -154,7 +154,7 @@
   // Moonraker answers a get_item for a key (or a namespace) that does not
   // exist with an error and logs it, so the namespace is listed and read
   // whole instead: a clean install leaves no error in moonraker.log. Calls
-  // made together (the page connecting) share one read.
+  // made together (the interface connecting) share one read.
   Moonraker.prototype.dbAll = function () {
     var self = this;
     if (this.dbRead) return this.dbRead;

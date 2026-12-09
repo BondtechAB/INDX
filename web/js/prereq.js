@@ -1,7 +1,7 @@
-/* INDX page, Setup tab: the prerequisites a person ticks before three setup
+/* INDX Suite interface, Setup tab: the prerequisites a person ticks before three setup
  * steps can start here [EL-UI-042]: the tool change test, the heater model
  * and the hot clean. Each list comes from the step's needs (and what it
- * moves) in _INDX_STEPS. The ticks live in this page only and are gone on
+ * moves) in _INDX_STEPS. The ticks live in this interface only and are gone on
  * the next load: nothing is saved, nothing is sent. The console, the dialogs
  * and KlipperScreen are not gated. No DOM here: app.js draws the boxes, the
  * tests run this in Node (test/prereq.test.js).
@@ -26,7 +26,7 @@
   }
   // the step's start button: the printer ready and every box ticked
   function canStart(key, ready, ticks) { return !!ready && allTicked(key, ticks); }
-  // one box ticked or cleared (ticks: { key: [bool] }, kept by the page)
+  // one box ticked or cleared (ticks: { key: [bool] }, kept by the interface)
   function tick(ticks, key, i, on) {
     if (!gated(key) || i < 0 || i >= LIST[key].length) return ticks;
     var t = ticks[key] || (ticks[key] = []);

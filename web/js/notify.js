@@ -1,4 +1,4 @@
-/* INDX page: notifications. Everything that needs the user's attention, in
+/* INDX Suite interface: notifications. Everything that needs the user's attention, in
  * one list behind the bell in the header, each with the action that deals
  * with it. The tab where that action lives carries a count. A notification
  * goes away by itself when its cause is gone; the ones that are only news

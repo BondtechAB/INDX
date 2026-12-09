@@ -20,14 +20,14 @@
 #   info: color or temperature far off
 #
 # NOTIFICATIONS: INDX_NOTIFY TITLE= MSG= [LEVEL=info|warn|stop] keeps the
-# last 20 for the INDX page (its bell), sends them to Mobileraker (MR_NOTIFY)
+# last 20 for the INDX Suite interface (its bell), sends them to Mobileraker (MR_NOTIFY)
 # when it is installed and to Moonraker's notifier (remote method notify:
 # Telegram, Discord, ntfy and the rest of Apprise) when that is configured.
 # Each one is also an event in the INDX log ([indx_clog]).
 #
 #   [indx_preflight]
 #   #mode: stop                  stop, warn or off (INDX_PREFLIGHT_MODE MODE=
-#                                SAVE=1 keeps a choice made on the page)
+#                                SAVE=1 keeps a choice made in the interface)
 #   #moonraker: http://127.0.0.1:7125
 #   #filament_margin: 1.10       spool must hold this much more than the file needs
 #
@@ -217,7 +217,7 @@ class IndxPreflight:
         gcode.register_command("INDX_PREFLIGHT", self.cmd_PREFLIGHT, desc="Check the file against the tools before the print heats (put it first in PRINT_START)")
         gcode.register_command("INDX_PREFLIGHT_SKIP", self.cmd_SKIP, desc="Let the next print through the preflight once")
         gcode.register_command("INDX_PREFLIGHT_MODE", self.cmd_MODE, desc="Preflight: MODE=stop|warn|off, SAVE=1 keeps it")
-        gcode.register_command("INDX_NOTIFY", self.cmd_NOTIFY, desc="A notification for the INDX page, Mobileraker and Moonraker's notifier: TITLE= MSG= LEVEL=")
+        gcode.register_command("INDX_NOTIFY", self.cmd_NOTIFY, desc="A notification for the INDX Suite interface, Mobileraker and Moonraker's notifier: TITLE= MSG= LEVEL=")
 
     def _ready(self):
         sv = self.printer.lookup_object("save_variables", None)
@@ -446,7 +446,7 @@ class IndxPreflight:
             # The print ends here (in the file, or cancelled when the print
             # start runs from a dialog), so the way on is a new start, never
             # a RESUME: the file is past its print start line [EL-PRI-064]
-            raise gcmd.error("INDX preflight stopped the print before heating: %s. The print does not go on: fix it on the INDX page and start the print again. "
+            raise gcmd.error("INDX preflight stopped the print before heating: %s. The print does not go on: fix it in the INDX Suite interface and start the print again. "
                              "Or run INDX_PREFLIGHT_SKIP and start the print again to let it through once." % "; ".join(i["text"] for i in hard))
 
     def cmd_SKIP(self, gcmd):
@@ -464,7 +464,7 @@ class IndxPreflight:
 
     # ---- notifications ----
     def _notify(self, level, title, msg, page=True):
-        # page=False: the INDX page shows the cause on its own (a clog
+        # page=False: the INDX Suite interface shows the cause on its own (a clog
         # finding, which belongs to its print): not kept for its bell [EL-CLOG-024]
         if page:
             self.notices = (self.notices + [{"at": round(time.time(), 1), "level": level, "title": title[:120], "msg": msg[:400]}])[-20:]

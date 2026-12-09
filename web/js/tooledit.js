@@ -1,4 +1,4 @@
-/* INDX page: what can be edited for one tool in a dock, in one place [EL-UI-032].
+/* INDX Suite interface: what can be edited for one tool in a dock, in one place [EL-UI-032].
  * Two editors use it: the Tools tab (Tool properties, use.js) and Settings,
  * Machine, Tool library (toolmgr.js). Each keeps its own layout; the field
  * list, what each field accepts and the commands a change sends are here, so
@@ -80,7 +80,7 @@
   var OFFSET_NOTE = 'A typed-in offset replaces the measured one and is marked Manual. Saving it takes the tool off the list to measure again: a quick check is still worth it.';
   var REF_NOTE = 'reference: every offset is measured against it';
 
-  // the page's state as the editors read it
+  // the interface's state as the editors read it
   function ctx() {
     var I = window.INDX, th = (I.state || {}).toolhead || {};
     return {

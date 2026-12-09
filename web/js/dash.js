@@ -1,4 +1,4 @@
-/* INDX page: At a glance, the top of the Tools tab. One line per question,
+/* INDX Suite interface: At a glance, the top of the Tools tab. One line per question,
  * each taking its color from the same rules as the notifications and
  * opening the place where it is dealt with. Printer, Head and Calibration
  * always show; Attention, Setup, Upkeep and System only when they have

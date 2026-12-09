@@ -1,4 +1,4 @@
-/* INDX page: printer settings on the Settings tab.
+/* INDX Suite interface: printer settings on the Settings tab.
  * Each setting is changed with INDX_SETTING (the macro checks type and
  * range, saves it at once and keeps it across restarts in variables.cfg);
  * indx.cfg stays the default, and Reset goes back to it. Values that Setup
@@ -117,7 +117,7 @@
       { x: 1, m: 'TOOL_POSITIONS', v: 'home_check_seat', t: 'bool', label: 'Check the tool is seated before Z homing', ap: 'homing' },
       { x: 1, m: 'INDX_CAL_HOMING', v: 'samples', t: 'int', min: 3, max: 30, step: 1, unit: 'touches', label: 'Endstop accuracy check: touches per axis' }
     ] },
-    { group: 'Load cell', note: 'The seat check rates each pickup with these.', credit: 'The load cell probe comes from Klipper and Kalico (Settings, Credits).', subs: [{ at: 'TOOL_POSITIONS.seat_ref_min_g', text: 'Shown on the page, not limits', note: 'Display only. These four set the load cell rating the page and INDX_STATUS show. The checks use Least force that counts as a tool on the head.' }], items: [
+    { group: 'Load cell', note: 'The seat check rates each pickup with these.', credit: 'The load cell probe comes from Klipper and Kalico (Settings, Credits).', subs: [{ at: 'TOOL_POSITIONS.seat_ref_min_g', text: 'Shown in the interface, not limits', note: 'Display only. These four set the load cell rating the interface and INDX_STATUS show. The checks use Least force that counts as a tool on the head.' }], items: [
       { x: 1, m: 'TOOL_POSITIONS', v: 'home_min_force_g', t: 'num', min: 100, max: 6000, step: 10, unit: 'g', label: 'Least force that counts as a tool on the head', ap: 'tc', dep: { m: 'TOOL_POSITIONS', v: 'home_check_seat' } },
       { x: 1, m: 'TOOL_POSITIONS', v: 'lc_stick_g', t: 'num', min: 0, max: 500, step: 5, unit: 'g', label: 'Load cell stick allowance', help: 'How far the load cell can stay shifted for many tool changes after a load. Added to the checks that compare with a learned history (ooze stopper park check, wear trends). 140 g is the median 99th percentile shift measured at parks across printers. The seat check and the park check floor keep their own fixed 80 g. The support log records the real shift as stick_g.', short: 'How far the load cell can stay shifted for many tool changes after a load.', ap: 'tc' },
       { x: 1, m: 'TOOL_POSITIONS', v: 'seat_ref_min_g', t: 'num', min: 100, max: 6000, step: 10, unit: 'g', label: 'Usual seated force, from', ap: 'now' },
@@ -140,7 +140,7 @@
     ] }
   ];
   // Every setting is read back from its macro's variables (current, below),
-  // and a row can depend on another one (when): the page has to watch each of
+  // and a row can depend on another one (when): the interface has to watch each of
   // them, or the control stays empty whatever is saved. [EL-UI-031]
   SETTINGS.forEach(function (g) {
     g.items.forEach(function (it) {
@@ -451,7 +451,7 @@
     saveBtn.addEventListener('click', saveAll);
     var resetAll = document.createElement('button'); resetAll.type = 'button'; resetAll.textContent = 'Reset all to indx.cfg';
     resetAll.dataset.confirmTitle = 'Reset every printer setting?';
-    resetAll.dataset.confirmText = 'Every setting changed on this page goes back to what indx.cfg says. Your changes are not kept anywhere, so note any you want to set again. Measured offsets and calibration are not touched.';
+    resetAll.dataset.confirmText = 'Every setting changed in this interface goes back to what indx.cfg says. Your changes are not kept anywhere, so note any you want to set again. Measured offsets and calibration are not touched.';
     resetAll.dataset.confirmOk = 'Reset all';
     // it would reset the locked settings too
     resetAll.setAttribute('data-plock', 'always');
@@ -810,7 +810,7 @@
       x.save.addEventListener('click', function () { extSaveAll(x); });
       var resetAll = document.createElement('button'); resetAll.type = 'button'; resetAll.textContent = 'Reset all to default';
       resetAll.dataset.confirmTitle = 'Reset every ' + label + ' setting?';
-      resetAll.dataset.confirmText = 'Every ' + label + ' setting changed on this page goes back to the extension’s config. The other settings are not touched.';
+      resetAll.dataset.confirmText = 'Every ' + label + ' setting changed in this interface goes back to the extension’s config. The other settings are not touched.';
       resetAll.dataset.confirmOk = 'Reset all';
       INDX.confirmClick(resetAll, function () {
         var cmds = x.rows.filter(function (r) { return extOverridden(r.it); }).map(function (r) { return 'INDX_SETTING MACRO=' + r.it.m + ' VAR=' + r.it.v + ' RESET=1'; });

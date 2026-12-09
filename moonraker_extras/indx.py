@@ -1,6 +1,6 @@
 # INDX in Moonraker: the toolboard firmware and INDX's own updates.
 #
-# UPDATES: INDX (this repository: the page, the macros, the Klipper modules
+# UPDATES: INDX (this repository: the interface, the macros, the Klipper modules
 # and this component) updates through Moonraker's update manager as a git
 # repository. GET /server/indx/update/status says whether INDX is a git
 # checkout, its version, whether [update_manager indx] is set up and whether
@@ -28,7 +28,7 @@
 # on USB (exactly one /dev/serial/by-id/usb-Bondtech_INDX*, the one
 # [mcu indxmcu] uses), and passwordless sudo (Klipper's flasher runs
 # sudo dfu-util, and creates /dev/serial/by-path when missing). GET /server/indx/flash/check says whether all of that holds and why
-# not; the INDX page only shows the firmware card when it does (a Sovol SV08
+# not; the INDX Suite interface only shows the firmware card when it does (a Sovol SV08
 # with an INDX head qualifies like a Voron).
 #
 #   [indx]
@@ -525,10 +525,10 @@ class Indx:
                   "icon": "M7,2H17V8H19V13H16.5L13,17H11L7.5,13H5V8H7V2M10,22H2V20H10A1,1 0 0,0 11,19V18H13V19A3,3 0 0,1 10,22Z"}
 
     def _register_web(self):
-        """Serve the INDX page (web/) at /server/indx/web/ through Moonraker.
+        """Serve the INDX Suite interface (web/) at /server/indx/web/ through Moonraker.
 
         Every stock Mainsail and Fluidd nginx setup already passes /server/ to
-        Moonraker, so the page needs no nginx change. Moonraker's own
+        Moonraker, so the interface needs no nginx change. Moonraker's own
         register_static_file_handler marks files as downloads (Content-
         Disposition: attachment); its AuthorizedFileHandler underneath serves
         them as pages and keeps Moonraker's authorization (trusted clients,
@@ -549,7 +549,7 @@ class Indx:
                 "%s%s(.*)" % (prefix, self.WEB_HREF), IndxPageHandler,
                 {"path": str(web), "default_filename": "index.html"})
         except Exception:
-            logging.exception("indx: could not serve the INDX page at %s", self.WEB_HREF)
+            logging.exception("indx: could not serve the INDX Suite interface at %s", self.WEB_HREF)
 
     # The INDX dashboard card: an "iframe" webcam named INDX showing
     # web/card.html. Mainsail (2.19+) and Fluidd show iframe webcams in their

@@ -1,4 +1,4 @@
-/* INDX page. Bondtech brand: Rich Black canvas, Bondtech Red for the brand
+/* INDX Suite interface. Bondtech brand: Rich Black canvas, Bondtech Red for the brand
  * rule and primary actions, Fire Orange as the one small accent, Titillium
  * Web (shipped in web/fonts, OFL; the printer may be offline, so no CDN).
  * Every text and control pair is checked in web/test/contrast.test.js
@@ -151,7 +151,7 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible) { outline: no
 }
 .logo { height: 2.75rem; width: auto; display: block; }
 /* "SUITE" beside the logo, centered in the bar like the connection dot on
-   the right: the page exists only with the full install */
+   the right: the interface exists only with the full install */
 .brand { display: flex; align-items: center; gap: 0.6rem; }
 .suite-word { color: var(--band-text); font-weight: 600; font-size: 1.2rem; letter-spacing: 0.2em; text-transform: uppercase; line-height: 1; }
 .conn { margin: 0; color: var(--band-muted); font-size: 0.95rem; }
@@ -165,7 +165,7 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible) { outline: no
 .offline-bar { margin: 0; padding: 0.6rem 1rem; border: 2px solid var(--redo); border-radius: 6px; font-weight: 600; }
 #offline { border-width: 0 0 2px; border-radius: 0; background: var(--surface); position: sticky; top: 0; z-index: 5; }
 #prompt-offline { margin: 0 0 0.75rem; }
-/* [EL-UI-042] The top bar and the status line stay in view while the page
+/* [EL-UI-042] The top bar and the status line stay in view while the interface
    scrolls, with the offline bar and the notification and support bundle
    panels between them (a long panel scrolls inside); the tabs scroll with the
    page. --top-h (js/app.js) keeps a jump to a card clear of it. Below the
@@ -659,7 +659,7 @@ dialog::backdrop { background: var(--backdrop); }
 .pbtn.warning { border: 2px solid var(--redo); }
 .pbtn.error::before { content: "Careful: "; font-weight: 700; color: var(--stop); }
 
-/* The camera XY dialogs on this page (camera.js dlgBuild): the Camera tab's
+/* The camera XY dialogs in this interface (camera.js dlgBuild): the Camera tab's
    view moved in, the automatic run first, then a jog pad by hand */
 #prompt-cam { margin: 0.5rem 0; }
 /* the Camera tab's orange arrows stay on the image (they step by the
@@ -956,7 +956,7 @@ body.has-save-float main { padding-bottom: 5.5rem; }
 .linkish { background: none; border: none; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
 .help-ticket-text { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; margin: 0.5rem 0; }
 
-/* the page's own confirmation dialog */
+/* the interface's own confirmation dialog */
 .confirm-dlg { max-width: min(32rem, calc(100vw - 2rem)); }
 .confirm-dlg p { line-height: 1.5; }
 

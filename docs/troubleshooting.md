@@ -2,7 +2,11 @@
 
 The stop messages that come with a table of what to do, and the print start and cancel cases, each under a heading that names the situation, in the order you meet them: after the print start, at a pickup, at a park, at G28, and when you cancel.
 
-The INDX page's Help tab is a guided troubleshooter for 22 problems; a pasted error message finds the right one. Below are the cases it does not walk through. For a message that may be normal in this beta, see [docs/beta-known-issues.md](beta-known-issues.md).
+The Help tab of the INDX Suite interface, What Is Wrong?, is a guided troubleshooter for 22 problems; a pasted error message finds the right one.
+
+![The Help tab's What Is Wrong? card: a box "Describe it, or paste an error message", a Tool choice from T0 to T3 with each tool's name and the button Stop the calibration, heater off; below, the first problems of the list, such as Little or nothing comes out of the nozzle and Oozing, strings or blobs at tool changes.](img/page-help.png)
+
+*The top of the Help tab. Pick a problem or paste the message.* Below are the cases it does not walk through. For a message that may be normal in this beta, see [docs/beta-known-issues.md](beta-known-issues.md).
 
 Problems with the hardware, the connection to the INDX board and the first setup (a board that does not connect, the extruder direction, a nozzle that does not heat, a jam) are in [troubleshooting-hardware.md](troubleshooting-hardware.md).
 
@@ -272,7 +276,7 @@ A macro of your own that Klipper reads before INDX's is the other way round: IND
 
 The check goes by INDX's record only. A tool recorded empty that still has filament in it is not caught: look at the tool before you load it.
 
-**"LOAD_FILAMENT: stopped by INDX_STOP ..."** `INDX_STOP` came while the load ran (the full install; the INDX page's Stop the calibration, heater off sends it). The message says where the load was and what was fed. The tool stays on the head, the heater is off and no material is recorded for it.
+**"LOAD_FILAMENT: stopped by INDX_STOP ..."** `INDX_STOP` came while the load ran (the full install; the INDX Suite interface's Stop the calibration, heater off sends it). The message says where the load was and what was fed. The tool stays on the head, the heater is off and no material is recorded for it.
 
 - Stopped after the pickup or in the heat-up: nothing was fed into the nozzle (the gears may hold the first few mm). Load again when you are ready.
 - Stopped in the feed: the extruder ran on for a few seconds. That is the feed Klipper had already planned when the stop came, which INDX cannot take back; no more was added. The filament is somewhere between the gears and the nozzle: `INDX_UNLOAD TOOL=<n>` takes it out, or `INDX_LOAD TOOL=<n>` loads again.
@@ -280,7 +284,7 @@ The check goes by INDX's record only. A tool recorded empty that still has filam
 
 **"INDX_LOAD_ALL: stopped by INDX_STOP before the load of T<n>."** The tools loaded before it stay loaded. Nothing moved for T<n> and the tools after it: load them again with `INDX_LOAD_ALL` or one at a time.
 
-**The stop did nothing until the load was over.** It was sent from the printer's own LCD menu (it waits there; the console, the INDX page and screens reach the load), a print was running or paused (`INDX_STOP` is not for prints: use Cancel), or the printer runs INDX Macros. For a stop that must act at once whatever runs, use Emergency stop (M112): afterwards the printer needs `FIRMWARE_RESTART` and homing.
+**The stop did nothing until the load was over.** It was sent from the printer's own LCD menu (it waits there; the console, the INDX Suite interface and screens reach the load), a print was running or paused (`INDX_STOP` is not for prints: use Cancel), or the printer runs INDX Macros. For a stop that must act at once whatever runs, use Emergency stop (M112): afterwards the printer needs `FIRMWARE_RESTART` and homing.
 
 ## Cancel Does Not Stop the Print
 

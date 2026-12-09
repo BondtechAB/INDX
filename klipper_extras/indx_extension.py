@@ -30,7 +30,7 @@
 #                               #   and calls INDX_SET_TEMP (indx_api.py registers them otherwise)
 #   spoolman_link: on           # off: INDX never sets Spoolman's active spool, the manager does
 #   settings_macro: _MY_MACRO   # optional: the gcode_macro whose variables the settings below change
-#   settings_tab: My extension  #   its card title in the INDX page's Settings, Extensions (default: the name, prettified)
+#   settings_tab: My extension  #   its card title in the INDX Suite interface's Settings, Extensions (default: the name, prettified)
 #   settings_note: ...          #   optional: one short line the tab shows under its title, for
 #                               #   example where the extension comes from and its credits
 #   setting_<var>: <label> | <type> | <min> | <max> | <help>
@@ -91,7 +91,7 @@ def parse_settings(config, name):
     """The settings an extension declares (settings_macro, settings_tab,
     setting_<var>), checked against its macro's configured variables. Returns
     (macro, tab, [setting dicts]); macro None without settings."""
-    opts = list(config.get_prefix_options("setting_"))   # in the order written (the page keeps it)
+    opts = list(config.get_prefix_options("setting_"))   # in the order written (the interface keeps it)
     macro = config.get("settings_macro", None)
     tab = config.get("settings_tab", None)
     note = config.get("settings_note", None)
@@ -232,7 +232,7 @@ class IndxExtension:
                 "INDX extension %s asks for the role %s: this INDX has no such role yet, it runs as a plain extension" % (self.name, self.role))
         if self.hooks and self.api_obj is None:
             self.printer.lookup_object("gcode").respond_info(
-                "INDX extension %s registers event hooks (%s), but INDX's indx_api module is not loaded, so they do not run: repair the INDX install (INDX page, Updates)" % (self.name, ", ".join(sorted(self.hooks))))
+                "INDX extension %s registers event hooks (%s), but INDX's indx_api module is not loaded, so they do not run: repair the INDX install (INDX Suite interface, Updates)" % (self.name, ", ".join(sorted(self.hooks))))
         if self.old_api:
             self.printer.lookup_object("gcode").respond_info(
                 "INDX extension %s was written for API %d, INDX has API %d: check it is still current" % (self.name, self.api, API))

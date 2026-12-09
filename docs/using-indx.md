@@ -17,7 +17,7 @@ Load by detection: INDX feeds until the filament reaches the melt zone, then pri
 
 | Where the tool is | How |
 |---|---|
-| In its dock, several tools at once (recommended) | Push the filament into each tool until it stops at the extruder gears, not past them, then `INDX_LOAD_ALL` (or Load several tools on the Filament card of the INDX page). See [Several Tools at Once](../README.md#several-tools-at-once). |
+| In its dock, several tools at once (recommended) | Push the filament into each tool until it stops at the extruder gears, not past them, then `INDX_LOAD_ALL` (or Load Several Tools on the Filament card of the INDX Suite interface). See [Several Tools at Once](../README.md#several-tools-at-once). |
 | On the head, one tool | `INDX_LOAD TOOL=<n>`: INDX picks the tool up first, then asks you to push the filament in. See [One Tool at a Time](../README.md#one-tool-at-a-time). |
 | Off the printer, on the bench | Load it by hand, put it in its dock, then record what is in it: `INDX_SET_MATERIAL TOOL=<n> TYPE=<material>` (or Tool properties on the Tools tab). A tool with filament at its gears that INDX has recorded empty can stop its pickup with an over-force stop ([A Pickup Fails the Seat Check](troubleshooting.md#a-pickup-fails-the-seat-check)). Filament cold in its nozzle makes the next pickup lock short of the release; that is normal ([Frozen Pickups Are Normal](beta-known-issues.md#frozen-pickups-are-normal)). |
 
@@ -25,13 +25,13 @@ Your printer, the spool positions and what you prefer decide which suits you.
 
 `LOAD_FILAMENT TOOL=<n> TYPE=<material>` is the load underneath: it picks the tool up, records the filament for the heater safety model, heats, feeds and primes. `TEMP=` overrides the preset temperature; `MEASURE=1` measures the filament's heat capacity while loading instead of taking the preset's; it is applied at once and recorded for that tool, with no `SAVE_CONFIG` ([Filament Heat Capacity](first-startup.md#filament-heat-capacity)). It needs a heater model (the setup measures it, `INDX_CAL_HEATER`).
 
-A material without a preset (PVA, BVOH, HIPS and others) loads with its temperature given: `LOAD_FILAMENT TOOL=<n> TYPE=PVA TEMP=<C>` (or `INDX_LOAD` the same way). The tool then carries that material for the print check. What a preset would add is assumed, and the console says so: for the heater safety model the density and heat capacity of the preset that takes the least heat (so the model never expects the nozzle cooler than for a known material), the default tip forming and feed speed, and the PLA purge length at the prime bucket. Add `MEASURE=1` to measure its heat capacity instead. To pick it on the INDX page before a tool carries it, or for values of its own, add it as a preset (Settings, or `INDX_FILAMENT_PRESET NAME=PVA TEMP= DENSITY= HC=`). <!-- EL-CAL-024 -->
+A material without a preset (PVA, BVOH, HIPS and others) loads with its temperature given: `LOAD_FILAMENT TOOL=<n> TYPE=PVA TEMP=<C>` (or `INDX_LOAD` the same way). The tool then carries that material for the print check. What a preset would add is assumed, and the console says so: for the heater safety model the density and heat capacity of the preset that takes the least heat (so the model never expects the nozzle cooler than for a known material), the default tip forming and feed speed, and the PLA purge length at the prime bucket. Add `MEASURE=1` to measure its heat capacity instead. To pick it in the INDX Suite interface before a tool carries it, or for values of its own, add it as a preset (Settings, or `INDX_FILAMENT_PRESET NAME=PVA TEMP= DENSITY= HC=`). <!-- EL-CAL-024 -->
 
 `INDX_LOAD` and the other loads run that load through an inner macro of INDX's own, so a `LOAD_FILAMENT` macro in your `printer.cfg` does not replace them ([A Macro of Your Own Has an INDX Macro's Name](troubleshooting.md#a-macro-of-your-own-has-an-indx-macros-name)).
 
 **A tool that already holds filament.** A load is for an empty tool. When the tool has a material recorded, `INDX_LOAD` asks before anything moves: **Unload T<n> first**, or **Load anyway** when that filament is out already (pulled out by hand) or ran out and the new one is pushed in behind it. `LOAD_FILAMENT` refuses such a tool with "a load is for an empty tool" and loads it with `RELOAD=1`; `MEASURE=1` is not refused. Load several tools names those tools in its dialog before it starts. INDX goes by what is recorded, not by what is in the tool: a tool recorded empty that has filament in it is loaded as an empty one. <!-- EL-SET-096 -->
 
-**Stopping a load.** With the full install, `INDX_STOP` (Stop the calibration, heater off on the INDX page) ends a load that is running. Where it ends depends on how far the load is:
+**Stopping a load.** With the full install, `INDX_STOP` (Stop the calibration, heater off in the INDX Suite interface) ends a load that is running. Where it ends depends on how far the load is:
 
 | The load is | What a stop does |
 |---|---|
@@ -40,11 +40,11 @@ A material without a preset (PVA, BVOH, HIPS and others) loads with its temperat
 | Feeding | No more filament is planned. The feed Klipper had already planned still runs, a few seconds, and the console says how much at most. The filament is then somewhere between the gears and the nozzle. |
 | Forming the tip (the filament is in) | The load finishes, with its filament recorded. In Load several tools the run ends there, before the next tool's pickup. |
 
-A load that was ended leaves the tool on the head with no material recorded, and the heater goes off as `INDX_STOP` runs. After a stop in the feed, `INDX_UNLOAD TOOL=<n>` takes the filament out and `INDX_LOAD TOOL=<n>` loads again. The stop has to come from the console, the INDX page or a screen. Sent from the printer's own LCD menu, or with INDX Macros, it waits until the load is over, as any command does. In a print or a pause `INDX_STOP` ends nothing: use Cancel. Emergency stop halts Klipper at once. See [A Load Was Stopped or Refused](troubleshooting.md#a-load-was-stopped-or-refused).
+A load that was ended leaves the tool on the head with no material recorded, and the heater goes off as `INDX_STOP` runs. After a stop in the feed, `INDX_UNLOAD TOOL=<n>` takes the filament out and `INDX_LOAD TOOL=<n>` loads again. The stop has to come from the console, the INDX Suite interface or a screen. Sent from the printer's own LCD menu, or with INDX Macros, it waits until the load is over, as any command does. In a print or a pause `INDX_STOP` ends nothing: use Cancel. Emergency stop halts Klipper at once. See [A Load Was Stopped or Refused](troubleshooting.md#a-load-was-stopped-or-refused).
 
-The built-in materials are `PLA`, `PETG`, `ABS`, `ASA`, `PA`, `PC` and `TPU`. `INDX_FILAMENT_PRESET` adds or changes one (temperature, density, heat capacity, the load feed speed and the tip forming values), and keeps it across updates with the other page settings. `TPU` feeds at 2 mm/s so the soft filament does not buckle; change it with `INDX_FILAMENT_PRESET NAME=TPU SPEED=<mm/s>`.
+The built-in materials are `PLA`, `PETG`, `ABS`, `ASA`, `PA`, `PC` and `TPU`. `INDX_FILAMENT_PRESET` adds or changes one (temperature, density, heat capacity, the load feed speed and the tip forming values), and keeps it across updates with the other interface settings. `TPU` feeds at 2 mm/s so the soft filament does not buckle; change it with `INDX_FILAMENT_PRESET NAME=TPU SPEED=<mm/s>`.
 
-**Unloading.** `INDX_UNLOAD TOOL=<n>` picks the tool up, heats it over its purge lane slot, forms the tip and pulls the filament out of the gears, heater off; then you pull it out by hand. `INDX_UNLOAD TOOLS=all` (or `TOOLS=1,3`) does every tool with filament recorded, one after the other, after one question: once you have pulled a tool's filament out, its dialog's button starts the next one, with the count so far ("T3 unloaded, 2 of 3"). Stop here, or `INDX_STOP`, ends it; the tools not reached stay loaded. On the INDX page: Unload all on the Filament card, shown with two or more tools loaded, and Unload marked tools beside Load marked tools, which unloads only the tools you marked. <!-- EL-SET-079 -->
+**Unloading.** `INDX_UNLOAD TOOL=<n>` picks the tool up, heats it over its purge lane slot, forms the tip and pulls the filament out of the gears, heater off; then you pull it out by hand. `INDX_UNLOAD TOOLS=all` (or `TOOLS=1,3`) does every tool with filament recorded, one after the other, after one question: once you have pulled a tool's filament out, its dialog's button starts the next one, with the count so far ("T3 unloaded, 2 of 3"). Stop here, or `INDX_STOP`, ends it; the tools not reached stay loaded. In the INDX Suite interface: Unload all on the Filament card, shown with two or more tools loaded, and Unload marked tools beside Load marked tools, which unloads only the tools you marked. <!-- EL-SET-079 -->
 
 ## The Filament Path
 
@@ -69,6 +69,12 @@ T1  ; change to tool 1
 PARK_TOOL  ; park the tool on the head, the head stays empty
 ```
 
+In the INDX Suite interface, the Tools tab has a tile per dock: Pick up on a docked tool changes to it, Park on the tool on the head parks it, and Load, Unload and Tool properties are there too. With the head empty, Seated records a tool you put on the head by hand (it asks first; nothing moves).
+
+![The Tools card on the Tools tab of the INDX Suite interface: a tile per dock, T0 to T3, every tool docked, each with its color, its name, nozzle size and material, the filament used and the tool changes so far, Tip clean, Tool properties and the buttons Pick up, Seated, Load and Unload. T0 is marked Reference; T1 to T3 show their offsets. Below them, Add dock T4.](img/page-tools-card.png)
+
+*The Tools card of a printer that is set up and idle, every tool in its dock. Example values, not from a printer.*
+
 Mainsail and Fluidd show the `T<n>` macros as tool buttons and mark the tool INDX has on the head. With the full install there is a `T<n>` for every dock counted. With INDX Macros, `indx.cfg` has `T0` to `T3`; add one per extra dock the same way, with `variable_active: False`, so it shows as active when its tool is on the head:
 
 ```ini
@@ -88,7 +94,7 @@ Prime every nozzle before it prints: it builds pressure in the nozzle and purges
 
 ## Slicer Setup
 
-With the full install, every slicer setting, and the start, tool change and end G-code with your tool count, bed and tools filled in, are on the INDX page's Print tab for PrusaSlicer and OrcaSlicer ([Slicer Setup](../README.md#slicer-setup)). Paste them from there. With INDX Macros, copy the G-code from [The G-Code for PrusaSlicer and OrcaSlicer](#the-g-code-for-prusaslicer-and-orcaslicer) below. In short:
+With the full install, every slicer setting, and the start, tool change and end G-code with your tool count, bed and tools filled in, are on the Print tab of the INDX Suite interface for PrusaSlicer and OrcaSlicer ([Slicer Setup](../README.md#slicer-setup)). Paste them from there. With INDX Macros, copy the G-code from [The G-Code for PrusaSlicer and OrcaSlicer](#the-g-code-for-prusaslicer-and-orcaslicer) below. In short:
 
 - One extruder per dock; Single Extruder Multi Material off. That mode is for one nozzle fed with several filaments: with it on, the slicer does not send the `T0`, `T1` commands of a tool changer.
 - The tool change G-code calls `PRINT_TOOLCHANGE`, with the incoming tool's temperature, whether the wipe tower is on, and the retractions. Its `T` line stays last.
@@ -98,7 +104,7 @@ With the full install, every slicer setting, and the start, tool change and end 
 
 ### The G-Code for PrusaSlicer and OrcaSlicer
 
-With the full install, the INDX page's Print tab generates the same G-code with this printer's tool count filled in, and lists every other slicer setting with the reason for it. INDX Macros has no INDX page, so the blocks are here, as the Print tab shows them for 4 tools (its own content is in `web/js/slicer-content.js`).
+With the full install, the Print tab of the INDX Suite interface generates the same G-code with this printer's tool count filled in, and lists every other slicer setting with the reason for it. INDX Macros has no INDX Suite interface, so the blocks are here, as the Print tab shows them for 4 tools (its own content is in `web/js/slicer-content.js`).
 
 **Your tool count.** The start G-code has one entry per tool in each of `TOOLS=`, `TEMPS=`, `MATERIALS=`, `NOZZLES=` and `FLOWS=`, for tools 0 to 3 below. With another number of tools, add or remove entries the same way, so each list runs from 0 to your last tool. The tool change and end G-code are the same for any tool count.
 

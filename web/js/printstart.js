@@ -1,4 +1,4 @@
-/* INDX page, Print tab: the Print start card. Shows and edits what
+/* INDX Suite interface, Print tab: the Print start card. Shows and edits what
  * INDX_PRINT_START does on this printer (INDX_PRINT_SETUP, saved as
  * indx_print over the defaults in _INDX_PRINT_DEFAULTS.cfg), and lists the
  * steps without running them (INDX_PRINT_START ... DRY=1).

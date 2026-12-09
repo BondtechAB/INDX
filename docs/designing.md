@@ -27,7 +27,7 @@ The reference dock design is available on [github.com/BondtechAB/INDX](https://g
 
 Each dock is approximately **70mm tall, 28.5mm wide (X), and 25mm deep (Y)**. Minimum tool center-to-center spacing is **34mm** bare, or **41mm** when using the Bondtech part cooling solutions. The design must achieve a pickup repeatability of **within 0.2mm**.
 
-INDX Suite checks the spacing when it measures docks: a dock closer than 34 mm in X to another dock is a warning ([README: Docks](../README.md#docks)), and a dock added from the web page must be at least 90 % of the usual dock spacing from its neighbors ([docks.md](docks.md)). How INDX Suite notices lost steps at a pickup is in [pickup-position.md](pickup-position.md). Ooze stoppers on a dock are in [docks.md](docks.md).
+INDX Suite checks the spacing when it measures docks: a dock closer than 34 mm in X to another dock is a warning ([README: Docks](../README.md#docks)), and a dock added from the interface must be at least 90 % of the usual dock spacing from its neighbors ([docks.md](docks.md)). How INDX Suite notices lost steps at a pickup is in [pickup-position.md](pickup-position.md). Ooze stoppers on a dock are in [docks.md](docks.md).
 
 **Material recommendations**
 

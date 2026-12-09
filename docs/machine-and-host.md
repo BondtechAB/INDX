@@ -52,7 +52,7 @@ A stuck reading is a shift of several tens of grams that stays for many tool cha
 
 ### Tool Change Speed Modes
 
-The speed mode sets the head's travel speed during a tool change, as a share of `max_velocity` and `max_accel` in `printer.cfg`. Pick it on the INDX page (Tools tab, Tool change speed) or from the console; it is saved in `tc_mode` and kept after a restart. While a print runs or is paused, race mode cannot be turned on and stealth cannot be switched to or from; normal and sport can be picked. <!-- [EL-SET-061] --> Moves into and out of the dock and the latch moves keep their own fixed speeds in every mode.
+The speed mode sets the head's travel speed during a tool change, as a share of `max_velocity` and `max_accel` in `printer.cfg`. Pick it in the INDX Suite interface (Tools tab, Tool change speed) or from the console; it is saved in `tc_mode` and kept after a restart. While a print runs or is paused, race mode cannot be turned on and stealth cannot be switched to or from; normal and sport can be picked. <!-- [EL-SET-061] --> Moves into and out of the dock and the latch moves keep their own fixed speeds in every mode.
 
 | Mode | Command | Travel speed and acceleration | Checks |
 |---|---|---|---|
@@ -66,7 +66,7 @@ The speed mode sets the head's travel speed during a tool change, as a share of 
 
 #### Race Mode
 
-> **Warning.** Race mode turns off the checks that make a tool change slow. A tool that did not seat, a tool left on the head or a tool left in its dock is not noticed, and the head or a tool can crash into a dock or into the print. Use it only on a tuned machine whose tool changes have run many times without a fault, with docks, latch and load cell calibrated. `MODE_RACE` asks every time you turn it on (the INDX page does too); `MODE_RACE CONFIRM=1` turns it on after the warning. `INDX_STATUS` warns while it is on. `MODE_SPORT` or `MODE_NORMAL` turns it off.
+> **Warning.** Race mode turns off the checks that make a tool change slow. A tool that did not seat, a tool left on the head or a tool left in its dock is not noticed, and the head or a tool can crash into a dock or into the print. Use it only on a tuned machine whose tool changes have run many times without a fault, with docks, latch and load cell calibrated. `MODE_RACE` asks every time you turn it on (the INDX Suite interface does too); `MODE_RACE CONFIRM=1` turns it on after the warning. `INDX_STATUS` warns while it is on. `MODE_SPORT` or `MODE_NORMAL` turns it off.
 
 Off in race mode:
 
@@ -122,7 +122,7 @@ When Klipper's main loop is held up for 1.5 s or more (`stall_late_s` in `[indx_
 
 Klipper keeps the whole configuration in its status twice, and Mainsail asks for it; every time another page connects, Moonraker asks for it again. Klipper writes that answer out in its main loop, and a long one in a homing or probing move ends in `Timer too close`. At start the full install leaves the G-code text of INDX's hidden macros (descriptions starting `Inner - `) out of that status, which halves it: each reads `# In INDX's macro files, left out of Klipper's status`, with its description and variables kept. klippy.log says how many macros and KB. The macros run and `SAVE_CONFIG` writes as before; your own macros and INDX's public ones keep their text, except a copy of an INDX hidden macro that kept its `Inner - ` description, whose text is left out too (it runs as written). `trim_macro_text: False` under `[indx_api]` in printer.cfg keeps it all; restart Klipper after changing it. INDX Macros has no INDX Python and keeps the full size.
 
-Even trimmed, the whole status takes Klipper long enough to write out that it can still end a homing or probing move. So while a homing or probing move runs, the full install holds back an answer that large (the configuration, or more than 100 of Klipper's objects, as a page asks for when it connects) until the move ends, however long it runs. A page opened in the middle of a `G28` or a probe shows its data a moment later. A page's small requests and the updates of open pages are answered at once. With Mainsail open, Moonraker sends Klipper one subscription for every page, so any page that connects during such a move waits for the move to end, the INDX page included. Tool changes are not slowed. `hold_status_in_homing: False` under `[indx_api]` turns it off; restart Klipper after changing it.
+Even trimmed, the whole status takes Klipper long enough to write out that it can still end a homing or probing move. So while a homing or probing move runs, the full install holds back an answer that large (the configuration, or more than 100 of Klipper's objects, as a page asks for when it connects) until the move ends, however long it runs. A page opened in the middle of a `G28` or a probe shows its data a moment later. A page's small requests and the updates of open pages are answered at once. With Mainsail open, Moonraker sends Klipper one subscription for every page, so any page that connects during such a move waits for the move to end, the INDX Suite interface included. Tool changes are not slowed. `hold_status_in_homing: False` under `[indx_api]` turns it off; restart Klipper after changing it.
 
 ### Never Reload the Macros During a Print
 

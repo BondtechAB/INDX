@@ -1,4 +1,4 @@
-/* INDX page: every card folds to its headline. The headline becomes a button
+/* INDX Suite interface: every card folds to its headline. The headline becomes a button
  * (aria-expanded), the rest of the card its body. Which cards are folded is
  * remembered in this browser only (a per-viewer convenience).
  */

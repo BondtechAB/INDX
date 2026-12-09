@@ -1,6 +1,6 @@
 # INDX on RepRapFirmware
 
-What an INDX printer on RepRapFirmware (RRF) needs: the board setup from Duet and the RRF macros of the public INDX repository; INDX Suite, with its macros, its modules and the INDX page, is for Kalico and Klipper only, so of this documentation only the [hardware installation](hardware-install.md) applies to RRF.
+What an INDX printer on RepRapFirmware (RRF) needs: the board setup from Duet and the RRF macros of the public INDX repository; INDX Suite, with its macros, its modules and the INDX Suite interface, is for Kalico and Klipper only, so of this documentation only the [hardware installation](hardware-install.md) applies to RRF.
 
 ## Contents
 

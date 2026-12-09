@@ -1,4 +1,4 @@
-/* INDX page: the Tools tab, everyday use and maintenance of the tools.
+/* INDX Suite interface: the Tools tab, everyday use and maintenance of the tools.
  * Every button is an INDX command; the macros ask before anything that
  * needs a question (cycling, seat/release by hand).
  */
@@ -46,7 +46,7 @@
   }
 
   // the default refill adjustment shown under Tool properties is a macro
-  // variable the page has to watch to show it [EL-UI-031]
+  // variable the interface has to watch to show it [EL-UI-031]
   INDX.watch('_TC_INFILL', 'refill_adj_mm');
 
   var lastN = -1;
@@ -708,7 +708,7 @@
     newName.addEventListener('input', pickSync);
 
     // One widget for each field of the shared list (INDXToolEdit.FIELDS), each
-    // put in its container; a field without one stops the page at load
+    // put in its container; a field without one stops the interface at load
     var FW = {};
     FW.name = function () {
       var inp = typed('name', 'text', { maxlength: '20', placeholder: 'Name', spellcheck: 'false', autocomplete: 'off' });

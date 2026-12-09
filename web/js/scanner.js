@@ -14,7 +14,7 @@
 
   // entry: d.scanner of _INDX_CFG. undefined: not known yet (INDX reads
   // printer.cfg half a second after a start); null: no scanner; else what
-  // the page shows
+  // the interface shows
   function info(entry) {
     if (!entry || typeof entry !== 'object') return undefined;
     var kind = String(entry.kind || '');

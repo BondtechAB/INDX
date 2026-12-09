@@ -1,4 +1,4 @@
-/* INDX page: enter a setup step's values by hand. Each step that has values
+/* INDX Suite interface: enter a setup step's values by hand. Each step that has values
  * gets an "Enter values" fold, built once and moved into the Setup tab's
  * "Type values in by hand" fold (so typing and the open state survive status
  * updates). One Save per fold saves the rows that were changed. Each value
@@ -281,14 +281,14 @@
     var pre = key + '_';
     return Object.keys(s).some(function (k) { return s[k] === 'hand' && k.indexOf(pre) === 0; });
   }
-  // the editors in the order the page lists them (one fold, "Type values in
+  // the editors in the order the interface lists them (one fold, "Type values in
   // by hand", at the bottom of the Setup tab) [EL-UI-018]
   function keys() { return Object.keys(DEF); }
   window.INDXStepEdit = { get: get, manual: manual, hand: hand, keys: keys };
 
   // A jump to an element inside a closed fold (the Details fold, the values
   // fold, an editor) opens the folds around it first. INDX.reveal is set by a
-  // later script, so it is wrapped once the page has loaded.
+  // later script, so it is wrapped once the interface has loaded.
   window.addEventListener('load', function () {
     var prev = INDX.reveal;
     INDX.reveal = function (target) {

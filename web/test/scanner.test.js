@@ -1,5 +1,5 @@
 // Tests for web/js/scanner.js. Run: node web/test/scanner.test.js
-// The page names the scanner INDX found in printer.cfg (d.scanner of
+// The interface names the scanner INDX found in printer.cfg (d.scanner of
 // _INDX_CFG): any scanner INDX meshes with counts, the older Cartographer
 // module is there but not usable, the INDX scanner is suggested only
 // without any scanner. [EL-SET-056]
@@ -13,7 +13,7 @@ function test(name, fn) {
   catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); }
 }
 
-test('not known yet (INDX has not read printer.cfg): undefined, the page leaves the link as it is', function () {
+test('not known yet (INDX has not read printer.cfg): undefined, the interface leaves the link as it is', function () {
   assert.strictEqual(S.info(undefined), undefined);
   assert.strictEqual(S.info(null), undefined);
 });
@@ -38,7 +38,7 @@ test('the older Cartographer module: there, not usable, the reason names its sec
   assert.ok(/\[scanner\]/.test(i.why) && /registers itself as the printer's probe/.test(i.why) && /current Cartographer plugin can/.test(i.why), i.why);
 });
 
-test('the page reads the macros\' answer, not printer.cfg itself', function () {
+test('the interface reads the macros\' answer, not printer.cfg itself', function () {
   var fs = require('fs');
   var path = require('path');
   var app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');

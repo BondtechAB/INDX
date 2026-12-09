@@ -1,4 +1,4 @@
-// What the page locks while a print runs or is paused, and the "applies" label
+// What the interface locks while a print runs or is paused, and the "applies" label
 // of each setting: web/js/printlock.js, tooledit.js (plan), settings.js (the
 // table of rows), app.js and index.html (wiring read as text) [EL-SET-061].
 // Run: node web/test/printlock.test.js
@@ -272,7 +272,7 @@ test('no hint where the map does not say: the read-only rows, the top temperatur
   ['TOOL_POSITIONS.home_z_cmd', 'TOOL_POSITIONS.lc_tare_cmd', '_INDX_TOOL_EXP.max_temp', 'INDX_CAL_HOMING.samples'].forEach(function (k) { assert.strictEqual(ROWS[k], '', k); });
   same(Object.keys(ROWS).filter(function (k) { return !ROWS[k]; }).sort(), ['INDX_CAL_HOMING.samples', 'TOOL_POSITIONS.home_z_cmd', 'TOOL_POSITIONS.lc_tare_cmd', '_INDX_TOOL_EXP.max_temp']);
 });
-test('the page no longer says every change applies at once', function () {
+test('the interface no longer says every change applies at once', function () {
   assert.ok(!/applies at once/i.test(src('index.html')));
   assert.ok(!/applies at once/i.test(sj.replace(/var AP = [\s\S]*?\n  \};/, '')));
   assert.ok(/Each setting says when a change takes effect/.test(src('index.html')));
@@ -298,7 +298,7 @@ test('settings.js: Save goes through partition, Reset all and the locked rows as
   assert.ok(/resetAll\.setAttribute\('data-plock', 'always'\)/.test(sj));
   assert.ok(/ctl\.setAttribute\('data-plock', 'key:'/.test(sj) && /reset\.setAttribute\('data-plock', 'key:'/.test(sj));
 });
-test('index.html: the page loads printlock.js before app.js; Unload, Mark empty and the restore ask for the lock', function () {
+test('index.html: the interface loads printlock.js before app.js; Unload, Mark empty and the restore ask for the lock', function () {
   var h = src('index.html');
   assert.ok(h.indexOf('js/printlock.js') > 0 && h.indexOf('js/printlock.js') < h.indexOf('<script src="js/app.js">'));
   assert.ok(/id="u-unload" data-plock="cmd:INDX_UNLOAD"/.test(h));

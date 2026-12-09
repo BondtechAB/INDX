@@ -115,7 +115,7 @@ Names the extension (`version`, `api: 1`, `description`). INDX lists it in `INDX
 
 - `setup_key`, `setup_label`, `setup_cmd`, `setup_needs`, `setup_moves`, `setup_time`, `setup_hand`, `setup_done`, `setup_todo`: its optional setup step (`PRIME_BUCKET_SETUP`, key `bucket`). It shows in `INDX_SETUP`, `INDX_STATUS` and the Setup tab, is never counted and is never the next step on its own. `setup_done: bucket_layout=v3` is the saved value that marks it done.
 - `saved`: the saved variables it owns (below).
-- `settings_macro: _BUCKET`, `settings_tab`, `settings_note` and one `setting_<var>` line per setting: its card in the Extensions tab of the INDX page's Settings (see "Settings tab" in `internal/extension-api.md`). Each setting goes through `INDX_SETTING MACRO=_BUCKET VAR=<name>` and is kept across restarts like INDX's own settings.
+- `settings_macro: _BUCKET`, `settings_tab`, `settings_note` and one `setting_<var>` line per setting: its card in the Extensions tab of the INDX Suite interface's Settings (see "Settings tab" in `internal/extension-api.md`). Each setting goes through `INDX_SETTING MACRO=_BUCKET VAR=<name>` and is kept across restarts like INDX's own settings.
 
 ### The Station: `[indx_station prime_bucket]`
 
@@ -204,7 +204,7 @@ The bucket leaves the tool retracted by the slicer's tool change retraction (`RE
 
 The wipe tower must be off. Recommended, so INDX can check it: add `WIPE_TOWER={if wipe_tower}1{else}0{endif}` to the `INDX_PRINT_START` line; with it on, the print start stops before anything heats.
 
-The INDX slicer profile passes `MAXVOL=` (the filament's max volumetric speed) and `FLEX=` (1 for flexible filament) on the `PRINT_TOOLCHANGE` line, so the purge runs at Prusa's speeds for that filament (fast 0.6 and slow 0.3 of it, 1.5 to 6 and 1.5 to 3 mm/s of filament). Without `MAXVOL=`, or 0 (no limit in the slicer), `maxvol_default` (12 mm3/s, Prusa's PLA and PETG on its 0.4 mm INDX tools). <!-- EL-BKT-028 --> Optional: `PURGE=` (minimal purge volume, mm3). Without it PRIME_BUCKET purges the length the filament presets give the tool's material (`change_purge`, mm of filament: PLA 1.7, TPU 7.8, the other materials 3.9 by default; set it with `INDX_FILAMENT_PRESET NAME=<material> CHANGE_PURGE=<mm>` or the INDX page's filament preset editor). A tool with no material recorded, or a material without a preset, gets the PLA value.
+The INDX slicer profile passes `MAXVOL=` (the filament's max volumetric speed) and `FLEX=` (1 for flexible filament) on the `PRINT_TOOLCHANGE` line, so the purge runs at Prusa's speeds for that filament (fast 0.6 and slow 0.3 of it, 1.5 to 6 and 1.5 to 3 mm/s of filament). Without `MAXVOL=`, or 0 (no limit in the slicer), `maxvol_default` (12 mm3/s, Prusa's PLA and PETG on its 0.4 mm INDX tools). <!-- EL-BKT-028 --> Optional: `PURGE=` (minimal purge volume, mm3). Without it PRIME_BUCKET purges the length the filament presets give the tool's material (`change_purge`, mm of filament: PLA 1.7, TPU 7.8, the other materials 3.9 by default; set it with `INDX_FILAMENT_PRESET NAME=<material> CHANGE_PURGE=<mm>` or the INDX Suite interface's filament preset editor). A tool with no material recorded, or a material without a preset, gets the PLA value.
 
 ## Settings
 
@@ -299,4 +299,4 @@ The header of `prime_bucket.cfg` describes each command.
 ## Credits
 
 - **Prusa Research**: the station follows Prusa's CORE One INDX nozzle cleaner, with the same silicone parts (V groove and bristles), and its sequences come from [Prusa-Firmware-Buddy](https://github.com/prusa3d/Prusa-Firmware-Buddy) (`src/feature/nozzle_cleaner/nozzle_cleaner.cpp`, and the INDX auto retract ramming sequence; GPLv3) and the PrusaSlicer CORE One INDX printer preset. Used with Prusa's agreement. The wiper base and the bucket body (the STEP and STL files of the extension) are derived from Prusa Research's geometry of the CORE One INDX nozzle cleaner, with Prusa's permission. The silicone V groove and bristles, and how they are used, are patented by Prusa Research. INDX uses them with Prusa's permission, and the parts can only be obtained from Prusa. Attribution only: no endorsement by Prusa Research is implied.
-- The same attribution is in the header of `prime_bucket.cfg`, on the extension's Settings tab (`settings_note`), on the INDX page (Settings, Credits) and in the INDX docs (docs/credits.md).
+- The same attribution is in the header of `prime_bucket.cfg`, on the extension's Settings tab (`settings_note`), in the INDX Suite interface (Settings, Credits) and in the INDX docs (docs/credits.md).

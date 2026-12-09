@@ -7,7 +7,7 @@
 // of them: the drawn head speeds up, cruises and brakes with the real one.
 // What happens inside a quarter of a second is not known and is smoothed.
 //
-// No DOM in this file: the page feeds it and asks it where to draw
+// No DOM in this file: the interface feeds it and asks it where to draw
 // (js/use.js), and the tests run it in Node (test/livepos.test.js).
 (function (root) {
   'use strict';
@@ -26,7 +26,7 @@
   function track() {
     var s = [];            // reports: {t, p:[x,y,z], v: mm/s or null, m: velocity vector once set}
     var gaps = [];         // the last intervals between reports, in motion
-    var off = null;        // Klipper's clock minus this page's clock
+    var off = null;        // Klipper's clock minus this interface's clock
     var tr = null;         // the moment being drawn, on Klipper's clock
     var lastLocal = null;
     var vmax = 0;          // the printer's own speed limit (toolhead.max_velocity), 0: not known
@@ -43,7 +43,7 @@
 
     // One report. t: Klipper's time of the report in seconds; p: [x, y, z];
     // v: the head's speed in mm/s, or null when it is not reported; local:
-    // this page's clock in seconds at arrival.
+    // this interface's clock in seconds at arrival.
     function push(t, p, v, local) {
       t = +t;
       if (!p || isNaN(t) || isNaN(+p[0]) || isNaN(+p[1])) return;
@@ -244,9 +244,9 @@
       return { p: pl.c(u).p, v: g.v * pl.k, starved: false };
     }
 
-    // One drawn frame. local: this page's clock in seconds. Returns what
+    // One drawn frame. local: this interface's clock in seconds. Returns what
     // at() returns for the moment to draw, with idle: nothing more to draw
-    // until the next report. The drawn moment follows the page's clock and
+    // until the next report. The drawn moment follows the interface's clock and
     // is steered gently (at most 30 % faster or slower) to stay delay()
     // behind the printer's clock.
     function frame(local) {

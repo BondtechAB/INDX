@@ -1,4 +1,4 @@
-/* INDX page: nozzle camera module.
+/* INDX Suite interface: nozzle camera module.
  * View: camera pick, rotation, flip, crop (drag and pinch, buttons, keys),
  * a two-tone crosshair moved by touch, mouse, arrow keys or buttons.
  * Calibration: focus sweep (INDX_CAM_FOCUS_STEP), nozzle center by
@@ -13,8 +13,8 @@
   var INDX = window.INDX, V = window.IndxVision, mr = INDX.mr;
   var $ = function (id) { return document.getElementById(id); };
 
-  var TAINT = 'The page cannot read the camera pixels: the image comes from another address without CORS. ' +
-    'Serve the camera through the same nginx as this page (the usual /webcam/ path), or allow CORS on the camera server. ' +
+  var TAINT = 'The interface cannot read the camera pixels: the image comes from another address without CORS. ' +
+    'Serve the camera through the same nginx as this interface (the usual /webcam/ path), or allow CORS on the camera server. ' +
     'The view and the hand crosshair still work.';
 
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -176,10 +176,10 @@
   var WHY_NO_STREAM = 'Live view from snapshots: the stream did not load.';
   function isMjpeg() { return /mjpeg/i.test(cam.service) || /action=stream/.test(cam.stream); }
 
-  // The stream image is drawn onto the canvas, and it is kept in the page
+  // The stream image is drawn onto the canvas, and it is kept in the interface
   // while it streams (1 px, nearly transparent): Firefox only decodes the
   // parts of a multipart MJPEG stream into an image that is in the document,
-  // so a detached one draws its first frame forever. Dropped from the page
+  // so a detached one draws its first frame forever. Dropped from the interface
   // and its connection closed whenever it stops being the source. [EL-UI-016]
   function dropImg() {
     if (!src.img) return;
@@ -576,7 +576,7 @@
   // ---------- camera power ----------
   // The macros switch the camera (TOOL_POSITIONS cam_power_device, through a
   // Moonraker power device): on when a tool goes to it, off when the head
-  // leaves. The page shows the state, waits for the image after a move to
+  // leaves. The interface shows the state, waits for the image after a move to
   // the camera, and has a manual switch (INDX_CAM_POWER).
   function camDevice() { return String(INDX.macro('TOOL_POSITIONS').cam_power_device || ''); }
   function camIsOn() { return !!(+INDX.macro('_INDX_CAM_POWER').value); }
@@ -1394,7 +1394,7 @@
 
   // ---------- the camera view inside a printer dialog ----------
   // The camera XY dialogs (INDX_CAL_XY_CAMERA, the INDX_CAM_NUDGE prompt)
-  // on this page: the Camera tab's own view (the same canvas, crosshair and
+  // in this interface: the Camera tab's own view (the same canvas, crosshair and
   // finder, moved into the dialog while it is open and back afterwards), the
   // automatic calibration first, then a jog pad to do it by hand. app.js
   // decides which dialogs these are and calls INDX.camDialog.
@@ -1713,10 +1713,10 @@
     if (handoff) { if (handoff.checked) return; handoff.checked = true; }
     guideCheck();
   }
-  // A saved offset that changed: the page's own saves run while busy (and
+  // A saved offset that changed: the interface's own saves run while busy (and
   // set their rows themselves), so a change seen while idle is a save by
   // hand. Centered by hand from the list (INDX_CAM_GOTO BACK=1), that save
-  // left the guide's check to this page; saved any other way, the save ran
+  // left the guide's check to this interface; saved any other way, the save ran
   // it itself.
   function handoffCheck() {
     if (!handoff || busy) return;

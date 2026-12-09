@@ -1,6 +1,6 @@
 # Accessibility Checklist
 
-Target: WCAG 2.2 level AA for the INDX web page (`web/`). The other surfaces (console, dialogs in Mainsail, Fluidd and KlipperScreen, the printer display) are styled by other software or hardware, so INDX cannot guarantee AA there; what INDX does for them is listed at the end.
+Target: WCAG 2.2 level AA for the INDX Suite interface (`web/`). The other surfaces (console, dialogs in Mainsail, Fluidd and KlipperScreen, the printer display) are styled by other software or hardware, so INDX cannot guarantee AA there; what INDX does for them is listed at the end.
 
 Status: checked against this list at a 320 px width. Not yet tested with screen readers on phones or audited by a third party. The Settings, Machine layout (folding groups, group list, find) is described from its code; how a screen reader reads it has not been tested.
 
@@ -62,7 +62,7 @@ INDX lines start with `INDX ok`, `INDX >` (you need to act) or `INDX !` (warning
 
 ## Printer Display
 
-Contrast and size are the display's. INDX alerts start with `!` (warning) or `>` (action needed), stay short and name what to do. Every alert is also in the console and on the page. Destructive menu items sit one level down behind a "Yes, ..." confirmation.
+Contrast and size are the display's. INDX alerts start with `!` (warning) or `>` (action needed), stay short and name what to do. Every alert is also in the console and in the interface. Destructive menu items sit one level down behind a "Yes, ..." confirmation.
 
 ---
 

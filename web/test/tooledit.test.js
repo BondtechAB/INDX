@@ -7,7 +7,7 @@ var path = require('path');
 var vm = require('vm');
 var assert = require('assert');
 var failed = 0, passed = 0;
-// values made in the page's sandbox have its own Array: compare them as plain data
+// values made in the interface's sandbox have its own Array: compare them as plain data
 function plain(x) { return JSON.parse(JSON.stringify(x)); }
 function same(a, b, m) { assert.deepStrictEqual(plain(a), plain(b), m); }
 function test(name, fn) {
@@ -79,7 +79,7 @@ test('every field sends nothing for the value it already has', function () {
   TE.KEYS.forEach(function (k) { sv[k] = typeof cu[k] === 'boolean' ? cu[k] : TE.text(k, cu[k]); });
   same(sv.parkret, '4');
   same(one(1, sv, c), { cmds: [], errors: [], skipped: [] });
-  // each one alone, and as the page types it (a number with its zeros, a color with its #)
+  // each one alone, and as the interface types it (a number with its zeros, a color with its #)
   TE.KEYS.forEach(function (k) { var e = {}; e[k] = sv[k]; same(one(1, e, c).cmds, [], k); });
   same(cmds(1, { dockx: '100.00', offz: '0.050', color: '#ff0000', temp: '210', nozzle: '0.600' }), []);
 });
@@ -246,12 +246,12 @@ test('a saved value shows in the other editor: the signature follows every field
   assert.notStrictEqual(TE.signature(c4), base, 'offset source');
   assert.strictEqual(TE.signature(ctx()), base);
 });
-test('the macro variables the editors read are watched, so the page subscribes to them', function () {
+test('the macro variables the editors read are watched, so the interface subscribes to them', function () {
   ['_TC_INFILL.refill_adj_mm', '_TC_INFILL.park_retract_mm', '_INDX_TOOLS.spool_sync', '_INDX_TOOLS.abrasive_limit', 'LOAD_FILAMENT.filament_presets'].forEach(function (w) {
     assert.ok(watched.indexOf(w) >= 0, w);
   });
   var app = src('app.js');
-  // the ones the page watches whole need no call
+  // the ones the interface watches whole need no call
   assert.ok(/'gcode_macro TOOL_POSITIONS': null/.test(app));
   assert.ok(/'gcode_macro _INDX_TOOLS': \[[^\]]*'spool_sync'/.test(app));
 });
@@ -277,7 +277,7 @@ function code(f) { return src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\
     assert.ok((s.match(/INDX_SET_MATERIAL/g) || []).length === (f === 'use.js' ? 2 : 0), 'INDX_SET_MATERIAL only in the Filament card');
   });
 });
-test('tooledit.js loads before both editors in the page', function () {
+test('tooledit.js loads before both editors in the interface', function () {
   var h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   var a = h.indexOf('js/tooledit.js'), b = h.indexOf('js/use.js'), c = h.indexOf('js/toolmgr.js');
   assert.ok(a > 0 && a < b && a < c);

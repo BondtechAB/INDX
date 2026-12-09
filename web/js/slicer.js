@@ -1,6 +1,6 @@
-/* INDX page, Print tab: renders js/slicer-content.js for the chosen slicer
+/* INDX Suite interface, Print tab: renders js/slicer-content.js for the chosen slicer
  * and fills in this printer's values (tool count, bed, tools, materials)
- * from the objects the page already subscribes to. Read only: it sends
+ * from the objects the interface already subscribes to. Read only: it sends
  * nothing to the printer.
  */
 (function () {
@@ -74,7 +74,7 @@
   // ---- rendering ----
   function val(v, m) { return typeof v === 'function' ? v(m) : v; }
   // The why of a row opens from one More information button per list (the
-  // path and the value stay on the page); the "important" row keeps its why
+  // path and the value stay in the interface); the "important" row keeps its why
   // [EL-UI-035]. The text of the dialog is a list, one item per row.
   function whyText(items, m) {
     return items.filter(function (it) { return !it.important && it.why; }).map(function (it) { return '- ' + it.where + ': ' + val(it.why, m); }).join('\n');
@@ -172,7 +172,7 @@
   }
 
   // ---- copy, with a fallback for pages served over plain http ----
-  // The page is usually served over plain http, where navigator.clipboard
+  // The interface is usually served over plain http, where navigator.clipboard
   // does not exist: copy through a hidden textarea first (synchronous, so it
   // runs inside the click), the clipboard API only when that fails.
   function copyText(text) {

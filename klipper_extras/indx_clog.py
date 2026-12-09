@@ -89,14 +89,14 @@
 #   INDX_CLOG_DUMP [SECONDS=<s>] [NAME=<label>] write the recent samples
 #
 # Every finding is also added to printer["indx_clog"].findings (the last 20),
-# which the INDX page shows until it is dismissed there or the next print
+# which the INDX Suite interface shows until it is dismissed there or the next print
 # starts (a finding belongs to its print). In a print one entry per tool: the
 # first finding, n how many, max_g the highest peak; the gate warns once per
 # tool per print and the print's end says how many. Memory only.
 #
 # THE INDX LOG (~/printer_data/logs/indx_log.jsonl) is always kept on the
 # printer for troubleshooting and support. Sharing it with Bondtech is opt-in
-# (INDX_SUPPORT_LOG SHARE=1, or Settings on the INDX page).
+# (INDX_SUPPORT_LOG SHARE=1, or Settings in the INDX Suite interface).
 # Per print, gathered in memory and appended as one JSON line when it ends:
 # the part cooling setting; per tool the extrusion force binned by filament
 # speed and nozzle temperature (steady extrusion only), the pickups and their
@@ -107,7 +107,7 @@
 # Left out: serial numbers, CAN ids, anything that looks like a password,
 # token, key, URL or host, shell commands, gcode, mesh points and tool names;
 # a /home/<user> path keeps only ~. A random install id only. Nothing is sent
-# anywhere; the INDX page offers the file for download and clears it.
+# anywhere; the INDX Suite interface offers the file for download and clears it.
 # Each print line carries the setup progress. "step" lines: each setup step
 # that ends (how long, errors, progress after, the dock count: the measured
 # step times replace the setup time estimates). [EL-SET-001] "event" lines: Klipper start,
@@ -130,14 +130,14 @@
 #
 #   INDX_SUPPORT_LOG [SHARE=0|1] [CLEAR=1]     (INDX_TELEMETRY ENABLE=/DELETE= too)
 #   INDX_SUPPORT_LOG HEALTH=1 SINCE_TC= SINCE_H= SINCE_D= EVERY_TC= EVERY_H=
-#       EVERY_D= DUE=tc|h|d|new|none   (a health check marked done on the page)
+#       EVERY_D= DUE=tc|h|d|new|none   (a health check marked done in the interface)
 #   INDX_SUPPORT_LOG TROUBLE=1 SYM= TOOL= TRIED= FIXED= RESULT=solved|open|ticket
-#       MINUTES=   (the page's Help tab: what was tried, what fixed it)
+#       MINUTES=   (the interface's Help tab: what was tried, what fixed it)
 #   INDX_SUPPORT_LOG SETUP_MARK=1 STEP=xy|z|clean SRC=hand|none   (a setup
 #       step marked done by hand, or the mark taken back) [EL-SET-074]
 #   INDX_SUPPORT_LOG CAM_XY=1 ONE=0|1 REF= DRIFT= RUNFAIL= SAVED=0|1
 #       RES=<tool>:pass|check|aside,...   (an automatic camera XY run on the
-#       INDX page, one line per run) [EL-CAL-022]
+#       INDX Suite interface, one line per run) [EL-CAL-022]
 #   INDX_SUPPORT_LOG HOT_CLEAN=1 TOOL= DONE= JUDGED= FIRST= CHECKS= HOT= LOW=
 #       GROWTH= GROWTH_RAW= TARGET= RELATIVE= PASSES= PASS_MAX= REHOMED=
 #       LOW_BED=   (a hot clean's verdict for one tool, passing or not,
@@ -1349,7 +1349,7 @@ class IndxClog:
             rm = self.printer.lookup_object("indx_remap", None)
             d = rm.slicer_to_dock(n) if rm is not None else n
             if d >= tc:
-                raise gcmd.error("T%d: there are %d docks (T0 to T%d). Add one on the INDX page first." % (d, tc, tc - 1))
+                raise gcmd.error("T%d: there are %d docks (T0 to T%d). Add one in the INDX Suite interface first." % (d, tc, tc - 1))
             # KEEP_F=1: as CHANGE_TOOL, the feedrate of the call back at the end [EL-TC-117]
             self.printer.lookup_object("gcode").run_script_from_command("_INDX_CHANGE_TOOL TOOL=%d KEEP_F=1" % d)
         return cmd
@@ -1594,7 +1594,7 @@ class IndxClog:
             was = self.last_state in ("printing", "paused")
             if st == "printing" and not was:
                 self._reset()
-                # [EL-CLOG-024] a finding belongs to its print: the page shows the
+                # [EL-CLOG-024] a finding belongs to its print: the interface shows the
                 # last print's until the next one starts, never during it
                 self.findings = []
                 self.tele_tc0 = self._tc_count()
@@ -4420,7 +4420,7 @@ class IndxClog:
                            force=True, step=step, src=src, tool_changes_total=self._tc_count())
             return
         if gcmd.get_int("HEALTH", 0):
-            # a health check marked done on the INDX page: how far each counter had come
+            # a health check marked done in the INDX Suite interface: how far each counter had come
             self.log_event("health", "health check done", force=True,
                            since_tc=gcmd.get_int("SINCE_TC", -1), since_h=gcmd.get_float("SINCE_H", -1.0),
                            since_d=gcmd.get_float("SINCE_D", -1.0), due=gcmd.get("DUE", "")[:8],
@@ -4632,7 +4632,7 @@ class IndxClog:
                 tool_changes_total=self._tc_count())
             return
         if gcmd.get_int("CAM_XY", 0):
-            # [EL-CAL-022] an automatic camera XY run on the INDX page: per
+            # [EL-CAL-022] an automatic camera XY run in the INDX Suite interface: per
             # tool pass, check (its own check failed) or aside (no nozzle
             # found, left for the person), the reference tool and its drift
             # (mm, first to last visit), how many run-level checks failed and
@@ -4703,7 +4703,7 @@ class IndxClog:
                 temp_c=gcmd.get_float("TEMP", 0.0), applied=applied, tool_changes_total=self._tc_count(), **more)
             return
         if gcmd.get_int("TROUBLE", 0):
-            # a troubleshooting session on the INDX page: the problem, the steps
+            # a troubleshooting session in the INDX Suite interface: the problem, the steps
             # tried with their outcome (r run, t ticked, y/n answered, g/b a
             # good/bad measurement), the step that fixed it
             self.log_event("trouble", gcmd.get("SYM", "?")[:20], force=True,
@@ -4712,7 +4712,7 @@ class IndxClog:
                            minutes=gcmd.get_int("MINUTES", 0))
             gcmd.respond_info("INDX troubleshooting recorded in the support log")
             sym, res = gcmd.get("SYM", "?")[:20], gcmd.get("RESULT", "open")[:10]
-            self._fb_context("trouble", "trouble " + sym, "Troubleshooting on the INDX page: %s, %s." % (
+            self._fb_context("trouble", "trouble " + sym, "Troubleshooting in the INDX Suite interface: %s, %s." % (
                 sym, {"solved": "solved", "ticket": "a support ticket prepared"}.get(res, "not solved yet")),
                 {"trouble": sym, "result": res})
             return
@@ -4985,7 +4985,7 @@ class IndxClog:
                          "until": time.time() + gcmd.get_float("SECONDS", 0.0, minval=0.0)}
         if gcmd.get_int("SKIP", 0) and not self._soak_skip():
             gcmd.respond_info("INDX > No bed soak is running. A typed INDX_SOAK_SKIP waits until a running print "
-                              "start has finished: use Skip soak on the INDX page, or POST /server/indx/soak/skip.")
+                              "start has finished: use Skip soak in the INDX Suite interface, or POST /server/indx/soak/skip.")
         if gcmd.get_int("END", 0):
             self.soak["active"] = False
 
@@ -5244,7 +5244,7 @@ class IndxClog:
         return False
 
     def cmd_INDX_FEEDBACK(self, gcmd):
-        thanks = 'INDX > Thanks, that is in the support log. To add a few words: Feedback in Settings, About on the INDX page.'
+        thanks = 'INDX > Thanks, that is in the support log. To add a few words: Feedback in Settings, About in the INDX Suite interface.'
         if gcmd.get_int("STOP", 0):
             # from _INDX_RAISE: nothing here may keep the stop from raising
             try:
@@ -5272,7 +5272,7 @@ class IndxClog:
             if off:
                 gcode.run_script_from_command("INDX_SETTING MACRO=_INDX_FEEDBACK VAR=enabled VALUE=0")
                 gcmd.respond_info("INDX > No more questions after prints and stops. To turn them back on: Settings, "
-                                  "About, Feedback on the INDX page, or INDX_SETTING MACRO=_INDX_FEEDBACK VAR=enabled "
+                                  "About, Feedback in the INDX Suite interface, or INDX_SETTING MACRO=_INDX_FEEDBACK VAR=enabled "
                                   "VALUE=1. INDX_FEEDBACK still opens them by hand.")
             elif not skip:
                 gcmd.respond_info(thanks)
@@ -5341,7 +5341,7 @@ class IndxClog:
     def get_status(self, eventtime):
         # Built key by key, when a key is read (STATUS_KEYS): a template that
         # tests "indx_clog" in printer or reads the mode builds and copies
-        # nothing else, the INDX page's subscription builds the fields it
+        # nothing else, the INDX Suite interface's subscription builds the fields it
         # watches; everyone else gets the dict as before [EL-PY-032]
         return _Lazy(self, eventtime, STATUS_KEYS, _status_whole)
 

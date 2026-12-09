@@ -1,5 +1,5 @@
 // The Settings tab reads every setting back from its macro's variables, so
-// the page has to subscribe to each of them [EL-UI-031]. Before, 30 settings
+// the interface has to subscribe to each of them [EL-UI-031]. Before, 30 settings
 // of 9 macros (all of Park Cooling among them) were not in the list: their
 // controls stayed empty or Off whatever was saved.
 // Run: node web/test/watch.test.js
@@ -16,7 +16,7 @@ function test(name, fn) {
 var app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
 var set = fs.readFileSync(path.join(__dirname, '..', 'js', 'settings.js'), 'utf8');
 
-// the page's own code, cut out of its files and run as it is
+// the interface's own code, cut out of its files and run as it is
 function cut(src, from, to) {
   var i = src.indexOf(from);
   assert.ok(i >= 0, 'not found: ' + from);
@@ -67,12 +67,12 @@ test('before the first subscription a watch only adds to the list', function () 
   assert.strictEqual(subs.length, 0);
   assert.strictEqual(timers.length, 0);
 });
-test('a macro the page watches whole stays whole', function () {
+test('a macro the interface watches whole stays whole', function () {
   assert.strictEqual(box.SUBSCRIBE['gcode_macro _INDX_STATE'], null);
   box.INDX.watch('_INDX_STATE', 'anything');
   assert.strictEqual(box.SUBSCRIBE['gcode_macro _INDX_STATE'], null);
 });
-test('after it: a new variable is subscribed at once, once for several, and the page draws again', function () {
+test('after it: a new variable is subscribed at once, once for several, and the interface draws again', function () {
   box.setSubscribed(true);
   box.INDX.watch('_NEW_MACRO', 'a');
   box.INDX.watch('_NEW_MACRO', 'b');
@@ -86,7 +86,7 @@ test('after it: a new variable is subscribed at once, once for several, and the 
   box.INDX.watch('_NEW_MACRO', 'b');
   assert.strictEqual(timers.length, 1, 'a variable watched already asks for nothing');
 });
-test('the first subscription marks the page as subscribed', function () {
+test('the first subscription marks the interface as subscribed', function () {
   assert.ok(/mr\.subscribe\(SUBSCRIBE\); \}\)\.then\(function \(r\) \{\s*subscribed = true;/.test(app));
 });
 

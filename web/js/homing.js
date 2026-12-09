@@ -10,7 +10,7 @@
 // printer with sensorless homing; Klipper's own homing with switches sets
 // the position the same way.
 //
-// No DOM in this file: the page feeds it every report (js/app.js) and draws
+// No DOM in this file: the interface feeds it every report (js/app.js) and draws
 // from its state (js/homeviz.js); the tests run it in Node.
 (function (root) {
   'use strict';
@@ -74,7 +74,7 @@
       settle(t, homed);
     }
 
-    // Time passing without a report (every status update of the page): the
+    // Time passing without a report (every status update of the interface): the
     // drawing gives up on a search that never ends, on a found axis whose
     // partner never starts, and when the printer has no homed axis left
     // (homing failed, motors off).

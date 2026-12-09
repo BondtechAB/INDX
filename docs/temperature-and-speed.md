@@ -10,14 +10,14 @@ How nozzle temperatures work with induction heating and passive tools, and how t
 
 ## Temperature
 
-Set temperatures in the slicer, as for any printer: a temperature for each filament. The tool change G-code from the INDX page's Print tab (with INDX Macros: [the same G-code](using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer)) passes each tool's own temperature (`TEMP=` on `PRINT_TOOLCHANGE`, the first layer temperature on the first layer), and INDX heats the tool to it at its pickup ([Slicer Setup](../README.md#slicer-setup)). A tool change without `TEMP=` heats the incoming tool to the outgoing tool's target.
+Set temperatures in the slicer, as for any printer: a temperature for each filament. The tool change G-code from the Print tab of the INDX Suite interface (with INDX Macros: [the same G-code](using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer)) passes each tool's own temperature (`TEMP=` on `PRINT_TOOLCHANGE`, the first layer temperature on the first layer), and INDX heats the tool to it at its pickup ([Slicer Setup](../README.md#slicer-setup)). A tool change without `TEMP=` heats the incoming tool to the outgoing tool's target.
 
 The difference from a heater block is the heat-up time. A conventional heater block takes 30 to 60 seconds to reach printing temperature. Induction heats the nozzle directly, and the nozzle has very little thermal mass: INDX reaches printing temperature in about 4 to 14 seconds, depending on the starting and the target temperature.
 
 **No power or frequency settings.** The induction board handles the heating; there are no power or frequency parameters to configure. What INDX does need:
 
 - **A heater model.** Kalico's INDX heater refuses to heat until a heater model exists. The setup measures it right after the trigger offset, on the reference tool (`INDX_CAL_HEATER`); `INDX_CAL_FAN` measures how the part fan affects it. See [Heat and Filament in the Setup](setup-streamline.md#heat-and-filament-in-the-setup).
-- **The filament in each tool.** The heater safety model uses the filament recorded for the tool on the head (`LOAD_FILAMENT`, `INDX_SET_MATERIAL`, or Tool properties on the INDX page). A wrong record can make the heater check stop the print.
+- **The filament in each tool.** The heater safety model uses the filament recorded for the tool on the head (`LOAD_FILAMENT`, `INDX_SET_MATERIAL`, or Tool properties in the INDX Suite interface). A wrong record can make the heater check stop the print.
 - **`max_temp: 300`** in `[extruder]`: the INDX nozzle is rated for 300 °C, and INDX refuses any tool or filament temperature above it ([Nozzle Temperature](../README.md#nozzle-temperature)).
 
 With the full install the heater soft stop pauses a print before Klipper's own heater check would shut it down: [Heater Soft Stop](../README.md#heater-soft-stop).
@@ -49,7 +49,7 @@ The speed mode sets the head's travel speed and acceleration during a tool chang
 
 **Only during a tool change.** At the start of a change INDX saves the speed and acceleration limits in use (what the slicer set) and applies the mode's share of the `printer.cfg` limits. The limits in use are put back once the new tool is on the head, so the print goes on at its own speeds. The moves into and out of the dock and the latch moves keep their own fixed speeds in every mode.
 
-**Kept after a restart.** The mode is saved (`tc_mode`). Set it from the console, or the INDX page (Tools tab, Tool change speed):
+**Kept after a restart.** The mode is saved (`tc_mode`). Set it from the console, or the INDX Suite interface (Tools tab, Tool change speed):
 
 ```gcode
 MODE_STEALTH   ; quiet, slow

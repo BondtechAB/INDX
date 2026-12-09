@@ -1,12 +1,12 @@
 # Flashing the Bondtech INDX PCB
 
-How the Bondtech INDX PCB in the Smart Head (the INDX toolboard) gets its firmware: from the INDX page with the full install, by hand over SSH on Kalico or mainline Klipper, or the Duet way on RepRapFirmware.
+How the Bondtech INDX PCB in the Smart Head (the INDX toolboard) gets its firmware: from the INDX Suite interface with the full install, by hand over SSH on Kalico or mainline Klipper, or the Duet way on RepRapFirmware.
 
-The board needs the right firmware before the Smart Head can talk to the printer. On Kalico and Klipper the first flash is by hand over SSH, before the INDX software is installed ([By Hand Over SSH](#by-hand-over-ssh)). The INDX page needs the full install and a board that already runs Klipper firmware, so it updates the firmware later, for example after a Kalico update. The way differs with your firmware and with what you installed of INDX:
+The board needs the right firmware before the Smart Head can talk to the printer. On Kalico and Klipper the first flash is by hand over SSH, before the INDX software is installed ([By Hand Over SSH](#by-hand-over-ssh)). The INDX Suite interface needs the full install and a board that already runs Klipper firmware, so it updates the firmware later, for example after a Kalico update. The way differs with your firmware and with what you installed of INDX:
 
 | You run | How |
 |---|---|
-| Kalico with the full install | The first time [by hand](#kalico-by-hand). After that [From the INDX Page](#from-the-indx-page-full-install): one button builds and flashes it; by hand works too. |
+| Kalico with the full install | The first time [by hand](#kalico-by-hand). After that [From the INDX Suite Interface](#from-the-indx-suite-interface-full-install): one button builds and flashes it; by hand works too. |
 | Kalico with INDX Macros | [By hand](#kalico-by-hand). |
 | Mainline Klipper (INDX Macros only) | [By hand with indx_klipper](#mainline-klipper-by-hand). |
 | RepRapFirmware | [The Duet documentation](#reprapfirmware). |
@@ -15,13 +15,13 @@ The board needs the right firmware before the Smart Head can talk to the printer
 
 The toolboard runs firmware built from Klipper's own source, like any Klipper MCU. A toolboard built from another Klipper or Kalico version can refuse to connect after an update. So after you update Kalico or Klipper, build and flash the toolboard again from the same checkout, as you do for the main board.
 
-With the full install the INDX page compares the two: when the toolboard's firmware version differs from Klipper's, the bell shows "Toolhead firmware update" with the two versions, and Settings, System, Toolhead firmware brings them together.
+With the full install the INDX Suite interface compares the two: when the toolboard's firmware version differs from Klipper's, the bell shows "Toolhead firmware update" with the two versions, and Settings, System, Toolhead firmware brings them together.
 
-## From the INDX Page (Full Install)
+## From the INDX Suite Interface (Full Install)
 
-This updates a board that already runs Klipper firmware: the card looks for the toolboard by its Klipper USB name (`usb-Bondtech_INDX...`), which a board without Klipper firmware does not have, and the INDX page itself comes with the full install. The first flash is by hand ([By Hand Over SSH](#by-hand-over-ssh)).
+This updates a board that already runs Klipper firmware: the card looks for the toolboard by its Klipper USB name (`usb-Bondtech_INDX...`), which a board without Klipper firmware does not have, and the INDX Suite interface itself comes with the full install. The first flash is by hand ([By Hand Over SSH](#by-hand-over-ssh)).
 
-On the INDX page, Settings, System, **Toolhead firmware**: **Update the toolhead firmware** builds the firmware for the INDX toolboard from this printer's own Klipper or Kalico checkout and flashes it over USB. It asks first. Klipper is stopped for about a minute, and the printer must be idle. Do not power off or unplug the toolboard until it says Done.
+In the INDX Suite interface, Settings, System, **Toolhead firmware**: **Update the toolhead firmware** builds the firmware for the INDX toolboard from this printer's own Klipper or Kalico checkout and flashes it over USB. It asks first. Klipper is stopped for about a minute, and the printer must be idle. Do not power off or unplug the toolboard until it says Done.
 
 What it does, in order (`moonraker_extras/indx.py`, a Moonraker component, because flashing needs Klipper stopped):
 

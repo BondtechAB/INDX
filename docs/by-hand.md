@@ -11,7 +11,11 @@ The latch only homes and opens with a magnet on the head's activation button, th
 
 *The head seen from the dock side. The red mark is the activation button, where a magnet has to be.*
 
-The question `INDX_RELEASE_TOOL_BY_HAND` asks (Take the Tool Off by Hand) lists the steps with the magnet first.
+The question `INDX_RELEASE_TOOL_BY_HAND` asks (Take the Tool Off by Hand) lists the steps with the magnet first. In the INDX Suite interface, the Tools tab's card Head: by hand starts it, and the other cases below, from what you see:
+
+![The Head: by hand card on the Tools tab of the INDX Suite interface, with T0 on the head: the line "T0 on the head, latch locked. Homed: XYZ.", the load cell's verdict, and four choices: A tool is on the head and I want it off; I put a tool on the head by hand, with a Which tool choice; The head is empty, but INDX says a tool is on it; The latch is not where INDX says it is.](img/page-head-by-hand.png)
+
+*Head: by hand with T0 on the head. Each choice walks you through it. Example values.*
 
 After [the latch at rest](tool-change-checks.md#the-latch-at-rest-full-install) has closed the empty latch, `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1` does not move it: it asks (Open the Latch by Hand) with the magnet step, and its button runs `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1 MAGNET=1`. That opens the latch and homes it. Only when the homing finds the stop is the latch recorded open; otherwise it stays recorded closed and the question comes again (`INDX > The latch did not open ...`): keep the magnet on the button through the open and the homing. Measuring a dock, the load cell calibration and the latch homing calibration, which open the latch first, ask the same.
 
@@ -23,7 +27,7 @@ The stop must also come where a full open from a closed latch leaves it: at leas
 
 ## When the Latch Is Not Where INDX Says It Is
 
-The next pickup goes by INDX's record of the latch, locked or open. After a tool change that was cut off, with the head empty and the latch closed, set it before the next `G28` or tool change: `INDX_LATCH_BY_HAND` (the INDX page: Head: by hand, The latch is not where INDX says it is) sets the record when the head is empty, and moves nothing.
+The next pickup goes by INDX's record of the latch, locked or open. After a tool change that was cut off, with the head empty and the latch closed, set it before the next `G28` or tool change: `INDX_LATCH_BY_HAND` (the INDX Suite interface: Head: by hand, The latch is not where INDX says it is) sets the record when the head is empty, and moves nothing.
 
 | Answer | What the next pickup does |
 |---|---|

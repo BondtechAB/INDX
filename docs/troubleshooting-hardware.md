@@ -1,6 +1,6 @@
 # Troubleshooting: Hardware, Connection and Setup Problems
 
-Problems with the hardware, the connection to the INDX board and the first setup, each with what to check, in the order they usually turn up. Stop messages from a tool change are in [troubleshooting.md](troubleshooting.md), things that look like faults but are normal in this beta in [beta-known-issues.md](beta-known-issues.md), and the INDX page's Help tab walks through 22 problems step by step.
+Problems with the hardware, the connection to the INDX board and the first setup, each with what to check, in the order they usually turn up. Stop messages from a tool change are in [troubleshooting.md](troubleshooting.md), things that look like faults but are normal in this beta in [beta-known-issues.md](beta-known-issues.md), and the Help tab of the INDX Suite interface walks through 22 problems step by step.
 
 ## Contents
 
@@ -23,7 +23,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 
 Klipper reports a timeout or cannot find `indxmcu` at start. Check, in this order:
 
-- **Firmware not flashed.** The most likely cause on a first start. If the INDX board has not been flashed, or the flash did not finish, the board does not appear. Flash it by hand as in [By Hand Over SSH](flashing.md#by-hand-over-ssh): the INDX page (Settings, System, Toolhead firmware) only updates a board that already runs Klipper firmware ([flashing.md](flashing.md)). Both boards need firmware built from the same Kalico or Klipper.
+- **Firmware not flashed.** The most likely cause on a first start. If the INDX board has not been flashed, or the flash did not finish, the board does not appear. Flash it by hand as in [By Hand Over SSH](flashing.md#by-hand-over-ssh): the INDX Suite interface (Settings, System, Toolhead firmware) only updates a board that already runs Klipper firmware ([flashing.md](flashing.md)). Both boards need firmware built from the same Kalico or Klipper.
 - **Wrong `serial` path.** The path in `[mcu indxmcu]` must match exactly. On the printer (SSH), run `ls /dev/serial/by-id/` to find it (the INDX toolboard's name starts with `usb-Bondtech_INDX`), put it in the config and restart Klipper.
 - **The communication mode switch.** The switch on the INDX board and the one on the Link Board must both be on USB for Kalico and Klipper. The pictures in [Switch Configuration](hardware-install.md#switch-configuration) show it.
 - **The INDX Link Cable not fully seated.** Check both ends of the cable, at the Link Board and at the INDX board. A good USB cable between the Link Board and the host matters too: one that meets the USB specification, shielded, not a thin charging cable, no longer than it needs to be.
@@ -121,7 +121,7 @@ INDX's `[homing_override]` (in `indx/homing.cfg`, brought in by `indx_includes.c
 
 ## A Tool Does Not Pick Up Reliably
 
-When a pickup fails, INDX stops with a message: what it means and what to do is in [A Pickup Fails the Seat Check](troubleshooting.md#a-pickup-fails-the-seat-check), and the INDX page's Help tab has "A pickup or park fails, or the seat check warns". The causes outside the software, in order:
+When a pickup fails, INDX stops with a message: what it means and what to do is in [A Pickup Fails the Seat Check](troubleshooting.md#a-pickup-fails-the-seat-check), and the Help tab of the INDX Suite interface has "A pickup or park fails, or the seat check warns". The causes outside the software, in order:
 
 - **The dock position is off.** The most common cause: even a small X or Y error makes pickups fail or vary. Home first (`G28`), check the approach slowly with `INDX_CAL_DOCK_CHECK TOOL=<n>`, then measure the dock again (`INDX_CAL_DOCK TOOL=<n>`). See [Docks](../README.md#docks).
 - **Lost steps after a crash.** After the head has hit a dock or a tool, the motors may have lost steps, and the position the interface shows no longer matches the head. Positions saved before the crash may be wrong. Home again and measure the docks of the tools involved again. The [pickup position check](pickup-position.md) notices a head that is not where INDX thinks it is.
@@ -155,9 +155,9 @@ When the nozzle is not where it should be inside the coil, the IR sensor reads i
 
 **The nozzle does not reach temperature:**
 
-- Check that the tool is fully picked up and seated: it clicks into the Maxwell coupling and does not sit crooked. The load cell line of the tool on the head (INDX page) shows the seat.
+- Check that the tool is fully picked up and seated: it clicks into the Maxwell coupling and does not sit crooked. The load cell line of the tool on the head (INDX Suite interface) shows the seat.
 - Check that the tool is not bent or damaged in a way that changes where it sits in the coil.
-- Check that the firmware is up to date (INDX page, Settings, System, Toolhead firmware).
+- Check that the firmware is up to date (INDX Suite interface, Settings, System, Toolhead firmware).
 - Check that the filament recorded for the tool matches what is in it: the heater model uses it.
 - After a new nozzle tool, a new sock or a change to the head, measure the heater model again (`INDX_CAL_HEATER`).
 
@@ -204,7 +204,7 @@ Clip the tubes together so they move as one, or fix them along the top of the fr
 If tools are not changed during a print, or the tool change G-code is wrong:
 
 - **PrusaSlicer and SuperSlicer:** turn **Single Extruder Multi Material** off (Printer settings, General, Capabilities). That mode is for filament switchers, one nozzle fed with several filaments, and writes the wrong G-code for a tool changer: with it on, the slicer does not send the standard `T0`, `T1`... commands. OrcaSlicer has the same option (Printer settings, Multimaterial).
-- **Every slicer:** paste the tool change G-code from the INDX page's Print tab (full install) or from [The G-Code for PrusaSlicer and OrcaSlicer](using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer). Without it the slicer may pause or stop at tool changes instead of running INDX's. See [Slicer Setup](using-indx.md#slicer-setup).
+- **Every slicer:** paste the tool change G-code from the Print tab of the INDX Suite interface (full install) or from [The G-Code for PrusaSlicer and OrcaSlicer](using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer). Without it the slicer may pause or stop at tool changes instead of running INDX's. See [Slicer Setup](using-indx.md#slicer-setup).
 
 ---
 

@@ -16,7 +16,7 @@ In this order, then on to [Getting started](#getting-started):
 
 - [requirements.md](requirements.md): What do my printer, its electronics and its software need, and what do I need ready before I start?
 - [hardware-install.md](hardware-install.md): How do I fit the Smart Head, part cooling and the docks, and wire the head?
-- [flashing.md](flashing.md): How does the INDX board get its first firmware by hand, and its updates from the INDX page?
+- [flashing.md](flashing.md): How does the INDX board get its first firmware by hand, and its updates from the INDX Suite interface?
 - [printer-cfg.md](printer-cfg.md): Which sections does printer.cfg need for INDX, and which go in before the INDX software is installed?
 - [first-startup.md](first-startup.md): What do I check when the printer first powers up, before the INDX software, and which checks does the setup run for me?
 - [beta-install.md](beta-install.md): Then install the INDX software, which adds the include lines to printer.cfg, and run `INDX_SETUP`.
@@ -28,7 +28,7 @@ In this order, then on to [Getting started](#getting-started):
 - [upgrading.md](upgrading.md): How do I move from INDX main, what does the installer do to `indx.cfg`, and how do my PAUSE, RESUME and CANCEL_PRINT macros work with INDX?
 - [indx-macros-safe-side.md](indx-macros-safe-side.md): What does INDX Macros do where a check needs the full install?
 - [setup-streamline.md](setup-streamline.md): How does the setup guide run, in what order, and what does each routine do?
-- [web-page.md](web-page.md): What does the INDX web page show, and how is it installed and updated?
+- [web-page.md](web-page.md): What does the INDX Suite interface show, and how is it installed and updated?
 
 ## How to
 
@@ -56,7 +56,7 @@ In this order, then on to [Getting started](#getting-started):
 - [troubleshooting-hardware.md](troubleshooting-hardware.md): The board does not connect, the extruder runs the wrong way, the nozzle does not heat or a tool jams: what do I check?
 - [beta-known-issues.md](beta-known-issues.md): Is what I see normal in this beta?
 - [machine-and-host.md](machine-and-host.md): What are the distances on the head, the speed modes, the firmware notes and the advice for small hosts?
-- [accessibility.md](accessibility.md): What does the accessibility checklist for the web page, dialogs, console and display say?
+- [accessibility.md](accessibility.md): What does the accessibility checklist for the interface, dialogs, console and display say?
 - [credits.md](credits.md): What is INDX built on, and who helped?
 
 ## How it works

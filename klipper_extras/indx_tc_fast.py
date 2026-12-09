@@ -677,7 +677,7 @@ class IndxTcFast:
     # [EL-PY-032] A park record, a pickup position history, the tool change
     # counter, the scanner's touch history: each only refines a later
     # judgement, so it is not written while the printer moves. Its value is
-    # in memory at once (every macro, module and the page read it there),
+    # in memory at once (every macro, module and the interface read it there),
     # and the file gets it with the next save that writes the file anyway
     # (a tool change's own saves) or, at the latest, once
     # printer.idle_timeout is not "Printing" (the print's end, a cancel, a
@@ -747,7 +747,7 @@ class IndxTcFast:
             value = ast.literal_eval(value)
         except ValueError:
             raise gcmd.error("Unable to parse '%s' as a literal" % (value,))
-        # visible at once to every macro and the web page
+        # visible at once to every macro and the interface
         self.save_vars.allVariables = dict(self.save_vars.allVariables, **{varname: value})
         return varname
 
@@ -858,7 +858,7 @@ class IndxTcFast:
         if act >= 0:
             return ("T%d is on the head. The setup starts with every tool in its dock and the head empty. "
                     "Park it (PARK_TOOL) if its dock has not moved. If the docks moved, take it off by hand "
-                    "(Head: by hand on the INDX page, or INDX_RELEASE_TOOL_BY_HAND), put it in its dock, "
+                    "(Head: by hand in the INDX Suite interface, or INDX_RELEASE_TOOL_BY_HAND), put it in its dock, "
                     "then start over again." % act)
         sus = _int(sv.get("seat_suspect"), -1)
         if sus >= 0 or _int(sv.get("tool_unverified"), 0):

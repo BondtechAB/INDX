@@ -15,7 +15,7 @@ function src(f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8').
 var L = require('../js/setlogic.js');
 var sj = src('js/settings.js');
 
-// the page's own data, cut out and run
+// the interface's own data, cut out and run
 var SET = (function () {
   var a = sj.indexOf('  var SETTINGS = ['), b = sj.indexOf('\n  ];', a) + 4;
   return new Function('stationOpts', sj.slice(a, b).replace(/^\s*var SETTINGS = /, 'return '))(function () { return []; });
@@ -272,7 +272,7 @@ test('index.html: setlogic.js loads before settings.js; the About checkbox names
   var con = SET.filter(function (g) { return g.group === 'Console and extras'; })[0];
   assert.ok(/Settings, About has the Feedback card/.test(con.note));
 });
-test('the page names no settings group that no longer exists', function () {
+test('the interface names no settings group that no longer exists', function () {
   var old = ['Purge Lane', 'Homing and Moves', 'Docks and Commands', 'Bed Mesh', 'Load Cell Ranges', 'Little Extras', 'Heater Soft Stop', 'Part Cooling', 'Park Cooling', 'Latch at Rest', 'Feedback (Beta)', 'Spool Trackers'];
   ['index.html', 'js/help.js', 'js/notify.js', 'js/printstart.js', 'js/slicer-content.js', 'js/stepedit.js'].forEach(function (f) {
     var t = src(f);

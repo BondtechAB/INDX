@@ -1,9 +1,9 @@
-/* INDX page: image math for the nozzle camera.
- * Pure functions, no DOM. Loaded as a plain script in the page
+/* INDX Suite interface: image math for the nozzle camera.
+ * Pure functions, no DOM. Loaded as a plain script in the interface
  * (window.IndxVision) and with require() in the tests (web/test/).
  *
  * Coordinates are raw image pixels (x right, y down) of the camera frame
- * as it arrives, before the page's display rotation, flip and crop. Only
+ * as it arrives, before the interface's display rotation, flip and crop. Only
  * the display is rotated; every measurement stays in raw pixels, and the
  * pixel-to-mm matrix maps raw pixel moves to machine moves.
  */
@@ -143,7 +143,7 @@
     var hist = new Uint32Array(256), n = 0;
     var step = Math.max(1, Math.floor(Math.sqrt(r.w * r.h / 250000)));   // sample big regions
     for (var y = r.y; y < r.y + r.h; y += step) {
-      // the page's gray values are floats: round them into the 0..255 bins
+      // the interface's gray values are floats: round them into the 0..255 bins
       for (var x = r.x; x < r.x + r.w; x += step) { hist[Math.max(0, Math.min(255, Math.round(gray[y * w + x])))]++; n++; }
     }
     var want = q * n, acc = 0;

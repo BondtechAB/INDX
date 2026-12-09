@@ -13,7 +13,7 @@ Some dialogs wait for you to do something at the printer. There 3 taps on the no
 | Putting the reference tool on the head by hand before the first homing | lock it |
 | "Is T*n* locked on the head?" | record it |
 | Measuring a dock: the head held on the tool in its dock | switch on |
-| Loading filament from the INDX page: the filament is pushed in to the gears | start |
+| Loading filament from the INDX Suite interface: the filament is pushed in to the gears | start |
 
 The buttons keep working. The tap watch ends when the dialog closes, another one opens, any button is pressed, the head moves, or after 10 minutes.
 

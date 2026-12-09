@@ -1,4 +1,4 @@
-/* INDX page, Print tab: everything the slicer needs, in one place.
+/* INDX Suite interface, Print tab: everything the slicer needs, in one place.
  * Edit slicer advice here only: web/js/slicer.js renders it and fills in
  * this printer's values (m, see slicer.js) where they matter.
  *
@@ -180,7 +180,7 @@
       toolchange: 'PRINT_TOOLCHANGE parks the tool, picks up the next one and heats it. On the first layer it primes each tool once in its own purge slot.\n\nRETRACT and PREV_RETRACT are the two tools\' tool change retraction, so INDX refills each tool by what it was really retracted. MAXVOL and FLEX are the incoming filament\'s max volumetric speed and whether it is flexible: a purge station purges at that speed.\n\nIn PrusaSlicer the first line makes the slicer deretract the incoming tool at its first print move after every change, also at its first use in the print, and DERETRACT tells INDX that amount: the tool reaches the print a short retraction from full instead of being refilled on the way (not with the wipe tower on). OrcaSlicer does not have a G-code line that lets the slicer handle the deretract, so there is no DERETRACT parameter in the OrcaSlicer tool change G-code. INDX refills the tool by PREV_RETRACT before the first print move.\n\nTOWER says whether the wipe tower is on: with it on, the tower primes the returning tool and INDX adds no park retraction; with it off, INDX retracts the parked tool up to its park retraction and refills it before it prints again.\n\nThe T line must stay last: without a line that starts with the next T, the slicer adds its own T command after this G-code. By then the tool is already on the head, so it changes nothing. A one-tool print never calls this G-code.',
       end: 'INDX_PRINT_END tops up the last tool\'s retraction to its tool change retraction and records it, so the next print start refills it exactly. Then it turns the heaters off and moves the head to the edge of the bed away from the docks. Whether it parks the tool is set in Print start above.'
     },
-    // The short text of each block's explanation (what stays on the page); the
+    // The short text of each block's explanation (what stays in the interface); the
     // full text above opens from a More information button (js/moreinfo.js) [EL-UI-035]
     blocksShort: {
       start: 'Calls INDX_PRINT_START with the bed temperature, the first tool (TOOL), every tool the print uses (TOOLS), their temperatures (TEMPS). The slicer heats nothing before it.',

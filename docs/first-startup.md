@@ -88,7 +88,7 @@ The induction heater is controlled by an on/off (watermark) loop, which suits in
 
 #### One Heater Model per Nozzle Kind
 
-A CHT nozzle and a Standard nozzle take heat differently, so INDX keeps one heater model per nozzle kind. The kind of each tool is the one recorded with `INDX_SET_NOZZLE` (or the Tool editor on the INDX page).
+A CHT nozzle and a Standard nozzle take heat differently, so INDX keeps one heater model per nozzle kind. The kind of each tool is the one recorded with `INDX_SET_NOZZLE` (or Tool properties in the tool's tile on the Tools tab of the INDX Suite interface).
 
 - `INDX_CAL_HEATER` stores what it measures as the model of the kind of the tool it ran on. At each pickup INDX applies the model of the tool's kind, only when it differs from the one in use: one command, no motion, no wait.
 - On a printer with both kinds, the setup measures one kind (on the first tool to load). Run `INDX_CAL_HEATER TOOL=<n>` once more on one empty tool of the other kind. Until then that kind runs on the model in `printer.cfg`, as every tool did before, and `INDX_STATUS` says which kind runs on which model. A kind that already has its own model keeps it when you calibrate the other kind.

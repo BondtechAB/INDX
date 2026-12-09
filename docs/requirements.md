@@ -45,7 +45,7 @@ All electronics are pre-installed inside the Smart Head; no internal wiring requ
 - **USB**: 5-pin, supports accessories such as a camera or Beacon probe scanner. Pin 1 VBUS (5V), Pin 2 DP+, Pin 3 DP−, Pin 4 GND, Pin 5 GND. **The DP+ and DP− labels are swapped relative to the actual signals: see [USB data pins](#usb-data-pins-are-swapped) before wiring anything to this connector**
 - **Built-in accelerometer**: for resonance measurement and automatic input shaper calibration in Klipper
 - **CAN termination jumper**: fitting the jumper enables the 120 Ω end-of-line termination resistor. Fit only on boards at the physical ends of the CAN bus.
-- **CAN reset jumper**: Klipper: short the jumper to enter DFU mode for flashing. RRF: fit the jumper for CAN reset (also resets the CAN address). See the [Duet INDX Toolboard documentation](https://docs.duet3d.com/en/Duet3D_hardware/Duet_3_family/INDX_Toolboard). Under INDX Suite the toolboard is flashed from the INDX page with the full install (Settings, System, Toolhead firmware) or by hand: see [flashing.md](flashing.md).
+- **CAN reset jumper**: Klipper: short the jumper to enter DFU mode for flashing. RRF: fit the jumper for CAN reset (also resets the CAN address). See the [Duet INDX Toolboard documentation](https://docs.duet3d.com/en/Duet3D_hardware/Duet_3_family/INDX_Toolboard). Under INDX Suite the toolboard is flashed from the INDX Suite interface with the full install (Settings, System, Toolhead firmware) or by hand: see [flashing.md](flashing.md).
 - **Status LEDs**: 3V3, VIN, STATUS, ACTIVITY
 
 Induction heating and contactless IR temperature sensing are handled internally by the INDX VF PCB; no additional wiring or configuration needed.
@@ -116,7 +116,7 @@ INDX Suite needs, as the [README's Requirements](../README.md#requirements) say:
 
 Which of the two to install, and the step by step install, is in [beta-install.md](beta-install.md). What each of them does and does not have is in [README: Full Install or INDX Macros](../README.md#full-install-recommended-or-indx-macros).
 
-**Slicer:** any slicer with multi-filament or multi-color support. The G-code for PrusaSlicer and OrcaSlicer is in [The G-Code for PrusaSlicer and OrcaSlicer](using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer); with the full install the INDX page's Print tab has it too, with every slicer setting.
+**Slicer:** any slicer with multi-filament or multi-color support. The G-code for PrusaSlicer and OrcaSlicer is in [The G-Code for PrusaSlicer and OrcaSlicer](using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer); with the full install the Print tab of the INDX Suite interface has it too, with every slicer setting.
 
 For a printer on RepRapFirmware: RepRapFirmware **3.7.0-alpha (2026-02-10) or later**, required on both the main board and the Bondtech INDX PCB. INDX Suite does not cover RRF ([rrf.md](rrf.md)).
 

@@ -11,8 +11,8 @@ You need:
 
 Which one to install:
 
-- **Full install** (recommended, needs Kalico): everything, including the INDX web page with the guided setup, the safety checks that need INDX's own modules, the support log and the troubleshooter.
-- **INDX Macros** (Kalico or Klipper): the INDX macros only, no INDX web page. On Klipper this is the only choice, and it is still a beta within the beta: tell us how it goes.
+- **Full install** (recommended, needs Kalico): everything, including the INDX Suite interface with the guided setup, the safety checks that need INDX's own modules, the support log and the troubleshooter.
+- **INDX Macros** (Kalico or Klipper): the INDX macros only, no INDX Suite interface. On Klipper this is the only choice, and it is still a beta within the beta: tell us how it goes.
 
 The steps are the same for both, except in steps 3 and 6.
 
@@ -61,7 +61,7 @@ channel: dev
 
 Restart Moonraker after saving it.
 
-Both boards need firmware built from the same Kalico. The main board: build and flash it the way you did before, with your usual `make menuconfig` settings, now from the Kalico folder. The INDX toolboard: once the full install is done (step 3), open the INDX page, Settings, System, Toolhead firmware, which builds and flashes it for you. To do it by hand instead, with the toolboard connected by USB (find its name with `ls /dev/serial/by-id/`, it starts with `usb-Bondtech_INDX`), type the following, with that name in the last command. The copy of the config keeps the file in the INDX folder as it is, and Klipper is stopped for the flash:
+Both boards need firmware built from the same Kalico. The main board: build and flash it the way you did before, with your usual `make menuconfig` settings, now from the Kalico folder. The INDX toolboard: once the full install is done (step 3), open the INDX Suite interface, Settings, System, Toolhead firmware, which builds and flashes it for you. To do it by hand instead, with the toolboard connected by USB (find its name with `ls /dev/serial/by-id/`, it starts with `usb-Bondtech_INDX`), type the following, with that name in the last command. The copy of the config keeps the file in the INDX folder as it is, and Klipper is stopped for the flash:
 
 ```bash
 cd ~/klipper
@@ -180,7 +180,7 @@ Give it about 10 seconds after Klipper says ready: INDX restores its saved state
 
 ## 6. Set Up
 
-**Full install:** open the INDX page, `http://192.168.1.50/server/indx/web/` with your address, or **INDX** in Mainsail's sidebar. Its Setup tab walks you through every step in order and tells you when your hands are needed. Most steps continue by themselves.
+**Full install:** open the INDX Suite interface, `http://192.168.1.50/server/indx/web/` with your address, or **INDX** in Mainsail's sidebar. Its Setup tab walks you through every step in order and tells you when your hands are needed. Most steps continue by themselves.
 
 **INDX Macros:** type `INDX_SETUP` in the console. It shows the next step and the command for it.
 
@@ -188,7 +188,7 @@ The console tells you at every start which INDX it runs.
 
 ## Updating
 
-**Full install:** on the INDX page, Settings, System, INDX updates shows the version and the changes waiting. **Update INDX** runs the update, restarts Klipper and Moonraker and links any new file. The update also shows in Mainsail's and Fluidd's update manager.
+**Full install:** in the INDX Suite interface, Settings, System, INDX updates shows the version and the changes waiting. **Update INDX** runs the update, restarts Klipper and Moonraker and links any new file. The update also shows in Mainsail's and Fluidd's update manager.
 
 **INDX Macros, or by hand:** with the printer idle, open a terminal as in step 1 and type:
 
@@ -220,13 +220,13 @@ What to check after the move: [Coming From the Closed Beta](whats-new.md#coming-
 
 ## Starting the Setup Over
 
-After you moved docks or changed an axis, or to run the setup again with nothing left from earlier runs, type `INDX_SETUP_FRESH`, or on the INDX page open the Setup tab and press **Start the setup over** at the bottom. Do not edit the variables file by hand: Klipper rewrites the whole file at every tool change, so an edit is lost or leaves INDX's record of the head wrong.
+After you moved docks or changed an axis, or to run the setup again with nothing left from earlier runs, type `INDX_SETUP_FRESH`, or in the INDX Suite interface open the Setup tab and press **Start the setup over** at the bottom. Do not edit the variables file by hand: Klipper rewrites the whole file at every tool change, so an edit is lost or leaves INDX's record of the head wrong.
 
-Before it: no print, the heaters off, and the head empty with every tool in its dock. A tool on the head comes off first: `PARK_TOOL` when its dock has not moved; when the docks moved, take it off by hand (Head: by hand on the INDX page) and put it in its dock. With `docks_calibrated: True` in `indx.cfg` it refuses: set it to `False` and restart first, or the docks in `indx.cfg` would count as measured.
+Before it: no print, the heaters off, and the head empty with every tool in its dock. A tool on the head comes off first: `PARK_TOOL` when its dock has not moved; when the docks moved, take it off by hand (Head: by hand in the INDX Suite interface) and put it in its dock. With `docks_calibrated: True` in `indx.cfg` it refuses: set it to `False` and restart first, or the docks in `indx.cfg` would count as measured.
 
 It asks first. Then it writes a copy of the whole variables file next to it, named `<file>.<date>-<time>.before-fresh.txt` (for example `variables.cfg.20261116-143005.before-fresh.txt`), reads the copy back, and only then sets aside what the setup measured and decided: the docks and the dock count, the clearance line, the tool offsets, latch homing, the lock forces, the trigger offset, the machine check results, the camera and prime bucket references, what the pickup and park checks learned at each dock, the tool expansion profiles, the bed soak times and the step marks. Klipper restarts and the setup opens at its first step. Nothing moves until you press a button.
 
-Kept: the tool on the head and the latch state, the filament in each tool, tool names and the tool library, counters and history, the page settings, the reference tool, the first-layer trim and your log sharing choice. `printer.cfg` is not changed: the load cell calibration and the heater model stay. Their steps can be run again (`INDX_CAL_LOADCELL`, `INDX_CAL_HEATER`).
+Kept: the tool on the head and the latch state, the filament in each tool, tool names and the tool library, counters and history, the interface settings, the reference tool, the first-layer trim and your log sharing choice. `printer.cfg` is not changed: the load cell calibration and the heater model stay. Their steps can be run again (`INDX_CAL_LOADCELL`, `INDX_CAL_HEATER`).
 
 To get the old setup back, `INDX_SETUP_FRESH LIST=1` lists the copies and `INDX_SETUP_FRESH RESTORE=<copy>` puts the setup values of one back. Everything else stays as it is now, a copy of the file as it is now is kept first (`.before-restore.txt`), and Klipper restarts. By hand: stop Klipper, copy the dated file over the variables file (it is the whole file as it was), start Klipper. Do that only with the head and the tools as they were when the copy was made.
 
@@ -234,7 +234,7 @@ INDX Macros cannot remove saved values, so there the command shows the steps by 
 
 ## When Something Goes Wrong
 
-- **Full install:** on the INDX page, press the box button in the header (or Support bundle in the footer), then **Make a support bundle**, and send us the zip it downloads. It holds the support log, the INDX settings and the end of the Klipper and Moonraker logs, made on your printer, and `REPORT.md`, one page of what those logs say: the stops and errors and how often each came, parks and pickups per tool, the prints. In the Discord you can post the report alone. Nothing is sent anywhere by itself.
+- **Full install:** in the INDX Suite interface, press the box button in the header (or Support bundle in the footer), then **Make a support bundle**, and send us the zip it downloads. It holds the support log, the INDX settings and the end of the Klipper and Moonraker logs, made on your printer, and `REPORT.md`, one page of what those logs say: the stops and errors and how often each came, parks and pickups per tool, the prints. In the Discord you can post the report alone. Nothing is sent anywhere by itself.
 - **INDX Macros:** send us `klippy.log` (in Mainsail or Fluidd under the logs) and your `printer.cfg` and `indx/indx.cfg`.
 - Tell us what you did and what you saw: a photo or a short video helps a lot.
 - Known issues and their workarounds are in [beta-known-issues.md](beta-known-issues.md).

@@ -129,9 +129,9 @@ INDX Macros (`install.sh --macros-only`) runs on mainline Klipper with the INDX 
 
 ## Tool Mapping Shows Only in the Dialog
 
-**What you see:** during a print that runs with a tool mapping, the INDX page and Mainsail show the tools by dock number, with no sign of which slicer tool each one prints.
+**What you see:** during a print that runs with a tool mapping, the INDX Suite interface and Mainsail show the tools by dock number, with no sign of which slicer tool each one prints.
 
-**Why:** the mapping is shown in the dialog at print start. The INDX page does not show it yet.
+**Why:** the mapping is shown in the dialog at print start. The INDX Suite interface does not show it yet.
 
 **What to do:** type `INDX_REMAP` in the console. It lists this print's mapping (for example "slicer T0 on T2") and any spool join.
 
@@ -160,12 +160,12 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 - `INDX clog watch: T<n> skipping: <count> force drops in <s> s`: the extruder could not push and slipped during steady extrusion.
 - `INDX clog watch: T<n> high extrusion force: <g> g`: the force stayed high.
-- After the tool is parked: `INDX ! T<n> shows a sign of skipping (<count> force drops in <s> s, peak <g> g). The print goes on. If little or nothing comes out of that nozzle: Help on the INDX page.` It is a warning, not an error. It comes once per tool per print, with the display line and one notification. Later signs of the same tool in that print are only counted (in `INDX_CLOG MODE=pause` each one still pauses). A sign in the print start's priming (`PRIME_GRID`) ends with "in the print start's priming" and is counted apart: it does not use up the tool's warning for the print itself.
-- When the print ends: `INDX > T<n> gave the clog watch's skipping sign <count> times in this print (highest peak <g> g).`, one line per tool that showed it, and a line that ends "in the print start's priming" for the signs there. The INDX page keeps the print's finding per tool until the next print starts.
+- After the tool is parked: `INDX ! T<n> shows a sign of skipping (<count> force drops in <s> s, peak <g> g). The print goes on. If little or nothing comes out of that nozzle: Help in the INDX Suite interface.` It is a warning, not an error. It comes once per tool per print, with the display line and one notification. Later signs of the same tool in that print are only counted (in `INDX_CLOG MODE=pause` each one still pauses). A sign in the print start's priming (`PRIME_GRID`) ends with "in the print start's priming" and is counted apart: it does not use up the tool's warning for the print itself.
+- When the print ends: `INDX > T<n> gave the clog watch's skipping sign <count> times in this print (highest peak <g> g).`, one line per tool that showed it, and a line that ends "in the print start's priming" for the signs there. The INDX Suite interface keeps the print's finding per tool until the next print starts.
 
 **Not a clog:** extrusion forces of a few kilograms in normal printing with CHT nozzles; the latch moves of pickups and parks (a frozen pickup); the purge station visit. On older INDX versions, pressure advance could raise a warning at every tool change while the prints were good: update INDX.
 
-**What to do after a real warning:** check the filament path (spool, tube, ground filament), then dry the filament, then the INDX page's Help tab, Little or nothing comes out of the nozzle (prime test, hot cleaning, cold pull). When it flows again, `INDX_CLOG ACK=<n>` clears that tool's finding. Send the support log with a report of a missed or a false warning.
+**What to do after a real warning:** check the filament path (spool, tube, ground filament), then dry the filament, then the Help tab of the INDX Suite interface, Little or nothing comes out of the nozzle (prime test, hot cleaning, cold pull). When it flows again, `INDX_CLOG ACK=<n>` clears that tool's finding. Send the support log with a report of a missed or a false warning.
 
 ## Scanner Mesh: Sheet Edges and the Twist Map (Plus and Pro)
 
@@ -197,7 +197,7 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 **Why:** the purge lane starts at the edge of the bed. On some beds the edge is lower than the bed (a sheet's rounded edge, a notch for a handle), and after shifting the Y axis for the clearance line the edge may not be exactly where Y 0 is. Before the first open beta update a raised first-layer trim gave the same message: it no longer does, and when the cold tap of the same run found the bed where Z0 says, the message names the hot tap instead of the bed edge.
 
-**What to do:** on the INDX page, Settings, Machine, Purge lane and print start, turn on "Keep a margin from the bed edge" (`prime_margin_enabled` in `indx.cfg`). The lane moves in by the margin below it.
+**What to do:** in the INDX Suite interface, Settings, Machine, Purge lane and print start, turn on "Keep a margin from the bed edge" (`prime_margin_enabled` in `indx.cfg`). The lane moves in by the margin below it.
 
 ## A Park Whose Unlock Lost Steps
 
@@ -251,11 +251,11 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 **What you see:** the main board shuts down with `Timer too close`, most often right as a job ends (`G28`, a calibration), in a tool change, or in a homing or probing move while a web page of the printer is opened. Slower hosts than a Raspberry Pi 4 show it most.
 
-**Why:** while a move runs, Klipper has to keep sending it. Anything that keeps Klipper busy for a few tenths of a second at that moment makes the main board give up. Beta 7 took the largest such cost out of the tool change, and beta 8 out of INDX's status (which the INDX page asks for when a job ends), `G28`, the calibrations, the prime and the print start and end. Beta 10 took out one more, on the full install: a web page that connects asks Klipper for its whole status, and writing that out stopped a homing or probing move. Klipper's status is now about half as large, and an answer that large waits until the move ends. The changes of beta 7 and 8 have not run on the slow hosts that showed it, so we do not know yet whether that was all of it. INDX Macros has none of the beta 10 change: it needs INDX's Python.
+**Why:** while a move runs, Klipper has to keep sending it. Anything that keeps Klipper busy for a few tenths of a second at that moment makes the main board give up. Beta 7 took the largest such cost out of the tool change, and beta 8 out of INDX's status (which the INDX Suite interface asks for when a job ends), `G28`, the calibrations, the prime and the print start and end. Beta 10 took out one more, on the full install: a web page that connects asks Klipper for its whole status, and writing that out stopped a homing or probing move. Klipper's status is now about half as large, and an answer that large waits until the move ends. The changes of beta 7 and 8 have not run on the slow hosts that showed it, so we do not know yet whether that was all of it. INDX Macros has none of the beta 10 change: it needs INDX's Python.
 
 A second cause is not about the host: fast X and Y moves at high microsteps can need more step data than a slow serial link carries (a UART at 500 kbaud, for one), and the board shuts down in the middle of such a move.
 
-**What to do:** update to beta 10 or later, and restart the Klipper service after the update (the install guide, step 5): `RESTART` keeps the old modules running. On a slow serial link, use fewer microsteps on X and Y, or connect the main board over USB. If it still happens, send a support bundle right after it (INDX page: the box button in the header, Make a support bundle) and tell us what was running. A main board firmware older than the Kalico on the host is worth updating too: the first lines of the Klipper log show both versions.
+**What to do:** update to beta 10 or later, and restart the Klipper service after the update (the install guide, step 5): `RESTART` keeps the old modules running. On a slow serial link, use fewer microsteps on X and Y, or connect the main board over USB. If it still happens, send a support bundle right after it (INDX Suite interface: the box button in the header, Make a support bundle) and tell us what was running. A main board firmware older than the Kalico on the host is worth updating too: the first lines of the Klipper log show both versions.
 
 ## Levelling Stops With "INSUFFICIENT_Z_TRAVEL" After an Emergency Stop
 
@@ -271,7 +271,7 @@ A second cause is not about the host: fast X and Y moves at high microsteps can 
 
 **Why:** in beta 4 and earlier, the X/Y endstop accuracy check of the machine checks stepped a little past where the switch fired. With the switch at the very end of the axis (`position_endstop` equal to `position_max`, or to `position_min`) that step was refused. Beta 5 makes room for it.
 
-**What to do:** update to beta 5 or later. If you still see it, send a support bundle (INDX page: the box button in the header, Make a support bundle) and tell us what step it stopped on and what preceded it: the support log records the axis limits and the position with every error.
+**What to do:** update to beta 5 or later. If you still see it, send a support bundle (INDX Suite interface: the box button in the header, Make a support bundle) and tell us what step it stopped on and what preceded it: the support log records the axis limits and the position with every error.
 
 ## A Dock Measured at an Endstop (Sensorless Homing)
 
@@ -285,9 +285,9 @@ A second cause is not about the host: fast X and Y moves at high microsteps can 
 
 **What you see:** `INDX_CLEARANCE_GUIDE` (the setup's clearance line step) asks for three new values in `[stepper_y]`: `position_endstop`, `position_min` and `position_max`, and in the same message the `[bed_mesh]`, `[safe_z_home]`, `[quad_gantry_level]` and `[z_tilt]` values that move with them. After the restart, `INDX ! The Y axis is shifted by <mm> mm since T<n> ... were measured`, and tool changes to those docks stop with `the T<n> dock was measured before the Y axis was shifted`.
 
-**Why:** a shift changes no physical position, only the numbers: every machine Y reads that much less. The positions INDX saved before it are off by the shift, and INDX does not shift them for you yet. Driving to a dock at its old Y would stop short of it, so INDX refuses that dock until it is measured again. From the first open beta update INDX keeps the Y axis each dock was measured with, so the docks are marked however `[stepper_y]` was changed (the guide's button, the page or by hand), and putting `[stepper_y]` back clears the mark. A change made before that update cannot be found: if you changed `[stepper_y]` then and did not measure the docks again, measure them now.
+**Why:** a shift changes no physical position, only the numbers: every machine Y reads that much less. The positions INDX saved before it are off by the shift, and INDX does not shift them for you yet. Driving to a dock at its old Y would stop short of it, so INDX refuses that dock until it is measured again. From the first open beta update INDX keeps the Y axis each dock was measured with, so the docks are marked however `[stepper_y]` was changed (the guide's button, the interface or by hand), and putting `[stepper_y]` back clears the mark. A change made before that update cannot be found: if you changed `[stepper_y]` then and did not measure the docks again, measure them now.
 
-**What to do:** do what the step lists after the restart, in its order: measure the docks again (the dock step on the INDX page, or `INDX_CAL_DOCK TOOL=<n>`), then set again what you entered in machine Y on your printer (the step names them: the camera position, the XY sensor position, `probe_y`, `prime_area`, `[bed_mesh]`, Y in your own macros), then run `INDX_CLEARANCE_GUIDE` again. It should say nothing to change. On a new printer, run it as soon as the first dock is measured: its numbers allow for the docks still to come, so you change `[stepper_y]` once.
+**What to do:** do what the step lists after the restart, in its order: measure the docks again (the dock step in the INDX Suite interface, or `INDX_CAL_DOCK TOOL=<n>`), then set again what you entered in machine Y on your printer (the step names them: the camera position, the XY sensor position, `probe_y`, `prime_area`, `[bed_mesh]`, Y in your own macros), then run `INDX_CLEARANCE_GUIDE` again. It should say nothing to change. On a new printer, run it as soon as the first dock is measured: its numbers allow for the docks still to come, so you change `[stepper_y]` once.
 
 If the printer still has a `[safe_z_home]`, the step also names its `home_xy_position`. INDX asks for that `[safe_z_home]` to be removed (see "INDX Says the Homing in Use Is Not Its Own" in this file).
 

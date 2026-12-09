@@ -1,4 +1,4 @@
-/* INDX page, Settings tab: its sections as sub-tabs (the WAI-ARIA tabs
+/* INDX Suite interface, Settings tab: its sections as sub-tabs (the WAI-ARIA tabs
  * pattern, like the main tabs) and the Basic / Expert level. Expert shows
  * what Basic shows plus every element marked .lvl-expert. Both choices are
  * per-viewer conveniences, kept in this browser only.
@@ -56,7 +56,7 @@
   all().forEach(wire);
   select($(wanted) || all()[0], false, false);
   // after settings.js added or removed an extension tab: wire the new ones,
-  // open the one this browser had open (it comes after the page loads), and
+  // open the one this browser had open (it comes after the interface loads), and
   // leave a tab that is gone
   INDX.setTabsChanged = function () {
     var tabs = all();

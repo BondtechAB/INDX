@@ -63,7 +63,7 @@ INDX's homing uses `SET_KINEMATIC_POSITION`, which Klipper only has with this se
 
 | File | Role |
 |---|---|
-| `indx.cfg` | Your settings for this printer: Z homing spot, homing, the clearance line, tools that are never heated, the purge lane. Copied from the template only when there is none, and never updated. **The only INDX file you edit.** Most settings are also on the INDX page (Settings). |
+| `indx.cfg` | Your settings for this printer: Z homing spot, homing, the clearance line, tools that are never heated, the purge lane. Copied from the template only when there is none, and never updated. **The only INDX file you edit.** Most settings are also in the INDX Suite interface (Settings). |
 | `indx_includes.cfg` | Includes every other INDX file, in order. An INDX update adds new files here, so printer.cfg needs no change. Do not edit. |
 
 `indx_includes.cfg` brings in:

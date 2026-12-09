@@ -1,6 +1,6 @@
 // Tests for web/js/shapes.js. Run: node web/test/shapes.test.js
 // The pieces the machine map draws are traced from the CAD drawing at 1:1:
-// these checks hold the true scale and the features the page relies on.
+// these checks hold the true scale and the features the interface relies on.
 'use strict';
 var S = require('../js/shapes.js');
 var assert = require('assert');

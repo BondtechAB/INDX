@@ -1,4 +1,4 @@
-/* INDX page: a save bar that stays on screen while a card has unsaved
+/* INDX Suite interface: a save bar that stays on screen while a card has unsaved
  * changes and its own Save button is out of view. Each card registers its
  * Save with INDX.unsaved.register(name, button, isDirty); the bar names the
  * card, Save presses that card's button, Show scrolls to it. Only cards on

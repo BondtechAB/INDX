@@ -1,8 +1,8 @@
 // Tests for web/js/prereq.js and its wiring. Run: node web/test/prereq.test.js
-// On the INDX page the Start buttons of the tool change test, the heater
+// In the INDX Suite interface the Start buttons of the tool change test, the heater
 // model and the hot clean stay off until their prerequisites are ticked;
 // every other step is unchanged, and the ticks are never saved or sent.
-// Also the page's other setup and header items of the same round: the mark
+// Also the interface's other setup and header items of the same round: the mark
 // done by hand button (_INDX_STATE hand_ok), the sticky top, the camera power
 // line and the nozzle taps' Experimental badge. [EL-UI-042] [EL-SET-067]
 'use strict';
@@ -148,7 +148,7 @@ test('mark done by hand: only the XY, Z and hot clean rows, only while to do or 
 });
 
 // [EL-SET-074] a mark is refused while a setup step runs (its hand-over to
-// the guide would cut a chain off): the page's button is off then
+// the guide would cut a chain off): the interface's button is off then
 test('mark done by hand: off while a setup step runs (_INDX_STATE running), on when ready and nothing runs', function () {
   assert.strictEqual(P.markEnabled(true, { running: '' }), true);
   assert.strictEqual(P.markEnabled(true, {}), true);

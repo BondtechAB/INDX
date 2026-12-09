@@ -1,4 +1,4 @@
-/* INDX page: the Tool library on the Settings tab (Machine). One row per
+/* INDX Suite interface: the Tool library on the Settings tab (Machine). One row per
  * dock with the tool in it, then the tools in the library (out of a dock).
  * It keeps no data of its own: everything comes from what the macros save.
  *   name        tN_name, and the key of the tool's record in indx_tools_db
@@ -88,7 +88,7 @@
   // The widgets of the shared field list (INDXToolEdit.FIELDS): one for every
   // field, each returns the element and registers how to read what is typed
   // (r.w) and the element itself (r.el). Placed in the row or in its fold by
-  // dockRow. A field without a widget here stops the page at load.
+  // dockRow. A field without a widget here stops the interface at load.
   var FW = {}, INLINE = { name: 1, nozzle: 1, cht: 1, note: 1, stopper: 1 };
   function reg(r, key, e, get) { r.el[key] = e; r.w[key] = get; return e; }
   function textField(r, key, i, cu, w, label, attrs) {

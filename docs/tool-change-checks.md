@@ -59,12 +59,12 @@ An open latch holds its spring stretched. With no tool on the head and the print
 - **Race mode:** a race park leaves the latch open but not homed, so it does not close after a race mode print until a park outside race mode has homed the latch.
 - **Only when INDX knows the latch exactly:** recorded open and homed by the last park, the extruder not moved since, X and Y homed and the head in front of the dock clearance line (in a dock the latch would grab the tool). Otherwise it stays open and klippy.log says why, once.
 - **The move:** from the open position to the end of the latch travel, past the release, where the latch of a locked tool stands. Cold, at the latch's normal speed and current. The console says `INDX ok Latch closed with the head empty (...)`.
-- **The record:** the latch locked, the head empty (`INDX_STATUS` and the INDX page say closed at rest). A restart keeps it.
+- **The record:** the latch locked, the head empty (`INDX_STATUS` and the INDX Suite interface say closed at rest). A restart keeps it.
 - **The cost:** the first pickup after it opens the latch at the dock's magnet line first, dances in and homes the latch in the dock, three to four seconds on that pickup only. Away from a dock the closed latch opens only with a magnet: see [Taking a tool off by hand](by-hand.md#taking-a-tool-off-by-hand).
 - **A close that fails** (an error in its move) says `INDX > The latch could not be closed (...)` once, and the idle timeout's own G-code still runs after it.
 - **Motors off by hand** (`M84`, the motors off button) does not close it: INDX's own routines turn the motors off for a slide by hand onto a docked tool.
 
-| Setting (INDX page: Settings, Machine, Latch at rest) | Default | |
+| Setting (INDX Suite interface: Settings, Machine, Latch at rest) | Default | |
 |---|---|---|
 | `_INDX_IDLE_LATCH.enabled` | on | Off: the latch stays open as before. `INDX_SETTING MACRO=_INDX_IDLE_LATCH VAR=enabled VALUE=0` |
 | `_INDX_IDLE_LATCH.minutes` | 10 | The idle time before it closes, 1 to 240. |
@@ -157,13 +157,13 @@ The clean before the Z home runs when an INDX routine asks for it (on by default
 - Without a scanner and with Z not homed, Z is homed first with the tool as it is, then it is cleaned and Z homes again. With the purge lane off the tool probes as it is (one console line says so).
 - On a gantry not levelled since the motors were last off, the bed in the purge lane can sit higher than Z0 says: the clean then never runs below the surface its taps found, and a hot tap lowers the coast and wipe by at most 0.10 mm.
 - Loads of the reference tool purge in its purge lane slot too, not at a purge station. Tool change purges during a print do not change.
-- The setting is on the INDX page (Settings, Machine, Homing and Z: Clean the reference tool on the bed when INDX homes Z). `INDX_SETTING MACRO=_INDX_REF_CLEAN VAR=enabled VALUE=0` turns it off: every Z home then probes with the tool as it is and its loads purge at the station.
+- The setting is in the INDX Suite interface (Settings, Machine, Homing and Z: Clean the reference tool on the bed when INDX homes Z). `INDX_SETTING MACRO=_INDX_REF_CLEAN VAR=enabled VALUE=0` turns it off: every Z home then probes with the tool as it is and its loads purge at the station.
 
 **The scanner's Z against the load cell's.** The scanner's Z can sit a little off the load cell's, and the clean's taps assume the load cell's. So after the scanner sets Z without a load cell home behind it, INDX moves it by the median of the recent load cell homes against the scanner, counting only homes taken with a clean or empty reference tool (a refused home never counts, and in older history a touch more than 0.1 mm from the others is left out). With fewer than five such homes, Z stays as the scanner set it and the clean skips the hot coast on the bed and the soft wipe on its track (cold wipe only).
 
 ## Clean Flag
 
-A tool whose clean passed its check (`PRIME_CLEAN` with a clean check tap, an `INDX_HOT_CLEAN` verdict of clean) is flagged clean (`t<n>_clean`, with what cleaned it and when); the tool tiles on the INDX page show Tip clean or Tip needs cleaning. As soon as its nozzle is heated above the glass transition of the filament in it (or of the last filament that was in it, when it is empty; 60 °C for an unknown material), it needs cleaning again: `INDX > T<n> heated above <Tg> C (the Tg of <material>): flagged as needing cleaning`. A reference tool flagged clean is not cleaned again before G28 (`INDX > G28: T<n> is flagged clean since ...: no clean before homing`); every probe check still runs.
+A tool whose clean passed its check (`PRIME_CLEAN` with a clean check tap, an `INDX_HOT_CLEAN` verdict of clean) is flagged clean (`t<n>_clean`, with what cleaned it and when); the tool tiles in the INDX Suite interface show Tip clean or Tip needs cleaning. As soon as its nozzle is heated above the glass transition of the filament in it (or of the last filament that was in it, when it is empty; 60 °C for an unknown material), it needs cleaning again: `INDX > T<n> heated above <Tg> C (the Tg of <material>): flagged as needing cleaning`. A reference tool flagged clean is not cleaned again before G28 (`INDX > G28: T<n> is flagged clean since ...: no clean before homing`); every probe check still runs.
 
 ## Park Check
 

@@ -12,7 +12,7 @@ Yes. Each passive tool has its own filament feed. There is no shared filament pa
 
 ## Do I Need a Wipe Tower?
 
-It depends on how you print. Above the first layer a returning tool needs somewhere to prime: the slicer's wipe tower, or a purge station such as the prime bucket. Without either, its first ooze lands on the part. So keep the wipe tower on unless the printer has a purge station, and keep its purge small: each tool has its own nozzle, so there is no color to flush, and the tower only primes the returning tool. The INDX page's Print tab says which applies to your printer ([Slicer Setup](../README.md#slicer-setup)).
+It depends on how you print. Above the first layer a returning tool needs somewhere to prime: the slicer's wipe tower, or a purge station such as the prime bucket. Without either, its first ooze lands on the part. So keep the wipe tower on unless the printer has a purge station, and keep its purge small: each tool has its own nozzle, so there is no color to flush, and the tower only primes the returning tool. The Print tab of the INDX Suite interface says which applies to your printer ([Slicer Setup](../README.md#slicer-setup)).
 
 ## Will It Work With My Printer?
 
@@ -22,7 +22,7 @@ If your printer is CoreXY with open firmware, it is likely compatible. INDX Suit
 
 On the hardware side, yes: there is no restriction on mixing nozzle sizes across tools. Each Thin Passive Tool carries its own nozzle, so for example two 0.4 mm, one 0.6 mm and one 0.8 mm tool is a valid setup. Whether your slicer can give each extruder its own nozzle diameter is a question for the slicer, not a limit of INDX.
 
-Record each tool's nozzle size in its Tool properties on the INDX page, or from the console with `INDX_SET_NOZZLE TOOL=<n> SIZE=<mm>` (INDX Macros has no INDX page), and set the same nozzle diameter per extruder in the slicer: the print check stops a print made for another nozzle size.
+Record each tool's nozzle size in its Tool properties in the INDX Suite interface, or from the console with `INDX_SET_NOZZLE TOOL=<n> SIZE=<mm>` (INDX Macros has no INDX Suite interface), and set the same nozzle diameter per extruder in the slicer: the print check stops a print made for another nozzle size.
 
 What the Prusa kit for the CORE One and the CORE One L contains, and which tools can be ordered with it, is set by Prusa Research: see [prusa3d.com](https://www.prusa3d.com/applications/prusa-3d-printers-with-bondtech-indx_243519/).
 
@@ -40,7 +40,7 @@ The heater is strong and fast, so the checks that watch it must stay on: do not 
 
 ## Can I Add More Tools After the First Setup?
 
-Yes. More Thin Passive Tools can be bought and added at any time, from Bondtech and from Prusa. Add the dock with the INDX page's Tool library (Settings) or `INDX_DOCK_ADD`, which measures it ([Docks](../README.md#docks)), then measure the new tool's offsets (`INDX_CAL_Z TOOLS=<n>`, and its XY offset).
+Yes. More Thin Passive Tools can be bought and added at any time, from Bondtech and from Prusa. Add the dock with the INDX Suite interface's Tool library (Settings) or `INDX_DOCK_ADD`, which measures it ([Docks](../README.md#docks)), then measure the new tool's offsets (`INDX_CAL_Z TOOLS=<n>`, and its XY offset).
 
 On the Development Kit the limit is the room in the dock row. On the Prusa CORE One / CORE One L kit both printers take at most 8 tools: you can buy tools beyond those in your kit, but not have more than 8 installed on the printer.
 
@@ -54,7 +54,7 @@ No. A passive tool has no electronics, so a tool in its dock cannot be heated. D
 
 ## Is RepRapFirmware (RRF) Supported?
 
-The INDX hardware runs on RRF with the Duet INDX Toolboard: see the [Duet INDX Toolboard documentation](https://docs.duet3d.com/en/Duet3D_hardware/Duet_3_family/INDX_Toolboard) for flashing and configuration. INDX Suite (its macros, the INDX page and its modules) is for Kalico and Klipper only: [rrf.md](rrf.md). Ask on the [Bondtech Discord](https://discord.gg/XDX9jDXN6e) if you need help.
+The INDX hardware runs on RRF with the Duet INDX Toolboard: see the [Duet INDX Toolboard documentation](https://docs.duet3d.com/en/Duet3D_hardware/Duet_3_family/INDX_Toolboard) for flashing and configuration. INDX Suite (its macros, the INDX Suite interface and its modules) is for Kalico and Klipper only: [rrf.md](rrf.md). Ask on the [Bondtech Discord](https://discord.gg/XDX9jDXN6e) if you need help.
 
 ---
 

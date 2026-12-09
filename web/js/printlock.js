@@ -1,5 +1,5 @@
-// What the page locks while a print runs or is paused [EL-SET-061]. The macros
-// refuse the same changes; the page is the friendly side: the control is
+// What the interface locks while a print runs or is paused [EL-SET-061]. The macros
+// refuse the same changes; the interface is the friendly side: the control is
 // greyed out with one short reason, and a save leaves a locked change out.
 //
 // No DOM in this file: app.js, settings.js, tooledit.js, use.js and
@@ -12,13 +12,13 @@
   var REASON_EMPTY = 'Locked while a print runs: pause the print first, or record it empty after the print.';
 
   // The setting keys ("MACRO.var") the macros refuse in a print. The one
-  // place the page reads them: the status of _INDX_SETTINGS, variable
+  // place the interface reads them: the status of _INDX_SETTINGS, variable
   // locked_in_print. When the status does not have it (older macros) this
   // list stands in.
   var FALLBACK_KEYS = ['TOOL_POSITIONS.dock_dir', 'TOOL_POSITIONS.tool_clearance_depth', 'TOOL_POSITIONS.no_heat_tools', 'TOOL_POSITIONS.single_tool', '_INDX_HOME_AXIS.order'];
   var KEYS_OBJECT = 'gcode_macro _INDX_SETTINGS', KEYS_VAR = 'locked_in_print';
 
-  // The commands the macros refuse in a print. The one place the page reads
+  // The commands the macros refuse in a print. The one place the interface reads
   // them: the status of _INDX_SETTINGS, variables locked_cmds (refused while
   // printing or paused) and locked_cmds_printing (refused only while printing,
   // an unload is allowed in a pause). When the status does not have them
@@ -43,7 +43,7 @@
   }
   function keysOf(state) { return listOf(state, KEYS_VAR, FALLBACK_KEYS); }
   function upper(a) { return a.map(function (c) { return c.toUpperCase(); }); }
-  // the lock as the page reads it from one status:
+  // the lock as the interface reads it from one status:
   // { printing, state, keys, cmds, cmdsPrinting, mode }
   function of(state) {
     state = state || {};

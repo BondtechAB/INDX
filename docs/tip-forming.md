@@ -1,6 +1,6 @@
 # Tip Forming: Short, Blunt, No Wisps
 
-The tip forming runs inside `INDX_TIP_SHAPE` (the print end, the end of a load, the G28 frozen paths) and inside `INDX_UNLOAD`, through one inner macro, `_INDX_TIP_FORM_REST` in `macros/indx-tc-macros.cfg`. Per material values live in the filament presets (`LOAD_FILAMENT` `filament_presets`, Settings on the INDX page).
+The tip forming runs inside `INDX_TIP_SHAPE` (the print end, the end of a load, the G28 frozen paths) and inside `INDX_UNLOAD`, through one inner macro, `_INDX_TIP_FORM_REST` in `macros/indx-tc-macros.cfg`. Per material values live in the filament presets (`LOAD_FILAMENT` `filament_presets`, Settings in the INDX Suite interface).
 
 ## The Problem
 
@@ -38,7 +38,7 @@ The parts share the retraction: `retract` (10 mm) minus what the tool already ha
 
 ## Per Material Starting Values
 
-In `filament_presets` (`macros/indx-cal.cfg`), changeable with `INDX_FILAMENT_PRESET NAME=... TIP_PURGE= TIP_RAM= TIP_SEP= TIP_SPEED= TIP_COOL=` or on the INDX page. A material without them, or a `CUSTOM` load, uses the `INDX_TIP_SHAPE` variables of the same names.
+In `filament_presets` (`macros/indx-cal.cfg`), changeable with `INDX_FILAMENT_PRESET NAME=... TIP_PURGE= TIP_RAM= TIP_SEP= TIP_SPEED= TIP_COOL=` or in the INDX Suite interface. A material without them, or a `CUSTOM` load, uses the `INDX_TIP_SHAPE` variables of the same names.
 
 | Material | `tip_purge` mm | `tip_ram` | `tip_sep` mm | `tip_speed` mm/s | `tip_cool` °C | Reasoning |
 |---|---|---|---|---|---|---|
@@ -90,7 +90,7 @@ The forming works the melt loose with a few fast pulls and smaller pushes, parts
 
 - Nothing is pushed out for it: every push is smaller than the pull before it.
 - A tool still short of the release is pushed first (what it needs plus 2 mm, `margin`, plus the material's tip purge, normally 0), in the air over its purge lane slot. Nothing retracts before its latch is past the release.
-- The speeds, the separation pull and the tip temperature are per material in the filament presets (Settings on the INDX page: tip purge, ramming, separation, its speed, tip temperature). See `docs/tip-forming.md` for the principles and how to tune them.
+- The speeds, the separation pull and the tip temperature are per material in the filament presets (Settings in the INDX Suite interface: tip purge, ramming, separation, its speed, tip temperature). See `docs/tip-forming.md` for the principles and how to tune them.
 - With the full install the load cell judges every forming from the force of the final pull (a clean break lets go in one sharp drop, a string fades slowly): `INDX > T<n> tip clean: ...` or `tip wisp: ...`. The forming and the next lock go into the support log (`tip` and `tip_pickup` lines), so the presets are tuned from data.
 - The next pickup takes the distance the lock fed back off what the next prime refills (`INDX > T<n>: the lock fed ...`).
 

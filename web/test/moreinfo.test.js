@@ -105,7 +105,7 @@ function world() {
   vm.runInContext(src('js/moreinfo.js'), ctx);
   return { doc: doc, all: all, INDX: ctx.INDX, dlg: doc.getElementById('info-dlg'), title: doc.getElementById('info-title'), body: doc.getElementById('info-body'), close: doc.getElementById('info-close') };
 }
-test('the page object gets moreInfo, moreButton and moreHint', function () {
+test('the interface object gets moreInfo, moreButton and moreHint', function () {
   var w = world();
   assert.ok(typeof w.INDX.moreInfo === 'function' && typeof w.INDX.moreButton === 'function' && typeof w.INDX.moreHint === 'function');
 });
@@ -349,7 +349,7 @@ test('every static short text is cut from the text behind its button, and says l
   }
   assert.ok(n >= 18, 'paragraphs checked: ' + n);
 });
-test('KEEP texts of the page are still there and visible, not behind a button', function () {
+test('KEEP texts of the interface are still there and visible, not behind a button', function () {
   // a warning, what a button moves, a state, a limit: unchanged in the markup
   ['Pick what you see. Each one walks you through it.', 'Changes wait for Save.', 'Needs 3 or more empty tools. Asks before it applies anything.',
     'Race mode is on: tool changes run without the seat check', 'Load and Unload ask first and say what will move.',

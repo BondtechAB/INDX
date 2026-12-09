@@ -23,7 +23,7 @@ Print by layer. By object is not supported with more than one tool: its tool cha
 | The reference tool | Primed, cleaned (`PRIME_CLEAN`) and tapped at the Z homing spot against its saved Z offset. Its tap re-zeroes Z (`ZERO_Z_ACTIVE_TOOL`). | The same; the first tool's tap re-zeroes Z. |
 | Every other tool | Only primed: one tap in its slot for plastic on the tip or an old line, then its retraction is pushed back and the flow check line runs at the tapped height. No clean, no Z check. | Primed, cleaned and tapped. The print start pauses with a message if it still touches more than 0.15 mm away after an extra clean. |
 
-The setting is on the INDX page (Settings, Machine, Purge lane and print start), or `INDX_SETTING MACRO=_PRIME_SETTINGS VAR=bed_z_check VALUE=1`. It is off by default.
+The setting is in the INDX Suite interface (Settings, Machine, Purge lane and print start), or `INDX_SETTING MACRO=_PRIME_SETTINGS VAR=bed_z_check VALUE=1`. It is off by default.
 
 - **What only priming checks and skips.** Before a tool that is only primed goes down to the bed, it taps once in its slot, as `PRIME_CLEAN` does first. Plastic on the tip holds the print start with a message, an old line in the slot moves it on to an unused slot, and the prime line runs at the tapped height. It is not compared with the tool's saved Z offset: a tool whose offset is off prints its first layer off by that much, and its tip is not cleaned.
 - **The reference tool is not in the print.** The print's first tool takes its place: it is cleaned, Z-checked and re-zeroes Z, and the other tools are only primed.
@@ -64,7 +64,7 @@ Each slot holds, left to right: the flow check line (12 mm, the prime), the clea
 - The lane holds a slot for each of your tools plus as many spares as tools (at least two), for an extra clean or a restarted print start. Each print start fills it again from the first slot, so clear the strip between prints.
 - Within one print no slot is used twice: every tool's prime, an extra clean (the next free slot) and the restart after a held print start each take a slot that print has not used. The first tool's re-zero line and each tool's first-layer re-prime go into the second half of that tool's own slot, which nothing else uses.
 - Unloading, a cold pull and `CAL_Z_LOADED` use the lane too, but leave nothing that changes the next print.
-- **Out of slots:** the print is not stopped. The console says so and the print start goes on from the first slot again (not a tool's own slot), on top of that print's own lines, where the Z checks can read high. `INDX_STATUS` shows how many slots the last print start took. For more room, raise `lane_rows` (INDX page, Settings, Machine, Purge lane and print start, Expert; the default 0 is as deep as your tools and their spares need); that takes more of the bed edge.
+- **Out of slots:** the print is not stopped. The console says so and the print start goes on from the first slot again (not a tool's own slot), on top of that print's own lines, where the Z checks can read high. `INDX_STATUS` shows how many slots the last print start took. For more room, raise `lane_rows` (INDX Suite interface, Settings, Machine, Purge lane and print start, Expert; the default 0 is as deep as your tools and their spares need); that takes more of the bed edge.
 
 ### An Old Line Under a Slot
 
@@ -121,7 +121,7 @@ Enabled and calibrated, the bucket takes every tool change of a print, the first
 
 **Slicer.** The wipe tower must be off. Add `WIPE_TOWER={if wipe_tower}1{else}0{endif}` to the `INDX_PRINT_START` line: with it, the print start stops before anything heats when the wipe tower is on.
 
-**Hardware, install and calibration** are in the extension's README: [The Hardware](../extensions/prime_bucket/README.md#the-hardware), [Build It](../extensions/prime_bucket/README.md#build-it), [Install](../extensions/prime_bucket/README.md#install-on-a-printer) and [Calibrate](../extensions/prime_bucket/README.md#calibrate). Its settings are under Settings, Extensions, Prime bucket on the INDX page.
+**Hardware, install and calibration** are in the extension's README: [The Hardware](../extensions/prime_bucket/README.md#the-hardware), [Build It](../extensions/prime_bucket/README.md#build-it), [Install](../extensions/prime_bucket/README.md#install-on-a-printer) and [Calibrate](../extensions/prime_bucket/README.md#calibrate). Its settings are under Settings, Extensions, Prime bucket in the INDX Suite interface.
 
 The design and the sequences follow Prusa Research's CORE One INDX nozzle cleaner, used with Prusa's agreement: [Credits](credits.md#credits).
 

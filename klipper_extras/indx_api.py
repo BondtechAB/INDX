@@ -680,7 +680,7 @@ class IndxApi:
             for name in TM_ONLY:
                 if name in helps:
                     self.held_help[name] = helps.pop(name)
-        # the extension settings INDX_SETTING accepts (a tab each on the page)
+        # the extension settings INDX_SETTING accepts (a tab each in the interface)
         self.settings = {}
         owner = {}
         for ext in self.extensions:
@@ -2136,7 +2136,7 @@ class IndxApi:
                 self.gcode.respond_info(
                     "INDX: CHANGE_TOOL is registered by something else (a tool manager such as AFC, or a macro of your own), "
                     "so INDX does not add its own. INDX's tool change is _INDX_CHANGE_TOOL TOOL=<n>; INDX's T<n> and the "
-                    "INDX page use it.")
+                    "INDX Suite interface use it.")
             return
         self.change_tool = "indx"
         self.gcode.register_command(

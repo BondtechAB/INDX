@@ -16,7 +16,7 @@
 #       python3 indx_report.py indx_support_<date>-<time>.zip
 #       python3 indx_report.py <unpacked folder> -o REPORT.md
 #   Python 3 alone: no Klipper, nothing to install, nothing sent anywhere.
-#   And on the printer for the INDX page's Help tab [EL-DATA-016]:
+#   And on the printer for the Help tab of the INDX Suite interface [EL-DATA-016]:
 #   indx_data.py feeds it the INDX log alone and takes data(), the same
 #   counts as plain values, and brief(), a few lines to paste.
 #
@@ -68,7 +68,7 @@ AROUND_AFTER_S = 30
 AROUND_ROWS = 30            # lines shown before it at most, and half as many after
 PRINT_AFTER_S = 5           # a print's last stop or error line may come this long after its end
 TEXT_MAX = 300              # a message is cut here
-# data() and brief() [EL-DATA-016]: what the page gets is of a fixed largest size
+# data() and brief() [EL-DATA-016]: what the interface gets is of a fixed largest size
 DATA_VERSION = 1
 DATA_STOPS = 8              # different stop messages, newest first
 DATA_ERRORS = 6
@@ -733,7 +733,7 @@ class Report(object):
         s = self.settings.get("saved") if isinstance(self.settings, dict) else None
         return s if isinstance(s, dict) else {}
 
-    # ---- the page ----
+    # ---- the interface ----
     def render(self):
         out = []
         try:
@@ -779,7 +779,7 @@ class Report(object):
 
     # ---- the same counts as data ----
     def data(self):
-        """What the INDX page's Help tab draws [EL-DATA-016]: the counts of
+        """What the Help tab of the INDX Suite interface draws [EL-DATA-016]: the counts of
         the INDX log's part of the report as plain values, of a fixed largest
         size (the DATA_ caps). Times are seconds since 1970, as the log has
         them. The numbers are the ones render() writes: both read the same
@@ -1180,7 +1180,7 @@ class Report(object):
                         "found: the parks whose record has a latch stop, then how far into its search the "
                         "homing found it (the median, and the smallest and largest)." % self._when(v["w0"]))
         # [EL-TC-150] the current every latch move runs at, once: the
-        # configured _INDX_CONSTANTS run_current, or the INDX page's value
+        # configured _INDX_CONSTANTS run_current, or the INDX Suite interface's value
         macros = self.settings.get("indx_macros") if isinstance(self.settings, dict) else None
         cfg = (macros.get("_indx_constants") or {}).get("run_current") if isinstance(macros, dict) else None
         ov = self._saved().get("indx_settings")
@@ -1188,7 +1188,7 @@ class Report(object):
         cur = _num(pg) if _num(pg) is not None else _num(cfg if not isinstance(cfg, str) else _num_text(cfg))
         if cur is not None:
             self._para(out, "The latch moves, the unlock among them, run at %s A (run_current in _INDX_CONSTANTS%s)." % (
-                _g(cur), ", saved from the INDX page" if _num(pg) is not None else ""))
+                _g(cur), ", saved from the INDX Suite interface" if _num(pg) is not None else ""))
         rows = []
         for lo, hi, name in STAY_BINS + ((None, None, "not recorded"),):
             sel = [(p, f) for p, f in parks
@@ -1329,9 +1329,9 @@ class Report(object):
             return
         macros = self.settings.get("indx_macros") if isinstance(self.settings, dict) else None
         macros = macros if isinstance(macros, dict) else {}
-        out.append("## Settings Changed on the INDX Page")
+        out.append("## Settings Changed on the INDX Suite Interface")
         out.append("")
-        self._para(out, "The settings saved from the INDX page (indx_settings in settings.json), each with "
+        self._para(out, "The settings saved from the INDX Suite interface (indx_settings in settings.json), each with "
                         "the value the config files give the same setting. Changes made by editing the "
                         "config files themselves are not listed: the bundle has no copy of the files as shipped.")
         rows = []
@@ -1341,7 +1341,7 @@ class Report(object):
             cfg = sec.get(var) if isinstance(sec, dict) and var in sec else None
             rows.append((_text(k, 60), _text(self._value(ov[k]), 40),
                          _text(self._value(cfg), 40) if cfg is not None else "(not in the snapshot)"))
-        lines = table(("Setting", "Saved from the page", "In the config files"), rows)
+        lines = table(("Setting", "Saved from the INDX Suite interface", "In the config files"), rows)
         if len(ov) > SHOW_OVERRIDES:
             lines.append("and %d more" % (len(ov) - SHOW_OVERRIDES))
         self._block(out, lines)

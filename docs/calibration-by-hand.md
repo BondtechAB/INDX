@@ -109,7 +109,7 @@ Precision: low to medium. Cost: free.
 
 ### Nozzle Camera (Add-On)
 
-A nozzle-mounted or fixed camera system (for example [Axiscope](https://github.com/nic335/Axiscope)) measures each tool's XY offset from a picture of its tip, from image analysis rather than physical contact. The INDX page finds the nozzle center itself and computes the offset; from the console the commands are `INDX_CAM_GOTO TOOL=<n>`, `INDX_CAM_NUDGE`, `INDX_CAM_SET_REF` and `INDX_CAM_SAVE_TOOL` (in INDX main: `CAL_TWO_PREP_TOOL_CAL`, `CAL_ONE_SET_CAMERA_REF`, `CAL_THREE_SAVE_XY_OFFSET`). See [Nozzle Camera (Add-On)](../README.md#nozzle-camera-add-on). Offsets are saved as `t<n>_offset_x` and `t<n>_offset_y` and apply at the next pickup.
+A nozzle-mounted or fixed camera system (for example [Axiscope](https://github.com/nic335/Axiscope)) measures each tool's XY offset from a picture of its tip, from image analysis rather than physical contact. The INDX Suite interface finds the nozzle center itself and computes the offset; from the console the commands are `INDX_CAM_GOTO TOOL=<n>`, `INDX_CAM_NUDGE`, `INDX_CAM_SET_REF` and `INDX_CAM_SAVE_TOOL` (in INDX main: `CAL_TWO_PREP_TOOL_CAL`, `CAL_ONE_SET_CAMERA_REF`, `CAL_THREE_SAVE_XY_OFFSET`). See [Nozzle Camera (Add-On)](../README.md#nozzle-camera-add-on). Offsets are saved as `t<n>_offset_x` and `t<n>_offset_y` and apply at the next pickup.
 
 Precision: very high. Cost: medium to high (camera hardware).
 

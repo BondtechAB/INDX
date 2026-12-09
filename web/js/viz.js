@@ -1,4 +1,4 @@
-// Small SVG drawings for the INDX page: the machine map, the temperature
+// Small SVG drawings for the INDX Suite interface: the machine map, the temperature
 // chart, the load cell gauge and the XY homing scatter. No library; colors
 // come from CSS classes (css/indx.css), so both themes work.
 (function (root) {
@@ -67,7 +67,7 @@
   //     head:{x,y,label,color}|null, cooling:'cpap'|'duct'|null,
   //     dockDir: 1 docks toward Y max, -1 toward Y min, clickable}
   // clickable: docks, camera, XY sensor, Z home and head become buttons
-  // (data-hit = tool:<n>, camera, sensor, zhome, head) for the page to act on
+  // (data-hit = tool:<n>, camera, sensor, zhome, head) for the interface to act on
   //
   // The head, its part cooling, the tools and the docks are drawn at the
   // map's scale [EL-UI-023]. They reach past the nozzle's travel (the docks
@@ -169,7 +169,7 @@
   // The head from above with a tool on it; the activation button at its front
   // edge is marked, and a second tool is held with its pin, which is a
   // magnet, against the button: what opens the latch away from a dock.
-  var artN = 0;      // the drawing can be on the page more than once: each its own clip
+  var artN = 0;      // the drawing can be in the interface more than once: each its own clip
   function magnet(box) {
     var SH = root.IndxShapes;
     if (!SH) return null;

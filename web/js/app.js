@@ -1,4 +1,4 @@
-/* INDX page: connection, setup status, dialogs, console, settings.
+/* INDX Suite interface: connection, setup status, dialogs, console, settings.
  * Plain JavaScript, no build step. Talks only to Moonraker.
  */
 (function () {
@@ -160,7 +160,7 @@
     lock: function () { return window.IndxPrintLock.of(state); },
     lockSync: function () { lockSync(); },
     run: run, say: say, alert: showAlert, busy: setBusy, confirmClick: function (b, a, o) { confirmClick(b, a, o); }, confirmDialog: function (t, x, o) { return confirmDialog(t, x, o); },
-    // page settings kept in Moonraker (the same on every device)
+    // interface settings kept in Moonraker (the same on every device)
     ui: function () { return ui; },
     uiSave: function () { if (mr.connected) mr.dbSet('ui', ui).catch(function () {}); },
     cfg: {},
@@ -325,7 +325,7 @@
     });
   }
 
-  // INDX_STATUS QUIET=1 works out _INDX_STATE for the page: merged, one at a
+  // INDX_STATUS QUIET=1 works out _INDX_STATE for the interface: merged, one at a
   // time, only after init_done (INIT_STATE runs it once after a restart).
   // FORCE (Refresh) skips the init_done wait. [EL-UI-001]
   // Never while the printer moves or runs commands: held until it stands
@@ -450,8 +450,8 @@
     idle_timeout: ['state']
   };
 
-  // A macro variable another script of the page shows: watched with the next
-  // subscription, and at once when the page is subscribed already. The
+  // A macro variable another script of the interface shows: watched with the next
+  // subscription, and at once when the interface is subscribed already. The
   // Settings tab reads every setting back from its macro's variables; one
   // that was not in the list above stayed empty (a choice, a number) or Off
   // (a switch) whatever was saved, so a saved change looked like none.
@@ -572,7 +572,7 @@
     mr.subscribe(SUBSCRIBE).then(function (r) { INDX.live.reset(); INDX.homing.reset(); merge(state, r.status || {}); liveSample(r.status, r.eventtime); render(); readConfig(); });
   });
 
-  // What the page reads from printer.cfg: the empty-head calibration the
+  // What the interface reads from printer.cfg: the empty-head calibration the
   // seat checks count from, and INDX.cfg (js/cfgread.js says what is in it).
   // [EL-API-009] Read once per Klipper start, after the state is in: INDX's
   // small copy (_INDX_CFG) at once, the whole config only once the printer
@@ -663,10 +663,10 @@
     $('prompt-offline').hidden = !off;
     document.querySelectorAll('#prompt .pbtn, #prog-retry').forEach(function (b) { b.disabled = off; });
   }
-  // What the printer said while the page was away, from Moonraker's gcode
+  // What the printer said while the interface was away, from Moonraker's gcode
   // store: a dialog a macro showed meanwhile (the slide, a question) comes
   // up now, and the console and the progress view catch up. Only the lines
-  // after the last ones this page saw.
+  // after the last ones this interface saw.
   function replayMissed() {
     var anchor = missed.anchor;
     missed.anchor = null;
@@ -683,13 +683,13 @@
       // the store can already hold lines that came in live since
       var h = missed.held || [];
       if (h.length) { var k = gap.indexOf(h[0]); if (k >= 0) gap = gap.slice(0, k); }
-      if (at < 0) logLine('(Lines from while the page was not connected are not shown here: too many.)', 'l-off');
-      else if (gap.length) logLine('(While the page was not connected:)', 'l-off');
+      if (at < 0) logLine('(Lines from while the interface was not connected are not shown here: too many.)', 'l-off');
+      else if (gap.length) logLine('(While the interface was not connected:)', 'l-off');
       gap.forEach(response);
       flush();
     }, flush);
   }
-  // A printer dialog that opened before the page loaded (Mainsail shows it from
+  // A printer dialog that opened before the interface loaded (Mainsail shows it from
   // the console history): the last one shown and not closed since is opened
   // here too, from its prompt_begin to its prompt_show
   function restorePrompt() {
@@ -717,7 +717,7 @@
 
   // Keep the screen on while a setup dialog or its progress view is open
   // (a phone in the hand at the printer). The browser drops the lock when
-  // the page is hidden: asked for again when it is visible. Refused or not
+  // the interface is hidden: asked for again when it is visible. Refused or not
   // supported: nothing happens.
   var wake = null, wakeAsking = false;
   function wakeSync() {
@@ -759,7 +759,7 @@
   }
 
   // [EL-UI-017] The one status line above the tabs, on every tab. One short
-  // sentence from what the page already knows, the most urgent first: no
+  // sentence from what the interface already knows, the most urgent first: no
   // connection, Klipper not ready, a print, a step that runs, else the head.
   // The dot carries a symbol as well as a color, and the sentence says the
   // same. It moves nothing on the printer.
@@ -803,7 +803,7 @@
   // with data-plock: dock | clearance | heated | empty (a tool's material set
   // to empty: only when that tool has a material, data-ptool or data-ptool-sel
   // names the tool) | always | cmd:NAME | key:MACRO.var. Every status update
-  // sets and clears them again, so a print that starts or ends while the page
+  // sets and clears them again, so a print that starts or ends while the interface
   // is open locks and unlocks without a reload. A control that was disabled
   // for another reason is left alone.
   function lockSet(el, why) {
@@ -1584,7 +1584,7 @@
 
   // ---- progress: a routine keeps its dialog open while it runs ----
   // Start: a dialog button (progStart), or the macros marking a long step
-  // (_INDX_RUNNING STEP=, save_variables indx_cal.running) while the page
+  // (_INDX_RUNNING STEP=, save_variables indx_cal.running) while the interface
   // watches. End: the command has returned and the step is cleared (STEP=
   // none). Error: the command fails (action_raise_error), a "!!" line, or
   // Klipper leaves ready. The next prompt the macro shows takes over the
@@ -1612,7 +1612,7 @@
     // prog.lost: the connection dropped while it ran; the printer carried on
     setText('prog-now', st === 'error' ? 'It stopped with an error. What it did is listed below.'
       : st === 'done' ? (prog.lost ? 'It is no longer running. The connection dropped while it ran: the Setup tab and the Console tab show how it ended.' : 'Finished.')
-      : prog.lost && !mr.connected ? 'Connection to the printer lost. The printer carries on by itself; the page reconnects and follows it again.'
+      : prog.lost && !mr.connected ? 'Connection to the printer lost. The printer carries on by itself; the interface reconnects and follows it again.'
       : st === 'ending' ? 'Finishing…' : prog.lines.length ? 'Running. The latest steps are below.' : 'Starting…');
     setText('prog-log-h', st === 'error' || st === 'done' ? 'What it did' : 'What it is doing');
     var bar = $('prog-bar');
@@ -1716,7 +1716,7 @@
   // called on every status update
   function progStatus() {
     var name = stepName(), ks = (state.webhooks && state.webhooks.state) || '';
-    if (lastRunning === null) { if (state.save_variables) lastRunning = name; return; }   // a step already marked when the page loaded is not watched
+    if (lastRunning === null) { if (state.save_variables) lastRunning = name; return; }   // a step already marked when the interface loaded is not watched
     // a step that waits for the user keeps its dialog: a later step marker
     // does not cover it with the progress view [EL-UI-003]
     if (name && name !== lastRunning && promptUp && !prog) { lastRunning = name; return; }

@@ -1,4 +1,4 @@
-/* INDX page, Settings: print preflight, phone notifications, the weekly
+/* INDX Suite interface, Settings: print preflight, phone notifications, the weekly
  * health check, the toolhead firmware, backup and restore, and updates.
  */
 (function () {
@@ -63,7 +63,7 @@
       var nots = Object.keys(cfg).filter(function (k) { return /^notifier /.test(k); });
       var ul = $('nt-list');
       ul.textContent = '';
-      [['The bell on this page', true, full ? 'always' : 'always (what the page sees; messages from the macros go to the display and Mobileraker)'],
+      [['The bell in this interface', true, full ? 'always' : 'always (what the interface sees; messages from the macros go to the display and Mobileraker)'],
        ['Mobileraker (phone app)', mrk, mrk ? 'found' : 'not installed (the Mobileraker companion adds it)'],
        ['Moonraker notifier (Telegram, Discord, ntfy, e-mail…)', full && nots.length > 0, !full ? 'with the full install' : nots.length ? nots.length + ' configured: ' + nots.map(function (k) { return k.slice(9); }).join(', ') + '. Add remote_action to its events to get INDX messages.' : 'none configured ([notifier name] in moonraker.conf with events: remote_action)']
       ].forEach(function (c) {
@@ -76,13 +76,13 @@
       if (!full) ul.after(Object.assign(INDX.fullNote(null, 'Sends INDX messages (clog findings, failed tool changes, a held print start, nozzle checks, wear) to the bell here and through Moonraker\'s notifier to Telegram, Discord, ntfy or e-mail.', 'Phone notifications'), { className: 'full-note nt-full' }));
     });
   }
-  $('nt-test').addEventListener('click', function () { INDX.run('INDX_NOTIFY LEVEL=info TITLE="Test" MSG="A test notification from the INDX page"'); });
+  $('nt-test').addEventListener('click', function () { INDX.run('INDX_NOTIFY LEVEL=info TITLE="Test" MSG="A test notification from the INDX Suite interface"'); });
 
   // ---- health check: every N tool changes, print hours or days, whichever
   // comes first. Starting points; shared logs will show where they meet. ----
   var HC = { tc: 50000, h: 500, d: 30 };
   // Tool changes and print hours come from INDX_HEALTH (macros: the same
-  // counts on the LCD, KlipperScreen and the console); days only this page
+  // counts on the LCD, KlipperScreen and the console); days only this interface
   // can count (Moonraker keeps the date).
   function hobj(x) { if (typeof x === 'string') { try { return JSON.parse(x.replace(/'/g, '"')); } catch (e) { return null; } } return x || null; }
   function hcEvery() {
@@ -180,7 +180,7 @@
     if (fwMissing) {
       card.hidden = false;
       $('fw-go').hidden = true;
-      if (!$('fw-text').querySelector('.full-note')) INDX.fullNote($('fw-text'), 'Updates the toolboard firmware from this page: it builds it from the printer’s own Klipper, so the two always match, and flashes it over USB.', 'Toolhead firmware');
+      if (!$('fw-text').querySelector('.full-note')) INDX.fullNote($('fw-text'), 'Updates the toolboard firmware from this interface: it builds it from the printer’s own Klipper, so the two always match, and flashes it over USB.', 'Toolhead firmware');
       return;
     }
     $('fw-go').hidden = false;
@@ -296,7 +296,7 @@
         : st && st.git ? 'INDX here is a git checkout (' + (st.branch || '?') + ', ' + (st.commit || '?') + ') but not in Moonraker\'s update manager yet.'
         : st ? 'INDX here (' + st.repo + ') is a copy, not a git checkout, so it cannot update itself.'
         : '';
-      if (!vi && !st) { if (!$('up-state').querySelector('.full-note')) INDX.fullNote($('up-state'), 'INDX updates itself from this page: the changes waiting, one press to update, and new files linked into place. Without it, Mainsail or Fluidd update INDX when it is in Moonraker\'s update manager.', 'INDX updates'); }
+      if (!vi && !st) { if (!$('up-state').querySelector('.full-note')) INDX.fullNote($('up-state'), 'INDX updates itself from this interface: the changes waiting, one press to update, and new files linked into place. Without it, Mainsail or Fluidd update INDX when it is in Moonraker\'s update manager.', 'INDX updates'); }
       $('up-links').textContent = st ? (st.missing ? st.missing + ' INDX file' + (st.missing === 1 ? ' is' : 's are') + ' not linked into place: ' + st.links.filter(function (l) { return !l.ok; }).map(function (l) { return l.file; }).join(', ') + '.' : 'Every INDX file is linked into place.') +
         (mig && mig.changed ? ' Your indx.cfg lacks settings this version has' + (mig.report && mig.report.defaults && mig.report.defaults.length ? ', or keeps an earlier default this version changed (' + mig.report.defaults.map(function (d) { return d.split(':')[0]; }).join(', ') + ')' : '') + ': Repair rewrites it as the new template with your values in it, after a dated backup next to it.' : '') +
         (mig && !mig.ok ? ' Your indx.cfg could not be brought up to date: ' + mig.message : '') : '';

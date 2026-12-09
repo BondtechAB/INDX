@@ -1,6 +1,6 @@
 # Credits
 
-The same credits are on the INDX page under Settings, Credits.
+The same credits are in the INDX Suite interface under Settings, Credits.
 
 ## Contents
 
@@ -16,9 +16,9 @@ The same credits are on the INDX page under Settings, Credits.
 
 - [Klipper](https://github.com/Klipper3d/klipper): Kevin O'Connor and contributors. The firmware INDX runs in, its load cell probe included.
 - [Kalico](https://github.com/KalicoCrew/kalico): the Klipper fork INDX also runs on.
-- [Moonraker](https://github.com/Arksine/moonraker): Eric Callahan (Arksine). The API the INDX page talks to, and the update manager behind INDX updates.
+- [Moonraker](https://github.com/Arksine/moonraker): Eric Callahan (Arksine). The API the INDX Suite interface talks to, and the update manager behind INDX updates.
 - [KlipperScreen](https://github.com/KlipperScreen/KlipperScreen): the touch screen interface the INDX menu sits in.
-- [Mainsail](https://github.com/mainsail-crew/mainsail) and [Fluidd](https://github.com/fluidd-core/fluidd): the web interfaces the INDX page is served next to.
+- [Mainsail](https://github.com/mainsail-crew/mainsail) and [Fluidd](https://github.com/fluidd-core/fluidd): the web interfaces the INDX Suite interface is served next to.
 
 Klipper, Kalico, Moonraker, Mainsail and Fluidd are GPLv3, KlipperScreen is AGPLv3. The INDX modules that run inside Klipper and Moonraker are GPLv3 as well.
 

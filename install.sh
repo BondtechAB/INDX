@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # INDX install and update links. Run from the INDX checkout:
 #   git clone -b suite-beta https://github.com/BondtechAB/INDX.git ~/INDX-Suite && ~/INDX-Suite/install.sh
-# Safe to run again (an update that brings new files needs it; the INDX page's
+# Safe to run again (an update that brings new files needs it; the INDX Suite interface's
 # Updates card does the same through Moonraker).
 #
 # Two install levels:
 #   install.sh                the full install (recommended): everything below
 #   install.sh --macros-only  INDX Macros: the INDX macros on stock Kalico, no
 #                             INDX Python: no Klipper module, no Moonraker
-#                             component, so no INDX page either. The full
+#                             component, so no INDX Suite interface either. The full
 #                             install's macro files (indx_suite*.cfg,
 #                             indx_ext*.cfg, indx_heat_watch*.cfg: macros that
 #                             only run with INDX's modules) are not linked, so
@@ -20,7 +20,7 @@
 #                             [EL-UI-008] [EL-UI-013]
 # The two are alternatives: run one of them, not both. Over a full install,
 # --macros-only stops and changes nothing; install.sh --macros-only --downgrade
-# goes down to INDX Macros on purpose (the Python modules and the INDX page are
+# goes down to INDX Macros on purpose (the Python modules and the INDX Suite interface are
 # removed). [EL-UI-039]
 #
 # It links, never copies, so a git pull (Moonraker's update manager) updates
@@ -479,7 +479,7 @@ _menu_text() {
 # unless --downgrade says it is meant.
 if [ "$MODE" = macros ] && [ "$DOWNGRADE" != 1 ] && _full_present; then
   echo "A full install from $REPO is here (found:${_full_why%,})."
-  echo "install.sh --macros-only would remove INDX's Python modules, the Moonraker component and the INDX page."
+  echo "install.sh --macros-only would remove INDX's Python modules, the Moonraker component and the INDX Suite interface."
   echo "Sections in your printer.cfg that need those modules would then stop Klipper from starting."
   _sec=$(_module_sections)
   if [ -n "$_sec" ]; then
@@ -539,7 +539,7 @@ else
 fi
 
 if [ "$MODE" = full ]; then
-# Mainsail's sidebar: an "INDX" entry in .theme/navi.json (the INDX page is
+# Mainsail's sidebar: an "INDX" entry in .theme/navi.json (the INDX Suite interface is
 # served by the Moonraker component: full install only) (Mainsail's own
 # custom navigation), added to the user's entries, never replacing them.
 # Fluidd has no such file (custom links are an open Fluidd PR, kept in
@@ -669,7 +669,7 @@ EOF
 After an INDX update, run install.sh --macros-only again.
 INDX Macros runs without the clog watch, frozen filament detection at the
 lock, latch homing, the heater soft stop, the pickup position check, the
-add-ons and the INDX page, and their macros are not there; the console says
+add-ons and the INDX Suite interface, and their macros are not there; the console says
 so at every start. The full install: run install.sh without --macros-only.
 Then restart Klipper.
 EOF
@@ -699,7 +699,7 @@ if [ -d "$MOONRAKER_DIR/moonraker/components" ]; then
   for f in "$REPO"/moonraker_extras/*.py; do link "$f" "$MOONRAKER_DIR/moonraker/components/$(basename "$f")"; done
   MC="$CONFIG_DIR/moonraker.conf"
   if [ -f "$MC" ]; then
-    grep -q '^\[indx\]' "$MC" || { printf '\n[indx]\n# INDX page: toolhead firmware, updates (INDX moonraker_extras/indx.py)\n' >> "$MC"; echo "  added [indx] to moonraker.conf"; }
+    grep -q '^\[indx\]' "$MC" || { printf '\n[indx]\n# INDX Suite interface: toolhead firmware, updates (INDX moonraker_extras/indx.py)\n' >> "$MC"; echo "  added [indx] to moonraker.conf"; }
     if ! grep -q '^\[update_manager indx\]' "$MC" && git -C "$REPO" rev-parse >/dev/null 2>&1; then
       origin="$(git -C "$REPO" remote get-url origin)"
       branch="$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
@@ -722,7 +722,7 @@ support log, preflight, latch homing and the force lock, the heater soft
 stop. Their options go into printer.cfg under the same section names.
 Hardware add-ons, only where they fit: [scanner_z_seek], [indx_tool_align],
 [xy_dual_stall], [indx_dock_sensor].
-The INDX page: http://<printer>/server/indx/web/ (served by Moonraker, no nginx change),
+The INDX Suite interface: http://<printer>/server/indx/web/ (served by Moonraker, no nginx change),
 and INDX in Mainsail's sidebar. Optional, a shorter address: an nginx
 "location /indx/ { alias $REPO/web/; }".
 Then restart the Moonraker and Klipper services (sudo systemctl restart moonraker klipper).

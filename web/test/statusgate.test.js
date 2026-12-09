@@ -1,5 +1,5 @@
 // Tests for web/js/statusgate.js. Run: node web/test/statusgate.test.js
-// The page's INDX_STATUS QUIET=1 never goes into a moving printer: held
+// The interface's INDX_STATUS QUIET=1 never goes into a moving printer: held
 // while idle_timeout reads Printing, sent once it does not, never dropped.
 // [EL-PY-025]
 'use strict';

@@ -76,7 +76,7 @@ a { color: var(--text); }
 <div class="row">
   <button type="button" id="park" hidden>Park</button>
   <span id="conn">Connecting…</span>
-  <a class="full" href="./" target="_top">Open the INDX page</a>
+  <a class="full" href="./" target="_top">Open the INDX Suite interface</a>
 </div>
 <script src="js/moonraker.js"></script>
 <script>
@@ -130,7 +130,7 @@ a { color: var(--text); }
     // next setup step
     var attn = '', kind = '';
     if (+o('gcode_macro _PICKUP_SEAT_FAIL').held) { attn = 'A tool change is held: check the head, then RESUME.'; kind = 'stop'; }
-    else if (+o('gcode_macro PRIME_GRID').held) { attn = 'The print start prime is held (T' + o('gcode_macro PRIME_GRID').held_tool + '): see the INDX page.'; kind = 'stop'; }
+    else if (+o('gcode_macro PRIME_GRID').held) { attn = 'The print start prime is held (T' + o('gcode_macro PRIME_GRID').held_tool + '): see the INDX Suite interface.'; kind = 'stop'; }
     else {
       var rows = o('gcode_macro _INDX_STATE').rows || [];
       var stop = rows.filter(function (r) { return r[0] === 'stop'; })[0];

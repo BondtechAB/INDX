@@ -1,6 +1,6 @@
-/* INDX page: the "More information" pattern [EL-UI-035].
+/* INDX Suite interface: the "More information" pattern [EL-UI-035].
  *
- * A long explanation that is not needed to act stays out of the page and
+ * A long explanation that is not needed to act stays out of the interface and
  * opens in a dialog from a button next to its short first sentence. One
  * dialog (#info-dlg, at the end of <body>), one code path:
  *

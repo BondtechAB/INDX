@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # INDX indx.cfg upgrade: rewrites a machine's indx.cfg to the INDX Suite template,
 # keeping the machine's values. install.sh runs it when an indx.cfg is
-# already there, and the INDX page's Updates repair (moonraker_extras/indx.py)
+# already there, and the INDX Suite interface's Updates repair (moonraker_extras/indx.py)
 # runs it after an update.
 #
 #   python3 indx_migrate.py [--dry-run] [--diff] [--json] <indx.cfg> [<template>]
@@ -10,7 +10,7 @@
 # is the template's text (its comments and layout) with every option set to
 # the machine's value where its file has the same section and option:
 #   - options the template has and the file lacks get the template default
-#     (INDX Suite settings an old file did not have: the INDX page sets them then);
+#     (INDX Suite settings an old file did not have: the INDX Suite interface sets them then);
 #   - main's renamed options carry their value to the new name (RENAMED);
 #     when the new name is there too, the renamed one wins (it was the one in
 #     force) and the other is kept as a comment. This is only for a file with
@@ -72,7 +72,7 @@ PICKUP_PARK_WHY = "not used: INDX Suite checks every pickup and park from per-to
 MAIN_ONLY = PICKUP_PARK + ("variable_trigger_offset",)
 # main's default of its homing check switch: in a main file it is not a choice.
 MAIN_HOME_DEFAULT = {"variable_home_check_seat": "False"}
-HOME_MIN_WHY = ("in INDX Suite this level also judges every pickup; set it again on the INDX page if you need another")
+HOME_MIN_WHY = ("in INDX Suite this level also judges every pickup; set it again in the INDX Suite interface if you need another")
 
 
 def from_main(opts):
@@ -90,7 +90,7 @@ OBSOLETE = {
 }
 # Template defaults changed from measured data: (section, option) -> (the
 # earlier default, why). Only that exact value moves to the template's; a
-# value set on the INDX page is a saved override and is not in this file.
+# value set in the INDX Suite interface is a saved override and is not in this file.
 # [EL-TC-134]
 RAISED = {
     (TP, "variable_lc_stick_g"): (80.0, "the park stick measured across printers (beta 10 to 13) has a median "
@@ -408,7 +408,7 @@ def main(argv=None):
                     help="the template (default: macros/indx.cfg of this INDX checkout)")
     ap.add_argument("--dry-run", action="store_true", help="say what would change, write nothing")
     ap.add_argument("--diff", action="store_true", help="also print the change as a diff")
-    ap.add_argument("--json", action="store_true", help="one JSON line instead of text (for the INDX page)")
+    ap.add_argument("--json", action="store_true", help="one JSON line instead of text (for the INDX Suite interface)")
     a = ap.parse_args(argv)
     name = os.path.basename(a.cfg)
 

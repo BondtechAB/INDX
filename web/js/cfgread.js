@@ -1,7 +1,7 @@
-// What the page reads from printer.cfg [EL-API-009]. The whole config
+// What the interface reads from printer.cfg [EL-API-009]. The whole config
 // (configfile.settings) is costly: Klipper serialises all of it on its main
 // thread, more than a MB on a big printer.cfg, and on a slow host that
-// starved a load cell probe's steps ("Timer too close"). So the page reads
+// starved a load cell probe's steps ("Timer too close"). So the interface reads
 // INDX's own small copy first (gcode_macro _INDX_CFG, filled by
 // _INDX_CFG_LOAD at each start: cheap to ask for), and the whole config only
 // once the printer stands still (js/statusgate.js, waiter). What the copy
@@ -25,7 +25,7 @@
     return s.extruder && s.extruder.filament_diameter != null ? +s.extruder.filament_diameter : null;
   }
 
-  // From configfile.settings: {lc, cfg} with everything the page uses
+  // From configfile.settings: {lc, cfg} with everything the interface uses
   function fromSettings(s) {
     s = s || {};
     // sensor types (to tell a real temperature from a virtual one)
@@ -67,7 +67,7 @@
         stations: stations(s),
         sensorTypes: {},
         xySensor: null,
-        // the copy writes a pin without its space; the page only looks for
+        // the copy writes a pin without its space; the interface only looks for
         // virtual_endstop in it
         endstops: endstops(s),
         filamentDiameter: diameter(s),

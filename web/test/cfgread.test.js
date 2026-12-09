@@ -1,5 +1,5 @@
 // Tests for web/js/cfgread.js. Run: node web/test/cfgread.test.js
-// What the page reads from printer.cfg: INDX's small copy first, the whole
+// What the interface reads from printer.cfg: INDX's small copy first, the whole
 // config once the printer stands still; the same shape from both.
 // [EL-API-009]
 'use strict';
@@ -31,7 +31,7 @@ var COPY_S = {
 };
 var COPY_R = { 'probe_eddy_current btt': {}, indx_tool_align: {} };
 
-test('the whole config: everything the page uses', function () {
+test('the whole config: everything the interface uses', function () {
   var g = C.fromSettings(SETTINGS);
   assert.strictEqual(g.lc, SETTINGS.load_cell_probe);
   assert.strictEqual(g.cfg.full, true);
@@ -68,7 +68,7 @@ test('the copy: what it does not hold stays unknown (macros, sections), not wron
   assert.deepStrictEqual(b.cfg.sensorTypes, {});
 });
 
-test('the copy not loaded yet (the first second after a start, or older macros): null, the page waits for the config', function () {
+test('the copy not loaded yet (the first second after a start, or older macros): null, the interface waits for the config', function () {
   assert.strictEqual(C.fromCopy({}, {}), null);
   assert.strictEqual(C.fromCopy(undefined, undefined), null);
   assert.strictEqual(C.fromCopy('', ''), null);
