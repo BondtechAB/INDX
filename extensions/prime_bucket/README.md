@@ -136,7 +136,7 @@ The places in INDX's own flow where INDX calls the station. INDX checks the stat
 | `zone` | `-41.4, -3.6, -3.3, 14.0` | x_min, y_min, x_max, y_max from the origin: where the nozzle may go |
 | `return` | `clearance` | the head comes back at the clearance line, at the station's own X |
 | `printing_only`, `every` | `True`, `1` | every tool change of a print |
-| `load_enter`, `load_leave` | `_BUCKET_LOAD_ENTER`, `_BUCKET_LOAD_LEAVE` | `INDX_LOAD` primes at the purge point between the two |
+| `load_enter`, `load_leave` | `_BUCKET_LOAD_ENTER`, `_BUCKET_LOAD_LEAVE` | `INDX_LOAD` primes at the purge point between the two (without the station enabled and calibrated, each tool's load purges in front of its own dock: [Where the Load Purges](../../docs/using-indx.md#where-the-load-purges)) |
 | `guard` | `_BUCKET_LANE_GUARD` | `_INDX_TO_LANE` calls it on every travel that may start behind the clearance line: inside the station anywhere but the entry lane or the X calibration V it stops instead of moving straight out in Y |
 | `print_start` | `_BUCKET_PRINT_START` | at the print start, before anything heats: the wipe tower check and the fill precheck |
 

@@ -6,7 +6,7 @@ In this beta nothing leaves the printer by itself. INDX keeps its data in its ow
 
 One compact JSON line per print in INDX's own log, `~/printer_data/logs/indx_log.jsonl`, with `"type": "summary"`. It is written when the print ends (finished, cancelled, error, or a Klipper shutdown during the print) through the same writer thread as the rest of the log, so it never blocks Klipper's main loop.
 
-It holds what the existing `print` line does not, and nothing twice. The `print` line keeps the extrusion force tables, the clog watch's drops by size (`drops`, `drop_hist`, `steady_s` per tool) and the drops it held back as no sign of skipping (`held_back` per tool: below the resting force, in the first 3 s after a pickup whose lock stopped short of the release, and the highest peak of those) and its drop record (below), the seat readings and the changes' timing (below). The summary, the `print` line and the feedback answer for the print all carry the same `ref` (`print_ref` in the feedback line), so they join.
+It holds what the existing `print` line does not, and nothing twice. The `print` line keeps the extrusion force tables, the clog watch's drops by size (`drops`, `drop_hist`, `steady_s` per tool) and the drops it held back as no sign of skipping (`held_back` per tool: below the resting force, in the first 3 s after a pickup whose lock stopped short of the release, and the highest peak of those), the filament heat capacity and density the heater's model ran with for each tool (`fil_hc`, `fil_density`, read once per visit at its first extrusion, not in the tool change; `fil_saved` 1 when the tool has measured values of its own, 0 when the model ran with what it had; `fil_varied` 1 when a visit of that print read other values) and its drop record (below), the seat readings and the changes' timing (below). The summary, the `print` line and the feedback answer for the print all carry the same `ref` (`print_ref` in the feedback line), so they join.
 
 The `print` line's changes, from this beta on (`"v": 4`; a line of version 3 has one object per change, at most 2000):
 
@@ -207,6 +207,16 @@ The `fil_measure` event: one per filament measurement (`LOAD_FILAMENT MEASURE=1`
 | `fil_hc`, `fil_density`, `fil_dhc` | the heat capacity (J/g/K) and density (g/cm³) as applied, read back from the live heater model, and their product (the heater model uses only the product) |
 | `temp_c` | the load temperature |
 | `applied` | 1: read back and recorded for the tool; 0: the measurement could not be read back (no values then) |
+
+The `prime_flow` event: one per `PRIME_CLEAN` flow check (full install), written whether it passed or not, so the pass level (52 g) can be set from real primes. The values are read where the check reads anyway: no wait or move is added.
+
+| Field | What |
+|---|---|
+| `ok` | 1 the tool extruded, 0 it did not (the pause) |
+| `peaks_g` | the peak extrusion force of every try, in order, in g (at most 12) |
+| `idle_g` | the idle noise: the same reading with the extruder still, before the first try (the load cell's mean over its last 0.5 s less its lowest) |
+| `rest_g`, `fed_mm` | the resting force before the first try, and the filament fed between tries |
+| `material`, `nozzle`, `cht` | as saved for the tool |
 
 The `heat_watch` event (the heater soft stop's stops, its model gap warning, its heater off guard and the largest deviations of a print, `rule` A, B, M, M-warn or off, none for the print's line) also carries what the heater model's fan and filament terms worked with at that moment:
 

@@ -62,6 +62,7 @@ The speed mode sets the head's travel speed during a tool change, as a share of 
 | Race | `MODE_RACE` | 100 % | the slow safety checks off, see below |
 
 - Sport and race drop back to normal by themselves when a pickup fails; race also when any stop fires during one of its tool changes, or a change never reached its end. They say so on the console and the display and stay normal (also after a restart) until you choose the mode again.
+- Race also drops to normal at the first Klipper start after a heater model shutdown (`Modelled nozzle temperature ... exceeds measured temperature ...`) that came while race mode was on (full install). The support log records each shutdown with the speed mode at that moment, and the start reads the newest one from the scan of the log's end it makes anyway. The console names the tool that was on the head; a tool that is not fully seated can be one cause, and race mode does not check the seat, so look at that tool and its dock first. A shutdown the log could not record (power lost at that moment) drops nothing. <!-- [EL-TC-152] -->
 - After raising `max_velocity`, `max_accel` or the speed mode, run `INDX_CAL_LOCK` (all tools empty). The sign: locks that suddenly reach the travel limit or read frozen with empty tools.
 
 #### Race Mode
@@ -75,6 +76,8 @@ Off in race mode:
 - latch homing at every park: the latch moves to its open position without homing
 - the sensed lock: the lock runs a fixed distance at the standard lock speed instead of feeling for the clamp, so it does not stop at frozen filament either
 - the load cell re-zero after a pickup (the next G28 or normal pickup does it; every probe tares itself)
+
+**Tools that did not seat every time** <!-- [EL-TC-151] -->. With the full install, every pickup with the seat check (normal, sport and stealth mode) adds one letter to that tool's record of its last 8 (`race_history`): seated, seated after a lock that stopped short, or not seated. Race pickups have no seat check and add nothing, and the record is saved with the next save that runs anyway, so a tool change gets no slower. When `MODE_RACE` turns race mode on, after a restart in race mode and at every print start in race mode, INDX names each tool with a pickup that did not seat or locked short in its last 8, and the tool that may be half seated (`seat_suspect`), and says what to do: run tool changes in normal mode until those tools seat every time, and look at each tool and its dock (the coupling, the dock position, filament frozen in the nozzle). It is a warning and stops nothing: in the support logs of 21 printers, tools that went on printing well had up to 3 of 8 pickups not seated, and some tools lock short at most pickups, so no count tells a tool that needs looking at from a healthy one with the margin a stop needs. With nothing to name it says how many pickups of each tool it looked at.
 
 Kept: the travel routes (out to the clearance line straight in Y, then X, then straight in Y) and the dock and clearance checks; the heater off before the dock, the unlock dance, the retraction guard after a lock; latch homing in the dock whenever the latch position is unknown (after a restart, a G28, a tool taken off by hand); the slow first contact with a newly measured dock (that change runs with every check).
 

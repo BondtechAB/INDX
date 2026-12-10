@@ -288,7 +288,7 @@ SETUP_TOOL_KEYS = frozenset((
 KEEP_KEYS = frozenset((
     "active_tool", "seat_suspect", "tool_unverified", "toolhead_state", "tc_busy",
     "lock_clear_e", "lock_short", "lock_assumed", "z_home_tool", "latch_rest",
-    "tc_mode", "toolchange_count", "global_z_offset", "zero_z_shift", "ref_tool",
+    "tc_mode", "race_history", "toolchange_count", "global_z_offset", "zero_z_shift", "ref_tool",
     "indx_settings", "indx_tools_db", "indx_archive", "indx_print", "indx_print_s", "indx_health",
     "indx_telemetry_id", "indx_log_share", "indx_clog_mode", "indx_preflight_mode",
     "indx_remap", "indx_spool_join", "indx_suite_notice_off", "indx_park_station",

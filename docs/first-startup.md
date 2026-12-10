@@ -133,7 +133,7 @@ cycle_time: 0.0003
 
 Both details of step 2 matter: calibrating without the hose, or with the nozzle up in free air, measures airflow that does not match what the nozzle sees while printing, and the model is only as good as the conditions it was fitted in.
 
-**Do not raise `max_model_error` to stop the shutdowns.** A passive tool has no thermistor, so model divergence is the main thing standing between a misbehaving coil and overheating. Raising the limit hides the symptom and removes the protection. If the model keeps diverging, the fan calibration is wrong: fix that instead.
+**Do not raise `max_model_error` to stop the shutdowns.** A passive tool has no thermistor, so model divergence is the main thing standing between a misbehaving coil and overheating. Raising the limit hides the symptom and removes the protection. If the model keeps diverging, the fan calibration is wrong: fix that instead. In race mode a tool that is not fully seated can be another cause; after such a shutdown in race mode the next start switches to normal mode (full install, see [Tool Change Speed Modes](machine-and-host.md#tool-change-speed-modes)).
 
 #### Filament Heat Capacity
 

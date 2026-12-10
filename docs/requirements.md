@@ -113,6 +113,7 @@ INDX Suite needs, as the [README's Requirements](../README.md#requirements) say:
 
 - **Kalico or Klipper, up to date** (update it before installing INDX). The full install needs Kalico; INDX Macros runs on either, on mainline Klipper with the `indx_klipper` module for the INDX board ([Mainline Klipper by Hand](flashing.md#mainline-klipper-by-hand)). On mainline Klipper add `[force_move]` with `enable_force_move: True` to `printer.cfg`. The eddy scanner needs a Kalico from October 2026 or later.
 - **The INDX head with its load cell.** Everything else is optional.
+- **To build the INDX board's firmware on Kalico:** `make` and `arm-none-eabi-gcc` 10 or newer on the host. Some older OS images install version 8: [The Compiler](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer).
 
 Which of the two to install, and the step by step install, is in [beta-install.md](beta-install.md). What each of them does and does not have is in [README: Full Install or INDX Macros](../README.md#full-install-recommended-or-indx-macros).
 

@@ -79,7 +79,12 @@
 #     printer.indx_pickup_pos.last: verdict learn|ok|off|warn|stop|fine, why
 #     (limit, hard, sessions), mm, dev, limit, n, k (sessions), mean, state,
 #     y_est, xy_drv. An onset that is not a number: verdict none, nothing
-#     judged or saved.
+#     judged or saved. A warning or a stop also carries xy_agree: 1 when
+#     another dock's last reading that decided, since the last X or Y home,
+#     was off the same way (xy_with: those tools and their deviations), 0
+#     when no other dock agrees and at least one read normal since that
+#     home (xy_ok: those tools), -1 when no other dock has decided since
+#     it. Only the stop's wording uses it; when it stops stays the same.
 #   INDX_PICKUP_POS STATUS=1 [TOOL=<n>]   every dock's history (n, sessions,
 #     the summarised ones, s_within, s_between, limit, phase) and slope
 #   INDX_PICKUP_POS RESET=1 TOOL=<n>      forget one dock's history (support)
@@ -126,6 +131,29 @@ SUMMARY_N_CAP = 1000
 LABEL_WRAP = 1000
 HOME_WRAP = 1 << 20
 assert KEEP_MAX + SESSIONS_KEEP_MAX < LABEL_WRAP // 2
+def xy_agree(recent, t, seq, dev):
+    """Did another dock agree with T's reading DEV off? recent: per tool the
+    (home_seq, class, dev) of its last reading that decided, class "ok",
+    "+" or "-". Only readings since the same X/Y home count. (1, with, ok)
+    when one was off the same way, (0, [], ok) when none was and some read
+    normal, (-1, [], []) when no other dock decided since that home."""
+    sign = "+" if (dev or 0) > 0 else "-"
+    agree, ok = [], []
+    for o in sorted(recent):
+        seq_o, cls, dev_o = recent[o]
+        if o == t or seq_o != seq:
+            continue
+        if cls == sign:
+            agree.append((o, dev_o))
+        elif cls == "ok":
+            ok.append(o)
+    if agree:
+        return 1, agree, ok
+    if ok:
+        return 0, agree, ok
+    return -1, agree, ok
+
+
 XY_FLAGS = ("ot", "otpw", "s2ga", "s2gb", "s2vsa", "s2vsb", "ola", "olb", "uv_cp", "stallguard")
 
 
@@ -412,6 +440,11 @@ class PickupPos:
         # onset. Both in memory, at most two entries per dock.
         self.home_seq = 0
         self.cur = {}
+        # recent[tool]: (home_seq, "ok" / "+" / "-", dev) of that dock's last
+        # reading that decided; one entry per tool, overwritten, in memory
+        # only. For the stop's wording: does another dock agree that X or Y
+        # moved, or is it this tool and its dock [EL-TC-145]
+        self.recent = {}
         self._sensorless = None
         self.printer.register_event_handler("homing:home_rails_begin", self._home_begin)
         gcode = self.printer.lookup_object("gcode")
@@ -617,6 +650,12 @@ class PickupPos:
         if shift is not None and verdict != "off":
             self.test_shift.pop(t, None)
         y_est = (dev / k) if (k and dev is not None) else None
+        # the other docks since this X/Y home, for a warning's or a stop's
+        # wording; then this reading as T's own, when it decided and was
+        # judged (not learning, not a test shift) [EL-TC-145]
+        agree = xy_agree(self.recent, t, self.home_seq, dev) if verdict in ("warn", "stop") else None
+        if final and shift is None and dev is not None and verdict in ("ok", "warn", "stop"):
+            self.recent[t] = (self.home_seq, "ok" if verdict == "ok" else ("+" if dev > 0 else "-"), round(dev, 3))
         self.last = {"tool": t, "verdict": verdict, "why": r["why"], "final": int(final), "mm": round(mm, 3), "state": st,
                      "n": n, "k": r["k"], "warn_only": int(r["warn_only"]),
                      "dev": round(dev, 3) if dev is not None else None,
@@ -625,6 +664,10 @@ class PickupPos:
                      "y_est": round(y_est, 2) if y_est is not None else None,
                      "y_limit": round(limit / abs(k), 2) if (k and limit is not None) else None,
                      "xy_drv": self.xy_drv(eventtime)}
+        if agree is not None:
+            self.last.update(xy_agree=agree[0],
+                             xy_with=", ".join("T%d %+.2f mm" % (o, d) for o, d in agree[1]),
+                             xy_ok=", ".join("T%d" % o for o in agree[2]))
         # every pickup: debug level, the support log has the same (a pickup_pos
         # line); a first reading off, a warning, a stop and a test shift stay
         # in klippy.log [EL-DATA-009]
@@ -634,11 +677,14 @@ class PickupPos:
         # off and warn also the homing sessions, why and whether it was the
         # confirmation pickup (a stop has its own message) [EL-DATA-008]
         clog = self.printer.lookup_object("indx_clog", None)
+        # A warning's line also says whether another dock agreed [EL-TC-145]
         if verdict != "stop" and shift is None and clog is not None and hasattr(clog, "log_event"):
             try:
                 kw = dict(on_mm=round(mm, 3), dev_mm=self.last["dev"], lim_mm=self.last["limit"], n=n, v=verdict[:5])
                 if verdict in ("off", "warn"):
                     kw.update(ses=r["k"], why=r["why"], fin=int(final))
+                if agree is not None:
+                    kw.update(xy_agree=agree[0], xy_with=self.last["xy_with"], xy_ok=self.last["xy_ok"])
                 clog.log_event("pickup_pos", "T%d pickup position %s" % (t, verdict), force=True, tool=t, **kw)
             except Exception:
                 logging.exception("INDX pickup pos: support log")

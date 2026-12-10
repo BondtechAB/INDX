@@ -1,10 +1,11 @@
 # Troubleshooting: Hardware, Connection and Setup Problems
 
-Problems with the hardware, the connection to the INDX board and the first setup, each with what to check, in the order they usually turn up. Stop messages from a tool change are in [troubleshooting.md](troubleshooting.md), things that look like faults but are normal in this beta in [beta-known-issues.md](beta-known-issues.md), and the Help tab of the INDX Suite interface walks through 22 problems step by step.
+Problems with the hardware, the connection to the INDX board and the first setup, each with what to check, in the order they usually turn up. Stop messages from a tool change are in [troubleshooting.md](troubleshooting.md), things that look like faults but are normal in this beta in [beta-known-issues.md](beta-known-issues.md), and the Help tab of the INDX Suite interface walks through 23 problems step by step.
 
 ## Contents
 
 - [The INDX Board (indxmcu) Does Not Connect](#the-indx-board-indxmcu-does-not-connect)
+- [MCU Protocol Error After a Kalico Update](#mcu-protocol-error-after-a-kalico-update)
 - [The Link Board Is Not Found on a Raspberry Pi 3](#the-link-board-is-not-found-on-a-raspberry-pi-3)
 - [The Heatsink Fan Runs All the Time at Start](#the-heatsink-fan-runs-all-the-time-at-start)
 - [The Accelerometer Does Not Respond](#the-accelerometer-does-not-respond)
@@ -23,7 +24,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 
 Klipper reports a timeout or cannot find `indxmcu` at start. Check, in this order:
 
-- **Firmware not flashed.** The most likely cause on a first start. If the INDX board has not been flashed, or the flash did not finish, the board does not appear. Flash it by hand as in [By Hand Over SSH](flashing.md#by-hand-over-ssh): the INDX Suite interface (Settings, System, Toolhead firmware) only updates a board that already runs Klipper firmware ([flashing.md](flashing.md)). Both boards need firmware built from the same Kalico or Klipper.
+- **Firmware not flashed.** The most likely cause on a first start. If the INDX board has not been flashed, or the flash did not finish, the board does not appear. Flash it by hand as in [By Hand Over SSH](flashing.md#by-hand-over-ssh): the INDX Suite interface (Settings, System, Toolhead firmware) only updates a board that already runs Klipper firmware ([flashing.md](flashing.md)). Both boards need firmware built from the same Kalico or Klipper; after a Kalico update an older board firmware gives [MCU Protocol Error After a Kalico Update](#mcu-protocol-error-after-a-kalico-update).
 - **Wrong `serial` path.** The path in `[mcu indxmcu]` must match exactly. On the printer (SSH), run `ls /dev/serial/by-id/` to find it (the INDX toolboard's name starts with `usb-Bondtech_INDX`), put it in the config and restart Klipper.
 - **The communication mode switch.** The switch on the INDX board and the one on the Link Board must both be on USB for Kalico and Klipper. The pictures in [Switch Configuration](hardware-install.md#switch-configuration) show it.
 - **The INDX Link Cable not fully seated.** Check both ends of the cable, at the Link Board and at the INDX board. A good USB cable between the Link Board and the host matters too: one that meets the USB specification, shielded, not a thin charging cable, no longer than it needs to be.
@@ -37,6 +38,18 @@ Klipper reports a timeout or cannot find `indxmcu` at start. Check, in this orde
 5. Power down, take the CAN_RESET jumper off, and power up again.
 
 On RepRapFirmware, the bootloader started with the jumper resets the CAN address to the default (121), then fetches and installs new firmware, even when firmware is already there.
+
+## MCU Protocol Error After a Kalico Update
+
+**What you see.** After a Kalico update Klipper does not start. It shows `MCU Protocol error` with a line `Unknown command: ...` (for example `Unknown command: indx_set_bracket_temp`), and lists `indxmcu` under the MCUs which should be updated.
+
+**Why.** The updated Kalico on the host sends a command that the INDX board's firmware does not know: the board still runs firmware built from an older Kalico. Klipper checks this when it connects and stops before anything moves. The command it names depends on the update.
+
+**What to do.**
+
+1. Build and flash the INDX board from the updated Kalico: [Kalico by Hand](flashing.md#kalico-by-hand), or with the full install **Update the toolhead firmware** in the INDX Suite interface ([From the INDX Suite Interface](flashing.md#from-the-indx-suite-interface-full-install)). When the main board is listed too, flash it as after any Kalico update.
+2. If the build stops with an error about `-std=c++20` or a missing `numbers` file, the compiler on the host is too old: [The Compiler: arm-none-eabi-gcc 10 or Newer](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer). Do not change the build flags to get past it ([Leave Kalico's Build Flags as They Are](flashing.md#leave-kalicos-build-flags-as-they-are)).
+3. After the flash, restart the Klipper service and check that the error is gone.
 
 ## The Link Board Is Not Found on a Raspberry Pi 3
 

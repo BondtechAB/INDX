@@ -570,7 +570,7 @@ INDX_LOAD_ALL [TOOLS=1,2,3 TYPE=PLA | TYPES=PLA,PETG,PLA] [COLORS=ffffff,000000,
 
 *Load Several Tools after T1 and T3 were unloaded for new spools. Example values.*
 
-The other tools load first and the reference tool last, so it ends on the head. For each tool INDX picks it up, goes to its purge lane slot (or a purge station's load spot), heats, feeds until the filament reaches the melt zone, primes and shapes the tip. With the filament already in its gears, the pickup may lock short of the release (frozen, see [Frozen filament and probing](#frozen-filament-and-probing)): that is expected, and the heated feed carries the latch past. The misload check stays on: a pickup whose lock also falls short of its force target still stops in the dock (see [Misload](#misload-full-install)).
+The other tools load first and the reference tool last, so it ends on the head. For each tool INDX picks it up, goes to the spot in front of that tool's own dock (or a purge station's load spot), heats, feeds until the filament reaches the melt zone, primes and shapes the tip. Each tool leaves its own blob in front of its own dock: remove them before the next print (see [Where the Load Purges](docs/using-indx.md#where-the-load-purges)). With the filament already in its gears, the pickup may lock short of the release (frozen, see [Frozen filament and probing](#frozen-filament-and-probing)): that is expected, and the heated feed carries the latch past. The misload check stays on: a pickup whose lock also falls short of its force target still stops in the dock (see [Misload](#misload-full-install)).
 
 The setup's filament step does the same: after the material for each tool, it asks you to push the filament into every tool, and offers one at a time instead.
 

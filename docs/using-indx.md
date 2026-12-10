@@ -5,6 +5,7 @@ A short everyday guide: loading filament, the filament path, tool changes from t
 ## Contents
 
 - [Loading Filament](#loading-filament)
+  - [Where the Load Purges](#where-the-load-purges)
 - [The Filament Path](#the-filament-path)
 - [Tool Changes](#tool-changes)
 - [Priming Before a Print](#priming-before-a-print)
@@ -45,6 +46,17 @@ A load that was ended leaves the tool on the head with no material recorded, and
 The built-in materials are `PLA`, `PETG`, `ABS`, `ASA`, `PA`, `PC` and `TPU`. `INDX_FILAMENT_PRESET` adds or changes one (temperature, density, heat capacity, the load feed speed and the tip forming values), and keeps it across updates with the other interface settings. `TPU` feeds at 2 mm/s so the soft filament does not buckle; change it with `INDX_FILAMENT_PRESET NAME=TPU SPEED=<mm/s>`.
 
 **Unloading.** `INDX_UNLOAD TOOL=<n>` picks the tool up, heats it over its purge lane slot, forms the tip and pulls the filament out of the gears, heater off; then you pull it out by hand. `INDX_UNLOAD TOOLS=all` (or `TOOLS=1,3`) does every tool with filament recorded, one after the other, after one question: once you have pulled a tool's filament out, its dialog's button starts the next one, with the count so far ("T3 unloaded, 2 of 3"). Stop here, or `INDX_STOP`, ends it; the tools not reached stay loaded. In the INDX Suite interface: Unload all on the Filament card, shown with two or more tools loaded, and Unload marked tools beside Load marked tools, which unloads only the tools you marked. <!-- EL-SET-079 -->
+
+### Where the Load Purges
+
+A load pushes out about 50 mm of filament after the filament reaches the melt zone (the prime and what the firmware still feeds while it stops), a pile about 12 mm across on the bed. Where it lands:
+
+| The printer has | Where each load purges |
+|---|---|
+| A purge station with a load spot (the [prime bucket](../extensions/prime_bucket/README.md), or an extension of your own with `load_enter`) | At the station's load spot. The reference tool loads over its purge lane slot instead while INDX cleans it on the bed before a Z home ([G28 with a Loaded Reference Tool](tool-change-checks.md#g28-with-a-loaded-reference-tool)). |
+| No purge station | In front of the tool's own dock: at the dock's X, 15 mm out from the clearance line on the print side, and further onto the bed when the bed starts further out, 5 mm above the bed. Each tool has its own spot, so two tools never purge onto the same pile, and a tool loaded again purges on its own spot. |
+
+The spot keeps clear of the line the head travels along between the docks, and INDX lifts off the pile before it moves on. Remove the piles before the next print: a tool change near the first layer runs low and can catch one. When the spot in front of a dock is not over the bed (a dock beside the bed, a bed that ends short of it), that load purges over its purge lane slot as before, or where the head is with the purge lane off, and the console says so in red. <!-- EL-SET-097 -->
 
 ## The Filament Path
 

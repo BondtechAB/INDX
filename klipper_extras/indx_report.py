@@ -304,6 +304,13 @@ class Report(object):
         # [EL-CLOG-031]: tool -> [below the resting force, in the settling,
         # the highest held-back peak g]; at most SHOW_TOOLS tools
         self.held = {}
+        # PRIME_CLEAN's flow checks (prime_flow lines) [EL-DATA-013]: tool ->
+        # [checks, failed, tries, the lowest passing peak g, the highest
+        # idle noise g]; the heater model's filament values per tool from the
+        # newest print line that has them: tool -> (end, heat capacity,
+        # density, saved, varied). At most SHOW_TOOLS tools each
+        self.flow = {}
+        self.fil = {}
         self.print_n = 0
         self.print_results = collections.Counter()
         self.rollup_prints = 0
@@ -458,6 +465,8 @@ class Report(object):
                 self.klipper_ver = _text(r.get("klipper"), 80)
         elif kind in ("park", "pickup") and at is None:
             self.untimed += 1           # no version writes one: it cannot be placed, so it is not counted
+        elif kind == "prime_flow":
+            self._prime_flow(tool, r)
         elif kind == "park":
             if len(self.parks) < MAX_RECORDS:
                 self.parks.append((at, tool, 1 if _flag(r.get("ok")) else 0, _num(r.get("change_g")),
@@ -518,6 +527,23 @@ class Report(object):
                 out.append(("%s %s %s" % (label, _g(v), unit)).strip())
         return ", ".join(out)
 
+    def _prime_flow(self, tool, r):
+        if tool < 0 or (tool not in self.flow and len(self.flow) >= SHOW_TOOLS):
+            return
+        pk = r.get("peaks_g")
+        peaks = [v for v in (_num(x) for x in (pk if isinstance(pk, list) else ())[:12]) if v is not None]
+        f = self.flow.setdefault(tool, [0, 0, 0, None, None])
+        f[0] += 1
+        f[2] += len(peaks)
+        if _flag(r.get("ok")):
+            if peaks and (f[3] is None or peaks[-1] < f[3]):
+                f[3] = peaks[-1]
+        else:
+            f[1] += 1
+        idle = _num(r.get("idle_g"))
+        if idle is not None and (f[4] is None or idle > f[4]):
+            f[4] = idle
+
     def _print(self, r):
         start, end = _num(r.get("start")), _num(r.get("end"))
         self._span(start)
@@ -532,6 +558,8 @@ class Report(object):
         for k, t in (tools.items() if isinstance(tools, dict) else ()):
             hb = t.get("held_back") if isinstance(t, dict) else None
             tn = int(k) if isinstance(k, str) and k.isdigit() and len(k) <= 3 else None
+            if tn is not None and isinstance(t, dict):
+                self._print_fil(tn, end or start, t)
             if not isinstance(hb, list) or len(hb) < 3 or tn is None or tn < 0:
                 continue
             if tn not in self.held and len(self.held) >= SHOW_TOOLS:
@@ -546,6 +574,14 @@ class Report(object):
         tc = _num(r.get("tool_changes_total"))
         if tc is not None and (self.tc_total is None or tc > self.tc_total):
             self.tc_total = int(tc)
+
+    def _print_fil(self, tn, at, t):
+        hc, d = _num(t.get("fil_hc")), _num(t.get("fil_density"))
+        if hc is None or d is None or (tn not in self.fil and len(self.fil) >= SHOW_TOOLS):
+            return
+        old = self.fil.get(tn)
+        if old is None or (at or 0) >= (old[0] or 0):
+            self.fil[tn] = (at, hc, d, 1 if _flag(t.get("fil_saved")) else 0, 1 if _flag(t.get("fil_varied")) else 0)
 
     def _step(self, r):
         self.steps += 1
@@ -760,6 +796,7 @@ class Report(object):
             lambda o: self._parks(o, v),
             lambda o: self._tools(o, v, saved),
             lambda o: self._held(o),
+            lambda o: self._flow_fil(o),
             lambda o: self._prints(o),
             lambda o: self._setup_part(o),
             lambda o: self._overrides(o, saved),
@@ -1271,6 +1308,29 @@ class Report(object):
                         "and the melt builds pressure again. Highest peak: the largest of the settling ones, in g; "
                         "one near the skip level is worth a look at that tool's extruder.")
         self._block(out, table(("Tool", "Below rest", "Settling", "Highest peak g"), rows, right=(1, 2, 3)))
+
+    def _flow_fil(self, out):
+        tools = sorted(set(self.flow) | set(self.fil))
+        if not tools:
+            return
+        out.append("## Flow Check and Heater Model per Tool")
+        out.append("")
+        self._para(out, "Flow checks: PRIME_CLEAN's checks that the tool extrudes, with how many failed and their "
+                        "tries in all. Lowest pass: the smallest peak in g that passed. Idle noise: the largest "
+                        "reading with the extruder still before a check, in g. Heat capacity (J/g/K) and density "
+                        "(g/cm3): what the heater's model ran with for the tool in the newest print that has them. "
+                        "Saved: the tool has measured values of its own; no means it ran with what the model had. "
+                        "Varied: the values changed between its visits in that print.")
+        rows = []
+        for t in tools:
+            f = self.flow.get(t) or [0, 0, 0, None, None]
+            m = self.fil.get(t)
+            rows.append(("T%d" % t, f[0] or "", f[1] if f[0] else "", f[2] if f[0] else "",
+                         _g(f[3]) if f[3] is not None else "", _g(f[4]) if f[4] is not None else "",
+                         ("%.3f" % m[1]) if m else "", ("%.3f" % m[2]) if m else "",
+                         ("yes" if m[3] else "no") if m else "", ("yes" if m[4] else "") if m else ""))
+        self._block(out, table(("Tool", "Flow checks", "Failed", "Tries", "Lowest pass g", "Idle noise g",
+                                "Heat capacity", "Density", "Saved", "Varied"), rows, right=(1, 2, 3, 4, 5, 6, 7)))
 
     def _prints(self, out):
         if not self.prints:

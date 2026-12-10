@@ -33,7 +33,7 @@ What it does, in order (`moonraker_extras/indx.py`, a Moonraker component, becau
 The card shows only when the printer has all of this:
 
 - a Klipper or Kalico checkout whose flasher knows SAME5x boards (update Klipper or Kalico if it says it does not)
-- `make` and `arm-none-eabi-gcc` (`sudo apt install make gcc-arm-none-eabi`)
+- `make` and `arm-none-eabi-gcc` 10 or newer (`sudo apt install make gcc-arm-none-eabi`). The card checks that the compiler is installed, not its version: with an older one the build fails ([The Compiler](#the-compiler-arm-none-eabi-gcc-10-or-newer))
 - exactly one INDX toolboard on USB (`/dev/serial/by-id/usb-Bondtech_INDX...`), the one `[mcu indxmcu]` uses; a toolboard on CAN is not flashed from here
 - passwordless `sudo` (Klipper's flasher runs `sudo dfu-util` for this board)
 
@@ -72,11 +72,69 @@ ls /dev/serial/by-id/
 
 Its name starts with `usb-Bondtech_INDX`. The same path goes into `[mcu indxmcu]` ([printer-cfg.md](printer-cfg.md#the-indx-board)). A board that has no Klipper firmware yet does not show there: flash it through its bootloader ([The Bootloader](#the-bootloader)).
 
+### The Compiler: arm-none-eabi-gcc 10 or Newer
+
+The INDX board's firmware code in Kalico (`src/indx/`) is C++, and Kalico builds it as C++20. That needs `arm-none-eabi-gcc` **10 or newer**, for a build by hand and for **Update the toolhead firmware** in the INDX Suite interface alike. Check it on the printer before you build:
+
+```bash
+arm-none-eabi-gcc --version
+```
+
+The first line gives the GCC version, for example `12.2.1`. 10 or higher builds the board; 8 or 9 does not. When the command is not found, install it with `sudo apt install gcc-arm-none-eabi` and check again.
+
+**What an older compiler does.** The build stops at the first file of `src/indx/`. GCC 8 and 9 do not know the option `-std=c++20` (they call it `-std=c++2a`) and report it as an unrecognized command line option. Past that, their C++ library has no `<numbers>` header, which the board's status LED code uses, so the build would end with a fatal error that the file `numbers` is not found. The board then keeps its old firmware, and after the next Kalico update Klipper can stop with an MCU protocol error ([After a Kalico Update](troubleshooting-hardware.md#mcu-protocol-error-after-a-kalico-update)).
+
+**Which version your OS installs.** `sudo apt install gcc-arm-none-eabi` installs the one of your OS release. `cat /etc/os-release` names the release.
+
+| OS release | `gcc-arm-none-eabi` |
+|---|---|
+| Debian 11 (bullseye), Raspberry Pi OS based on bullseye | 8: too old |
+| Debian 12 (bookworm), Raspberry Pi OS based on bookworm | 12.2 |
+| Debian 13 (trixie), Raspberry Pi OS based on trixie | 14.2 |
+| Ubuntu 22.04 | 10.3 |
+| Ubuntu 24.04 | 13.2 |
+
+Some vendor images and older OS images are based on Debian 11 (bullseye). Bullseye has no newer package, not in its backports either.
+
+**Getting a newer compiler,** the least risky way first:
+
+1. **Your OS release's own package**, where the table above shows 10 or newer: `sudo apt update`, then `sudo apt install gcc-arm-none-eabi`, then `arm-none-eabi-gcc --version` again.
+2. **Arm's GNU Toolchain in a folder of its own**, used for the build only. It leaves the OS's packages as they are, and deleting the folder removes it. Arm builds it for 64-bit Linux hosts: x86_64 and AArch64 (arm64). There is none for a 32-bit Arm OS (armhf). Check which one the printer's OS is:
+
+   ```bash
+   dpkg --print-architecture
+   ```
+
+   `arm64` takes the `aarch64` file below, `amd64` the `x86_64` file, and `armhf` neither (see the 32-bit note below). Arm lists its releases on [Arm GNU Toolchain Downloads](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) and gives the download links in its [install guide](https://learn.arm.com/install-guides/gcc/arm-gnu/). With release 15.3.rel1 on an `arm64` OS, in your home folder:
+
+   ```bash
+   cd ~
+   curl -LO https://gitlab.arm.com/api/v4/projects/10698/packages/generic/gnu-toolchain/15.3.rel1/arm-gnu-toolchain-15.3.rel1-aarch64-arm-none-eabi.tar.xz
+   tar xJf arm-gnu-toolchain-15.3.rel1-aarch64-arm-none-eabi.tar.xz
+   export PATH="$HOME/arm-gnu-toolchain-15.3.rel1-aarch64-arm-none-eabi/bin:$PATH"
+   arm-none-eabi-gcc --version
+   ```
+
+   On an `amd64` OS, put `x86_64` in place of `aarch64` in the three names. A newer release works the same way with its own name. The `export` puts the new compiler **first** on the PATH, for this SSH session only: run the build of [Kalico by Hand](#kalico-by-hand) in the same session. (Arm's guide adds the folder at the end of the PATH instead, where an older `arm-none-eabi-gcc` from the OS is still found first.) The INDX Suite interface's **Update the toolhead firmware** builds from Moonraker and does not see the PATH of your session, so with this toolchain flash by hand.
+
+After a build that failed with the old compiler, remove its output folder before you build again: `rm -rf ~/indx_out`.
+
+**On a 32-bit OS (armhf)** the OS release's package is the only choice: a newer OS image (32-bit images based on Debian 12 bookworm or later have 12.2) or a 64-bit OS image. Either means setting the host up again; for a vendor image, ask its maker which newer image they support. Do not add the package sources of a newer Debian release to an older image to get the compiler: packages from two releases mixed can break other software on the host, Klipper's Python included.
+
+### Leave Kalico's Build Flags as They Are
+
+Kalico's `Makefile` builds the C++ files with `CXXFLAGS := -std=c++20 -fno-rtti -fno-exceptions`. Do not pass `CXXFLAGS=...` to `make` to get past a build error:
+
+- A variable given on the `make` command line replaces the Makefile's own whole. `make CXXFLAGS=-std=c++17` also drops `-fno-rtti` and `-fno-exceptions`, which keep C++ runtime type information and exception handling out of the board's firmware.
+- An older standard does not make an old compiler work. The INDX code uses `std::numbers` from C++20 (and `<optional>`), which the C++ library of GCC 8 and 9 does not have under any `-std=` option; with `-std=c++11` or `-std=c++17` the build fails on those instead.
+
+The fix is a compiler of version 10 or newer ([The Compiler](#the-compiler-arm-none-eabi-gcc-10-or-newer)), with the build commands below as they are.
+
 ### Kalico by Hand
 
 Kalico has INDX support built in: the host module and the MCU firmware are part of the Kalico source tree, so there is nothing extra to install. The INDX folder carries the board config, `firmware/bondtech_indx_usb.config`. It preselects the SAME51 MCU, USB communication and the INDX heater feature, so you do not need `make menuconfig`. Kalico has the same file as `board_configs/bondtech_indx_usb.config`.
 
-From your Kalico folder (usually `~/klipper`), with the toolboard's name from [Finding the Toolboard](#finding-the-toolboard) in the last command. The copy of the config keeps the file in the INDX folder as it is, and Klipper is stopped for the flash:
+From your Kalico folder (usually `~/klipper`), with the toolboard's name from [Finding the Toolboard](#finding-the-toolboard) in the last command. The copy of the config keeps the file in the INDX folder as it is, and Klipper is stopped for the flash. Check the compiler first ([The Compiler](#the-compiler-arm-none-eabi-gcc-10-or-newer)):
 
 ```bash
 cd ~/klipper

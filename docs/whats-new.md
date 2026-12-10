@@ -70,6 +70,20 @@ Fixes from tester reports *(checked off the printer only)*:
 - **The support report counts `BlockingIOError: [Errno 11]` apart from tracebacks.** It is Klipper's write to its terminal finding it busy, and the print goes on.
 - **Levelling with the scanner, off by default.** A setting runs `QUAD_GANTRY_LEVEL` or `Z_TILT_ADJUST` with the scanner's rapid scan instead of load cell taps; check the scan height and the points first. See [Scanner](scanner.md#in-the-print-start).
 
+The update after that *(checked off the printer only)*:
+
+- **A head position stop names the tool and its dock first** when the other tools read normal since X and Y were homed, and says so; it names lost X or Y steps when another tool read off the same way. When it stops is unchanged. See [Head Position Off After a Pickup](troubleshooting.md#head-position-off-after-a-pickup-what-the-mm-figures-mean).
+- **Race mode names the tools that did not seat every time.** With the full install, turning race mode on and a print start in race mode list each tool with a pickup that did not seat or locked short in its last 8 checked pickups, and say what to do; a warning, with no time added to a tool change. See [Race Mode](machine-and-host.md#race-mode).
+- **Race mode turns itself off after a heater model shutdown.** With the full install, a restart after a heater model shutdown in race mode comes back in normal mode and says why. See [Tool Change Speed Modes](machine-and-host.md#tool-change-speed-modes).
+- **Each tool's load purges in front of its own dock** when there is no purge station, so two tools never purge onto the same pile (the purge lane slots of tools a row apart lie 3 mm apart). See [Where the Load Purges](using-indx.md#where-the-load-purges).
+- **No high extrusion force notice outside a print.** Loading and purging push hard by design, so the clog watch only logs and counts a high force finding there. See [What Clog Warnings Mean](beta-known-issues.md#what-clog-warnings-mean).
+- **High extrusion force told again only on a rise or after 30 minutes.** A steady high force is no longer repeated; a rising one is. See [What Clog Warnings Mean](beta-known-issues.md#what-clog-warnings-mean).
+- **More data for later tuning.** The support log keeps the flow check's peaks and the heater model's filament values per tool, and the support report shows them. See [Beta Data](beta-data.md#hot-clean-filament-and-heater-events-in-the-support-log).
+
+In the documentation:
+
+- **The compiler for the INDX board's firmware.** Building it on Kalico needs `arm-none-eabi-gcc` 10 or newer, which some older OS images do not install. How to check it, how to get a newer one, why changing the build flags does not help, and what the `MCU Protocol error` after a Kalico update means. See [The Compiler](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer) and [MCU Protocol Error After a Kalico Update](troubleshooting-hardware.md#mcu-protocol-error-after-a-kalico-update).
+
 ## Coming From the Closed Beta
 
 The move itself, from the zip's folder to this install, is in [beta-install.md](beta-install.md#coming-from-the-closed-beta). After it:

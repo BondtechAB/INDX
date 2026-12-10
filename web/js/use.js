@@ -1352,7 +1352,7 @@
     return { title: 'Load ' + (p.length === 1 ? 'T' + p[0].t : p.length + ' Tools') + '?',
       text: 'Push the filament into ' + p.map(function (x) { return 'T' + x.t; }).join(', ') + ' in the docks until it stops at the extruder gears, without forcing it past them. Then INDX loads ' + list
         + (p.length > 1 && p.some(function (x) { return x.t === ref; }) ? ', T' + ref + ' last so it ends on the head' : '')
-        + '. Each pickup may lock short of the release (frozen): that is expected, the heat of the load carries it past. Each tool is heated, fed until the filament reaches the melt zone, primed in its purge lane slot and its tip shaped. Keep the purge lane clear.',
+        + '. Each pickup may lock short of the release (frozen): that is expected, the heat of the load carries it past. Each tool is heated, fed until the filament reaches the melt zone, primed in front of its own dock (at the purge station with one) and its tip shaped. Each leaves its own blob there: remove them before the next print.',
       ok: 'Filament is in: load' };
   } });
   // Unload marked tools [EL-UI-046]: INDX_UNLOAD TOOLS= with the marked tools (the macro asks first)

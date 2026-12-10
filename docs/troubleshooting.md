@@ -2,13 +2,13 @@
 
 The stop messages that come with a table of what to do, and the print start and cancel cases, each under a heading that names the situation, in the order you meet them: after the print start, at a pickup, at a park, at G28, and when you cancel.
 
-The Help tab of the INDX Suite interface, What Is Wrong?, is a guided troubleshooter for 22 problems; a pasted error message finds the right one.
+The Help tab of the INDX Suite interface, What Is Wrong?, is a guided troubleshooter for 23 problems; a pasted error message finds the right one.
 
 ![The Help tab's What Is Wrong? card: a box "Describe it, or paste an error message", a Tool choice from T0 to T3 with each tool's name and the button Stop the calibration, heater off; below, the first problems of the list, such as Little or nothing comes out of the nozzle and Oozing, strings or blobs at tool changes.](img/page-help.png)
 
 *The top of the Help tab. Pick a problem or paste the message.* Below are the cases it does not walk through. For a message that may be normal in this beta, see [docs/beta-known-issues.md](beta-known-issues.md).
 
-Problems with the hardware, the connection to the INDX board and the first setup (a board that does not connect, the extruder direction, a nozzle that does not heat, a jam) are in [troubleshooting-hardware.md](troubleshooting-hardware.md).
+Problems with the hardware, the connection to the INDX board and the first setup (a board that does not connect, an [MCU protocol error after a Kalico update](troubleshooting-hardware.md#mcu-protocol-error-after-a-kalico-update), the extruder direction, a nozzle that does not heat, a jam) are in [troubleshooting-hardware.md](troubleshooting-hardware.md).
 
 ## Contents
 
@@ -22,6 +22,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [The Latch Homing Finds No Stop](#the-latch-homing-finds-no-stop)
 - [No Automatic Retry](#no-automatic-retry)
 - [A Tool Left Hanging on the Head](#a-tool-left-hanging-on-the-head)
+- [Head Position Off After a Pickup: What the mm Figures Mean](#head-position-off-after-a-pickup-what-the-mm-figures-mean)
 - [The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter](#the-heater-soft-stop-the-heater-model-expects-the-nozzle-hotter)
 - [A Tool Touches the Bed Lower Than Its Saved Z Offset](#a-tool-touches-the-bed-lower-than-its-saved-z-offset)
 - [G28 Sees a Tool on an Empty Head](#g28-sees-a-tool-on-an-empty-head)
@@ -149,6 +150,30 @@ Then `G28 X Y` before the next tool change.
 Without a load cell reading, or when the homing found no stop, INDX stops as above without this check.
 
 It costs no time of its own: the homing runs anyway. It does not run after a park that opened the latch from a measured lock (no homing there), in race mode or without the full install; there the pickup position check and a dock sensor are what can still catch it.
+
+## Head Position Off After a Pickup: What the mm Figures Mean
+
+**What you see:** `T<n>: head position off`, and a message like `T2 pickup: the clamp started at 6.70 mm of latch travel, -2.02 mm from where 30 earlier good pickups from this dock started it (8.72 mm; more than 1.00 mm, which stops in any case; limit 0.62 mm)`. The heater is off and the tool stays seated on the head out of its dock.
+
+**The figures.** All of them are mm of latch travel, not mm of head movement:
+
+| Figure | Means |
+|---|---|
+| `6.70 mm of latch travel` | How far the latch moved from its homed stop before it gripped the tool (the first 50 g on the load cell). |
+| `8.72 mm` and `30 earlier good pickups` | Where this dock usually grips: the mean of its good pickups, counted per X/Y home. |
+| `-2.02 mm` | This pickup against that usual place. Minus: the grip came sooner; plus: later. |
+| `limit 0.62 mm` | How far a pickup at this dock may differ, worked out from its own spread. More than 1.0 mm stops in any case. |
+| `first ... mm off, then ... mm` | The tool was parked and picked up once more; both readings were off. |
+
+A head that is off in X or Y meets every dock off. A tool that sits differently in its dock, or a dock that moved, shows at that dock only. So the message also says what the other docks read since X and Y were last homed:
+
+| The message says | Likely cause | Do this |
+|---|---|---|
+| The other tools (named) read normal | This tool or its dock: a crumb, a string or a sock caught in the dock, a loose dock, a tool that rocks on its pins. Some docks hold their tool in one of two positions. | Look at the tool and its dock. Outside a print the next tool change goes on as usual. If the head was knocked or a belt slipped, home X and Y too. |
+| Another tool (named) read off the same way | X or Y lost steps: the head was blocked or bumped, or a belt or pulley slipped. | Look at the head and the belts, then `G28 X Y`. |
+| No other tool was picked up since X and Y were homed | Not known yet. | Look at the tool in its dock first. If it sits right, treat it as lost X or Y steps. |
+
+In a print the print pauses, and `INDX_RESUME` waits until X and Y are homed again (`G28 X Y`) whatever the message says: then it parks the tool and runs the tool change again, which heats it. On sensorless X and Y that home can leave the layers after the resume a little shifted: if that matters, cancel the print instead. If the dock was moved on purpose, measure it again (`INDX_CAL_DOCK TOOL=<n>`): its history starts again. `INDX_PICKUP_POS STATUS=1` shows every dock's usual position, spread and limit. More: [Pickup Position Check](pickup-position.md).
 
 ## The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter
 

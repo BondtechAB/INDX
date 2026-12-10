@@ -353,6 +353,12 @@ KEEP_SKIP = ("stall", "memory")
 RLEVEL = re.compile(r'"level":"(\w+)"')
 LOG_TAIL = 64 * 1024       # the start-up scan reads this much of the log's end,
 LOG_TAIL_WIDE = 1024 * 1024  # and this much once when a wanted line is not in it
+# race_history [EL-TC-151]: each tool's last checked pickups, one letter
+# each; tools 0 to RACE_HISTORY_TOOLS - 1 (the saved value's size is fixed)
+RACE_HISTORY_N = 8
+RACE_HISTORY_TOOLS = 64
+# the heater model's shutdown (Kalico's INDX heater) [EL-TC-152]
+RACE_DROP_RE = re.compile(r"Modelled \w+ temperature [-\d.]+ exceeds measured temperature")
 LOG_SIDE_EVERY = 60.0      # s: the sidecar's counts are saved at most this often while they change
 RKIND = re.compile(r'"kind":"(\w+)"')
 # the print line's shape: version 4 keeps the change rows as lists under
@@ -408,6 +414,13 @@ SETTLE_S = 3.0
 # PRIME_GRID active), which are set as the macro runs, ahead of the motion by
 # the queued moves (Klipper queues up to about 2 s) and the load cell's batch
 PRIME_GRACE_S = 3.0
+# A print's high force finding is told once per tool, and again only when
+# its peak is more than HIGH_AGAIN_RISE times the highest one told, or
+# HIGH_AGAIN_S after the last one told: a rising force is never left
+# unsaid, a steady one is not told over and over. Every finding still
+# counts and is logged.
+HIGH_AGAIN_RISE = 1.10
+HIGH_AGAIN_S = 1800.0
 # the saved variables that name a docked tool (64 docks at most)
 NAME_KEYS = tuple("t%d_name" % i for i in range(64))
 # a wear trend of a tool name that is in no dock, the library or the archive
@@ -1113,6 +1126,7 @@ class IndxClog:
         self.fb_seen = set()            # event kinds asked about in this Klipper session
         self.fb_last_err = (0.0, "")    # the last error line in the console: when, text
         self.fb_shutdown = None     # from the log at connect: a shutdown not yet asked about
+        self.race_drop = ""         # from the log at connect: a heater model shutdown in race mode [EL-TC-152]
         gcode.register_command("INDX_FEEDBACK", self.cmd_INDX_FEEDBACK,
                                desc="Feedback for the support log: no parameters opens the questions; OUTCOME=good|issues|failed "
                                     "AREA=, CLEAR=yes|no, FIX=worked|failed|untried, NOTE=\"...\", SKIP=1, "
@@ -1474,6 +1488,36 @@ class IndxClog:
         except Exception:
             logging.exception("INDX: Z home watch (move end)")
 
+    def _race_history_add(self, tool, ok, short):
+        """[EL-TC-151] One letter per checked pickup in race_history, the
+        tool's last RACE_HISTORY_N: o seated, s seated after a short lock, f
+        not seated. Only a pickup with the seat check gets here (race
+        pickups have none). Held in memory and saved with the next save
+        that writes anyway (save_later): no write of its own in a pickup.
+        Fixed size: RACE_HISTORY_N letters per tool."""
+        sv = getattr(self, "save_vars", None)
+        if tool < 0 or tool >= RACE_HISTORY_TOOLS or sv is None:
+            return
+        tf = getattr(self, "tc_fast", None) or self.printer.lookup_object("indx_tc_fast", None)
+        if tf is None or not hasattr(tf, "save_later"):
+            return
+        old = sv.allVariables.get("race_history")
+        hist = dict(old) if isinstance(old, dict) else {}
+        code = "f" if not ok else ("s" if short else "o")
+        hist[str(tool)] = (str(hist.get(str(tool), "")) + code)[-RACE_HISTORY_N:]
+        try:
+            tf.save_later("race_history", hist)
+        except Exception:
+            logging.exception("INDX: race_history")
+
+    def _toolchange_mode(self):
+        # the speed mode now (_TOOLCHANGE_VARS mode), "" when unreadable
+        try:
+            m = self.printer.lookup_object("gcode_macro _TOOLCHANGE_VARS", None)
+            return str(m.variables.get("mode", "")) if m is not None else ""
+        except Exception:
+            return ""
+
     def _shutdown(self):
         self.tap_armed = False
         try:
@@ -1481,7 +1525,10 @@ class IndxClog:
             msg = m[0] if isinstance(m, tuple) else m
         except Exception:
             msg = ""
-        self.log_event("shutdown", (msg or "shutdown").strip().split("\n")[0], level="error", force=True)
+        # mode: the speed mode at the shutdown, for the next start's race
+        # drop (_log_race_drop) [EL-TC-152]
+        self.log_event("shutdown", (msg or "shutdown").strip().split("\n")[0], level="error", force=True,
+                       mode=self._toolchange_mode())
         if self.last_state in ("printing", "paused"):
             self._tele_write("shutdown")
             self.last_state = "shutdown"
@@ -2070,7 +2117,7 @@ class IndxClog:
         if pt <= t.get("ack_pt", -1.0):
             return
         if not t["suspect"]:
-            self._flag(tool, t, "high extrusion force: %.0f g" % f, f)
+            self._flag(tool, t, "high extrusion force: %.0f g" % f, f, high=True)
 
     def _prime_watch(self):
         # [EL-CLOG-024] once per batch in a print: is the print start still running?
@@ -2102,7 +2149,7 @@ class IndxClog:
         off = getattr(self, "prime_off_at", None)
         return off is not None and time.monotonic() - off < PRIME_GRACE_S
 
-    def _flag(self, tool, t, why, peak_g=None):
+    def _flag(self, tool, t, why, peak_g=None, high=False):
         t["suspect"] = why
         t["at"] = time.time()
         # the finding's own peak, not the print's running maximum [EL-CLOG-013]
@@ -2122,7 +2169,12 @@ class IndxClog:
         # with a clean count, so a tool's first finding once the print prints
         # warns too. A pause (mode pause) pauses on every finding either way.
         in_print = self.last_state in ("printing", "paused")
-        first = True
+        # A high force finding outside a print (a load, a purge, a test
+        # extrusion by hand): logged and counted as before, no notice (no
+        # console line, no entry for the interface's bell). Inside a print
+        # nothing changes here, and a sign of skipping is told anywhere
+        quiet = not in_print and high
+        first = told = True
         t["prime"] = 0
         t["first"] = 1
         if in_print:
@@ -2134,7 +2186,19 @@ class IndxClog:
             t[kind] = t.get(kind, 0) + 1
             t[pre + "peak"] = max(t.get(pre + "peak", 0.0), t["peak_g"])
             first = t[n_key] == 1
-            t["first"] = 1 if first else 0
+            # high force: told again on a rise or after HIGH_AGAIN_S; the
+            # highest peak told and when, per tool and count (the tool's
+            # record, reset with the print: two numbers, nothing grows)
+            again = False
+            if high:
+                told_g, told_at = t.get(pre + "told_g", 0.0), t.get(pre + "told_at")
+                again = not first and (t["peak_g"] > HIGH_AGAIN_RISE * told_g or told_at is None
+                                       or t["at"] - told_at >= HIGH_AGAIN_S)
+                if first or again:
+                    t[pre + "told_g"] = max(told_g, t["peak_g"])
+                    t[pre + "told_at"] = t["at"]
+            told = first or again
+            t["first"] = 1 if told else 0
             ent = None
             if not first:
                 for f in reversed(self.findings):
@@ -2145,6 +2209,10 @@ class IndxClog:
                 # a new dict, the list a new list: a status copy already
                 # handed out keeps what it had
                 ent2 = dict(ent, n=t[n_key], max_g=t[pre + "peak"])
+                if again:
+                    # told again: the interface's entry shows this finding
+                    # (a new time is a new notification there)
+                    ent2.update(at=round(t["at"], 1), why=why, peak_g=t["peak_g"])
                 self.findings = [ent2 if f is ent else f for f in self.findings]
             else:
                 ent = {"at": round(t["at"], 1), "tool": tool, "why": why, "peak_g": t["peak_g"], "job": job,
@@ -2152,17 +2220,18 @@ class IndxClog:
                 if prime:
                     ent["prime"] = 1
                 self.findings = (self.findings + [ent])[-20:]
-        else:
+        elif not quiet:
             self.findings = (self.findings + [{"at": round(t["at"], 1), "tool": tool, "why": why,
                                                "peak_g": t["peak_g"], "job": job}])[-20:]
         # [EL-DATA-010] one queued line per finding (a tool's next one waits
-        # for the print's next reset): the kept file holds it past a rotation
+        # for the print's next reset): the kept file holds it past a rotation.
+        # notice 0: a high force finding outside a print, told to no one
         try:
             self.log_event("clog_finding", "T%d %s" % (tool, why), level="warn", force=True, tool=tool,
-                           peak_g=t["peak_g"])
+                           peak_g=t["peak_g"], **({"notice": 0} if quiet else {}))
         except Exception:
             logging.exception("indx_clog: finding line")
-        if self.mode != "off" and first:
+        if self.mode != "off" and told and not quiet:
             gcode = self.printer.lookup_object("gcode")
             msg = "INDX clog watch: T%d %s%s" % (tool, why, " (in the print start's priming)" if t["prime"] else "")
             self.printer.get_reactor().register_callback(lambda e: gcode.respond_info(msg))
@@ -2447,6 +2516,24 @@ class IndxClog:
                         t["seats"].append([round(float(seat[0]), 1), round(float(seat[1] or 0), 1), ok])
                 self.last_seat = seat
 
+    def _tele_model(self, t):
+        # [EL-DATA-013] the filament heat capacity and density the INDX
+        # heater's model runs with for this tool, read once per visit at its
+        # first extrusion (after the pickup applied the tool's values, or
+        # left the last ones), for the print line: the last read, and
+        # fil_varied 1 when a visit of the same print read other values.
+        # Fixed keys in the tool's telemetry, nothing grows
+        m = self._model()
+        if not m:
+            return
+        try:
+            hc, d = round(float(m["filament_heat_capacity"]), 4), round(float(m["filament_density"]), 4)
+        except (KeyError, TypeError, ValueError):
+            return
+        if "fil_hc" in t and (t["fil_hc"], t["fil_density"]) != (hc, d):
+            t["fil_varied"] = 1
+        t["fil_hc"], t["fil_density"] = hc, d
+
     def _tele_sample(self, t, force, epos, ev, acc, temp, pt=0.0, vis=None):
         # t: the tool's telemetry (_tt). Per sample: no string, no new object
         # unless a bin is new. vis: the tool's visit (_visit_batch) or None.
@@ -2467,6 +2554,7 @@ class IndxClog:
                 if self.base is not None and ev >= self.min_speed:
                     ext = vis["ext"] = pt
                     vis["base_g"] = self.base
+                    self._tele_model(t)
         if self.base is None or ev < self.min_speed or acc != 0.0 or temp is None:
             return
         if self.steady:
@@ -2812,6 +2900,13 @@ class IndxClog:
                 # highest peak of those
                 "held_back": list(t.get("held_back") or [0, 0, 0.0]),
                 "force": force}
+            if "fil_hc" in t:
+                # the heater model's filament values for this tool (_tele_model);
+                # fil_saved 1: the tool has measured values saved (t<n>_fil_hc),
+                # 0: the model ran with what it had (the last tool's, or the default)
+                tools[k].update(fil_hc=t["fil_hc"], fil_density=t["fil_density"],
+                                fil_saved=1 if ("t%s_fil_hc" % k) in sv and ("t%s_fil_density" % k) in sv else 0,
+                                fil_varied=t.get("fil_varied", 0))
             if self._w_tool_drops(tools[k], t.get("dr")):
                 rec["drop_keys"] = list(DROP_KEYS)
             self._w_tool_visits(tools[k], k, snap.get("visits"))
@@ -3373,6 +3468,7 @@ class IndxClog:
         old = self.old_log_path if os.path.exists(self.old_log_path) else None
         last, sh = self._log_scan_tail(files + ([old] if old else []))
         self._log_fb_shutdown(last)
+        self.race_drop = self._log_race_drop(last)
         self.last_settings = sh
         size = 0
         for p in files + ([old] if old else []):
@@ -3396,6 +3492,29 @@ class IndxClog:
         if (s and not after("start") and not after("feedback") and "M112" not in text
                 and "webhooks request" not in text and time.time() - s.get("at", 0) < FB_SHUTDOWN_AGE):
             self.fb_shutdown = s
+
+    @staticmethod
+    def _log_race_drop(last):
+        """[EL-TC-152] The shutdown this start follows, when it was the
+        heater model's (Kalico's INDX heater: the modelled nozzle
+        temperature ran too far above the measured one) with race mode on:
+        its text, else "". From the start-up scan the log gets anyway (no
+        read of its own): the newest shutdown event with no start after it,
+        and the mode the shutdown event recorded. INIT_STATE then restores
+        normal instead of race. A shutdown the log did not get (a power cut
+        at that moment) or one from before the mode was recorded drops
+        nothing. The tool on the head at the shutdown leads the text."""
+        s = last.get("shutdown") or {}
+        if not s or (last.get("start") or {}).get("at", 0) >= s.get("at", 0):
+            return ""
+        text = str(s.get("text", ""))
+        if str(s.get("mode", "")).lower() != "race" or not RACE_DROP_RE.search(text):
+            return ""
+        try:
+            tool = int(s.get("tool") if s.get("tool") is not None else -1)
+        except (TypeError, ValueError):
+            tool = -1
+        return (("T%d on the head, " % tool) if tool >= 0 else "") + text[:200]
 
     @staticmethod
     def _tail_read(files, nbytes):
@@ -4499,6 +4618,7 @@ class IndxClog:
                            relax_g=(None if gcmd.get_float("RELAX", -99999.0) <= -99999.0 else gcmd.get_float("RELAX")),
                            relax_s=(None if gcmd.get_float("RELAX_S", -1.0) < 0 else gcmd.get_float("RELAX_S")),
                            tool_changes_total=self._tc_count(), **more)
+            self._race_history_add(gcmd.get_int("TOOL", -1), ok, gcmd.get_int("SHORT", 0))
             return
         if gcmd.get_int("PARKCOOL", 0):
             # park cooling: what each park's cooling reached, so the
@@ -4680,6 +4800,26 @@ class IndxClog:
                 first_mm=gcmd.get_float("FIRST", 0.0), checks_mm=checks, target_mm=gcmd.get_float("TARGET", 0.0),
                 relative=rel, passes=n, pass_max=gcmd.get_int("PASS_MAX", 0), rehomed=gcmd.get_int("REHOMED", 0),
                 **more)
+            return
+        if gcmd.get_int("PRIME_FLOW", 0):
+            # [EL-DATA-013] a PRIME_CLEAN flow check, passing or not: the
+            # peak of every try (g, at most 12), the idle noise (the same
+            # reading with the extruder still before the first try), the
+            # resting force, the feed it took and the verdict, with the
+            # tool's material and nozzle as saved. One line per check
+            try:
+                peaks = [round(float(v), 1) for v in str(gcmd.get("PEAKS", "")).split(",")
+                         if v.strip() not in ("", "none")][:12]
+            except ValueError:
+                peaks = []
+            tool = gcmd.get_int("TOOL", -1)
+            sv = self.save_vars.allVariables if self.save_vars is not None else {}
+            self.log_event("prime_flow", "T%d flow check %s after %d tr%s" % (
+                tool, "passed" if gcmd.get_int("OK", 0) else "failed", len(peaks), "y" if len(peaks) == 1 else "ies"),
+                force=True, tool=tool, ok=gcmd.get_int("OK", 0), peaks_g=peaks,
+                idle_g=gcmd.get_float("IDLE", 0.0), rest_g=gcmd.get_float("REST", 0.0),
+                fed_mm=gcmd.get_float("FED", 0.0), material=str(sv.get("t%d_material" % tool) or "")[:20],
+                nozzle=str(sv.get("t%d_nozzle" % tool) or "")[:12], cht=1 if sv.get("t%d_cht" % tool) else 0)
             return
         if gcmd.get_int("FIL_MEASURE", 0):
             # [EL-DATA-013] a filament measurement (LOAD_FILAMENT MEASURE=1):
@@ -5689,6 +5829,9 @@ STATUS_KEYS = {
     "stalls": lambda o, st: o._status_stalls(),
     "model": lambda o, st: o._model(),
     "feedback": lambda o, st: o._fb_status(),
+    # the heater model shutdown in race mode this start follows (its text,
+    # "" for none): INIT_STATE restores normal instead [EL-TC-152]
+    "race_drop": lambda o, st: getattr(o, "race_drop", ""),
     "lc_cpg_only": lambda o, st: o._cpg_only(),
     # what waits for SAVE_CONFIG, as printer.configfile has it in
     # save_config_pending_items: a macro that reads it there gets a copy of
@@ -5714,6 +5857,7 @@ def _status_whole(o, st):
             "quiet": bool(o.quiet_open), "samples": len(o.ring), "lc_means": dict(o.lc_means), "tip": dict(o.tip),
             "findings": list(o.findings), "log": dict(o._log_cache, share=o.share), "wear": list(o.wear),
             "trends": o._status_trends(), "stalls": o._status_stalls(), "model": o._model(), "feedback": o._fb_status(),
+            "race_drop": getattr(o, "race_drop", ""),
             "lc_cpg_only": o._cpg_only(cfg) if cfg is not None else o._cpg_only(),
             "cfg_pending": o._cfg_pending(cfg) if cfg is not None else {},
             "day": int(time.strftime("%Y%m%d", lt)), "now": time.strftime("%Y-%m-%d %H:%M", lt)}
