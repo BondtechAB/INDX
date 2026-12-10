@@ -166,7 +166,7 @@
     cfg: {},
     live: window.IndxLive.track(),   // the head's live position, for the machine map (js/livepos.js)
     homing: window.IndxHoming.track(),   // which axis is being homed, for the homing drawing (js/homing.js)
-    extRot: window.IndxExtRot.track(),   // the extruder motor's angle, for the status line's check mark (js/extrot.js)
+    extRot: window.IndxExtRot.track(),   // the drive gear's angle, for the status line's check mark (js/extrot.js)
     extensions: [],   // printer.indx_api.extensions, read at each connection
     seatGrams: function () { return seatGrams(); },
     lcText: function () { return ($('lc-word').textContent + ' ' + $('lc-why').textContent).trim(); },
@@ -557,7 +557,7 @@
   // the machine map draws from, with Klipper's time of the report
   function liveSample(changed, eventtime) {
     var m = state.motion_report;
-    extSample(changed);
+    extSample(changed, eventtime);
     if (!changed || !changed.motion_report || !m || !m.live_position || eventtime == null) return;
     INDX.live.limit(+(state.toolhead || {}).max_velocity || 0, +(state.toolhead || {}).max_accel || 0);
     // a blank report (0, 0, 0) is left out, or stands for the commanded
@@ -806,7 +806,11 @@
     } else {
       var act = sv().active_tool;
       var ax = state.toolhead && state.toolhead.homed_axes ? String(state.toolhead.homed_axes).toLowerCase() : '';
-      text = 'Connected. ' + (/x/.test(ax) && /y/.test(ax) && /z/.test(ax) ? 'Homed. ' : 'Not homed. ') + (act != null && act >= 0 ? 'T' + act + ' on the head.' : 'Head empty.');
+      // [EL-TC-156] a tool held without proof says so before G28 or a tool
+      // change stops on it (js/headconfirm.js)
+      var hc = window.IndxHeadConfirm ? IndxHeadConfirm.view(sv()) : { show: false };
+      if (hc.show) level = 'warn';
+      text = 'Connected. ' + (/x/.test(ax) && /y/.test(ax) && /z/.test(ax) ? 'Homed. ' : 'Not homed. ') + (hc.show ? hc.status : (act != null && act >= 0 ? 'T' + act + ' on the head.' : 'Head empty.'));
     }
     var key = level + '|' + text + '|' + help;
     if (key === statusKey) return;   // no new announcement for the same words
@@ -819,20 +823,20 @@
     markSpin();
   }
 
-  // The green check mark turns with the extruder motor, live (js/extrot.js):
-  // its angle follows the commanded extruder position Klipper already reports
-  // in motion_report (no other query, nothing more for the host to do).
-  // Frames run only while the extruder moves; the warning mark and reduced
-  // motion on the device keep it upright.
+  // The green check mark turns like the filament drive gear, live
+  // (js/extrot.js): its angle follows the commanded extruder position Klipper
+  // already reports in motion_report (no other query, nothing more for the
+  // host to do), drawn every frame with its own eased speed. Frames run only
+  // while it turns; the warning mark and reduced motion keep it upright.
   var statusLevel = 'warn', markRaf = 0;
   var markReduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function extSample(changed) {
+  function extSample(changed, eventtime) {
     var c = changed && changed.motion_report, m = state.motion_report;
     if (!c || !m || !m.live_position || (c.live_position == null && c.live_extruder_velocity == null)) return;
     var p = m.live_position;
     // a blank report (Klipper has no move to read it from) is no position
     if (+p[0] === 0 && +p[1] === 0 && +p[2] === 0 && !+p[3]) return;
-    INDX.extRot.push(performance.now() / 1000, p[3], m.live_extruder_velocity);
+    INDX.extRot.push(performance.now() / 1000, p[3], m.live_extruder_velocity, eventtime);
     markSpin();
   }
   function markSpin() {
@@ -989,7 +993,8 @@
     // closed at rest: the latch at rest closed it with the head empty (_INDX_IDLE_LATCH)
     var hLatch = macro('_TOOLCHANGE_VARS').toolhead_state === 0 ? (act < 0 && +v.latch_rest ? 'closed at rest (the next pickup opens it at the dock first)' : 'locked') : 'open';
     var hHomed = state.toolhead && state.toolhead.homed_axes ? state.toolhead.homed_axes.toUpperCase() : '';
-    setText('head-text', (act >= 0 ? 'T' + act + ' on the head' : 'No tool on the head') + ', latch ' + hLatch + '. ' + (hHomed ? 'Homed: ' + hHomed + '.' : 'Not homed.'));
+    var hConf = window.IndxHeadConfirm ? IndxHeadConfirm.view(v) : { show: false };
+    setText('head-text', (act >= 0 ? 'T' + act + ' on the head' : 'No tool on the head') + ', latch ' + hLatch + '. ' + (hHomed ? 'Homed: ' + hHomed + '.' : 'Not homed.') + (hConf.show ? ' ' + hConf.head : ''));
     // Rated against the empty-head reading the last pickup took at the dock,
     // not the calibration's, which drifts [EL-UI-006]
     var g = seatGrams(), lcEl = $('lc-rating'), e0 = +(macro('_INDX_LC_STORE').empty_g || 0);

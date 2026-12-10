@@ -25,6 +25,11 @@ The stop must also come where a full open from a closed latch leaves it: at leas
 
 **A hot tool is never released into a hand.** `INDX_RELEASE_TOOL_BY_HAND` (every dialog's Open latch button goes through it) first cools a nozzle over 72 °C, or one with the heater on, to 70 °C (heater off, part fan on, or by itself without one), then asks again; the latch never opens by itself after the wait. The question then says the nozzle is still warm: hold the tool by its body, not the nozzle. Parking a hot tool in its dock is a normal tool change and does not wait.
 
+## A Tool on the Head, Not Confirmed
+
+<!-- EL-TC-156 -->
+After a race mode pickup, or a stop that kept a tool recorded on the head without proof, INDX holds that tool as not confirmed. `G28`, and a tool change or park before homing, stop on it until it is proven ([A Tool on the Head Is Not Confirmed](troubleshooting.md#a-tool-on-the-head-is-not-confirmed)). The INDX Suite interface says so first: the status line reads `T<n> on the head, not confirmed.`, the card's line says it too, and Head: by hand shows one more choice at the top, **Confirm the tool on the head**. It asks first (Confirm T<n> on the Head?): confirm only after you have looked and the tool sits fully and firmly on the head and does not move when you touch it. It runs `INDX_CONFIRM_TOOL TOOL=<n>`: nothing moves, and the next G28 or tool change trusts the tool once. A tool that hangs or moves comes off instead (A tool is on the head and I want it off). The choice shows only while a tool is held as not confirmed.
+
 ## When the Latch Is Not Where INDX Says It Is
 
 The next pickup goes by INDX's record of the latch, locked or open. After a tool change that was cut off, with the head empty and the latch closed, set it before the next `G28` or tool change: `INDX_LATCH_BY_HAND` (the INDX Suite interface: Head: by hand, The latch is not where INDX says it is) sets the record when the head is empty, and moves nothing.

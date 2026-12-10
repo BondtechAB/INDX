@@ -409,7 +409,19 @@ VISIT_DROP_BINS = (10.0, 30.0, 60.0, 120.0, 300.0)
 #    average), and 1 visit of the 10 after a pickup without it had drops. So
 #    nearly every visit's first 3 s is held back: a skipping extruder goes on
 #    skipping after them and is found then.
-SETTLE_S = 3.0
+#  - [EL-CLOG-032] widened to SETTLE_S of the first extrusion after every
+#    pickup in a print, short lock or not. Another printer (7 tools, ABS, a
+#    completed 31 change print, 8 to 22 min in a dock) made 23 skipping
+#    findings, one shortly after most pickups: the 60 of its 177 drops the
+#    record kept with their time came 2.3 to 5.8 s into a visit's
+#    extrusion, 175 of the 177 in a visit's first 10 s and none from 10 to
+#    300 s, after pickups with a short lock and without one alike. The
+#    visits' first 20 s pushed about 3 times the force of the rest (the
+#    melt cooled in the dock). The 3 s rule still made the findings of all
+#    6 visits whose drops were kept in full; 6 s holds back every drop kept
+#    with its time. An extruder that cannot push goes on skipping past it
+#    and is found then, at most 3 s later than before.
+SETTLE_S = 6.0
 # s: the print start's priming lasts this long past its flags (pa_start,
 # PRIME_GRID active), which are set as the macro runs, ahead of the motion by
 # the queued moves (Klipper queues up to about 2 s) and the load cell's batch
@@ -1507,6 +1519,10 @@ class IndxClog:
         hist[str(tool)] = (str(hist.get(str(tool), "")) + code)[-RACE_HISTORY_N:]
         try:
             tf.save_later("race_history", hist)
+            # [EL-TC-160] the tool on the head at the heater model shutdown
+            # that turned race mode off has now seated in a checked pickup
+            if ok and sv.allVariables.get("race_dropped") == tool:
+                tf.save_later("race_dropped", -1)
         except Exception:
             logging.exception("INDX: race_history")
 
@@ -2050,13 +2066,14 @@ class IndxClog:
 
     def _held_back(self, tool, pt, peak_g):
         # [EL-CLOG-031] a drop that is no sign of skipping: 0 its peak is at
-        # or below the resting force, 1 in the settling after a pickup whose
-        # lock stopped short of the release (SETTLE_S of the visit's first
-        # extrusion: nearly every loaded pickup in a print); None: it counts
+        # or below the resting force, 1 in the settling after a pickup in a
+        # print (SETTLE_S of the visit's first extrusion, short lock or not
+        # [EL-CLOG-032]); None: it counts. The print start's first visit has no
+        # pickup (its priming counts apart, _priming)
         if peak_g <= 0.0:
             return 0
         v = getattr(self, "visit", None)
-        if (v is not None and v["tool"] == tool and v.get("frozen") and v["ext"] is not None
+        if (v is not None and v["tool"] == tool and v.get("pick") and v["ext"] is not None
                 and 0.0 <= pt - v["ext"] < SETTLE_S):
             return 1
         return None
@@ -2359,10 +2376,12 @@ class IndxClog:
         # a visit of tool from print time t0: after a change c (its pickup
         # on its way in vpick, its park times), or the print's start (c None);
         # paused: the print is paused (a held pickup, or its redo in RESUME);
-        # frozen: its pickup's lock stopped short of the release (SETTLE_S)
+        # frozen: its pickup's lock stopped short of the release; pick: it
+        # began with a pickup (its first SETTLE_S of extrusion settle)
         if tool is None or tool < 0 or getattr(self, "vis_tail", None) is None:
             return
         v = {"tool": tool, "n": self.tele_cn if c is not None else 0, "t0": t0, "end": None, "frozen": 1 if frozen else 0,
+             "pick": 1 if c is not None else 0,
              "pick_c": None, "dock_s": None, "reach": None, "heat_s": None, "ext": None, "base_g": None,
              "mm0": None, "drops": 0, "drop1_s": None, "drops30": 0,
              "early": [0, 0.0, 0.0], "late": [0, 0.0, 0.0], "min_g": 0.0, "min_at": None, "ef": None,
@@ -2909,7 +2928,7 @@ class IndxClog:
                 "drops": t.get("drops", 0),
                 "drop_hist": {str(b): n for b, n in sorted((t.get("drop_hist") or {}).items())},
                 # drops that are no sign of skipping [EL-CLOG-031]: below the
-                # resting force, in the settling after a short lock, and the
+                # resting force, in the settling after a pickup, and the
                 # highest peak of those
                 "held_back": list(t.get("held_back") or [0, 0, 0.0]),
                 "force": force}
@@ -4755,6 +4774,16 @@ class IndxClog:
             # [EL-LC-009] weak: the lock hardly moved the load cell, nothing
             # was calibrated; pct is its change in % of the sensor's range
             more = {"pct": gcmd.get_float("PCT", 0.0)} if verdict == "weak" else {}
+            # [EL-LC-010] a refinement's temperatures where the printer has
+            # them (bed, the park cooling's chamber sensor, the latch driver)
+            # and cold 1 when it was taken on a cold printer; verdict cold: a
+            # change over cold_change then
+            for key, name in (("BED", "bed_c"), ("CHAMBER", "chamber_c"), ("DRV", "drv_c")):
+                val = gcmd.get_float(key, None)
+                if val is not None:
+                    more[name] = round(val, 1)
+            if gcmd.get_int("COLD", 0):
+                more["cold"] = 1
             self.log_event("lc_plausible", "load cell calibration %s: %s, %s" % (
                 gcmd.get("ROUTE", "-")[:10], verdict, gcmd.get("CHOICE", "auto")[:10]),
                 level="info" if verdict == "ok" else "warning", force=True, **more,

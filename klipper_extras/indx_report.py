@@ -1303,9 +1303,10 @@ class Report(object):
         out.append("")
         self._para(out, "Force drops the clog watch saw but did not count as a sign of skipping, summed over the "
                         "print lines in the log. Below rest: the peak was at or below the resting force (the "
-                        "nozzle on the print, a retraction). Settling: in the first 3 s of extrusion after a "
-                        "pickup whose lock stopped short of the release, where the latch passes the release "
-                        "and the melt builds pressure again. Highest peak: the largest of the settling ones, in g; "
+                        "nozzle on the print, a retraction). Settling: in the first 6 s of extrusion after a "
+                        "pickup in a print (in logs written before that: the first 3 s after a pickup whose lock "
+                        "stopped short of the release), where the melt that cooled in the dock builds pressure "
+                        "again. Highest peak: the largest of the settling ones, in g; "
                         "one near the skip level is worth a look at that tool's extruder.")
         self._block(out, table(("Tool", "Below rest", "Settling", "Highest peak g"), rows, right=(1, 2, 3)))
 

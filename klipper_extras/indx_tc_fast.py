@@ -41,6 +41,12 @@
 #   INDX_HEATER_OFF_AT_END
 #     Heater target 0 at the print time the queued moves end (instead of
 #     M400 + M104 S0: the same moment, without draining the queue).
+#   INDX_MOVES_MARK NAME=<n> / INDX_MOVES_MARK_WAIT NAME=<n>
+#     MARK notes the print time the moves queued so far end; WAIT holds the
+#     G-code until the motion has reached it (the moves queued after the
+#     mark keep running, nothing is drained). No mark: WAIT does nothing.
+#     A race mode pickup records its tool and heats only once its lock has
+#     run. [EL-TC-157]
 #   SAVE_VARIABLE (wrapped)
 #     Kalico writes the whole variables file in Klipper's main loop, and a
 #     slow SD card can stall motion past the queued moves. [EL-PY-003]
@@ -269,7 +275,7 @@ SETUP_KEYS = frozenset((
     "xy_sensor_found",     # the XY sensor position the setup found, until SAVE_CONFIG writes it
     "cam_pos_x", "cam_pos_y", "cam_pos_z",  # the camera reference
     # the prime bucket's position (its optional setup step)
-    "bucket_x", "bucket_y", "bucket_layout", "bucket_line_dy", "bucket_wall_dy",
+    "bucket_x", "bucket_y", "bucket_layout", "bucket_orient", "bucket_line_dy", "bucket_wall_dy",
     "bucket_purge_dx", "bucket_purge_dy",
     "indx_dock_test",      # the dock sensors' setup step
     "pause_park_ok",       # INDX Macros: the setup's PAUSE park step
@@ -288,7 +294,7 @@ SETUP_TOOL_KEYS = frozenset((
 KEEP_KEYS = frozenset((
     "active_tool", "seat_suspect", "tool_unverified", "toolhead_state", "tc_busy",
     "lock_clear_e", "lock_short", "lock_assumed", "z_home_tool", "latch_rest",
-    "tc_mode", "race_history", "toolchange_count", "global_z_offset", "zero_z_shift", "ref_tool",
+    "tc_mode", "race_history", "race_dropped", "toolchange_count", "global_z_offset", "zero_z_shift", "ref_tool",
     "indx_settings", "indx_tools_db", "indx_archive", "indx_print", "indx_print_s", "indx_health",
     "indx_telemetry_id", "indx_log_share", "indx_clog_mode", "indx_preflight_mode",
     "indx_remap", "indx_spool_join", "indx_suite_notice_off", "indx_park_station",
@@ -503,6 +509,9 @@ class IndxTcFast:
         self.stealth_pt = None
         self.windows = {}
         self.open = {}
+        # INDX_MOVES_MARK: name -> the print time its queued moves end (None
+        # until the lookahead has planned them) [EL-TC-157]
+        self.marks = {}
         # INDX_TC_FAST ENABLE=0 makes the macros run the normal way until
         # ENABLE=1 or a restart (comparisons, or a fallback without editing
         # the config); enabled: False in the config starts it off
@@ -543,6 +552,8 @@ class IndxTcFast:
                 ("INDX_LC_WINDOW_END", "Close an OPEN load cell window where the queued moves end"),
                 ("INDX_LC_WINDOW_GET", "Wait for a load cell window and publish its mean"),
                 ("INDX_HEATER_OFF_AT_END", "Heater off when the queued moves end"),
+                ("INDX_MOVES_MARK", "Mark where the queued moves end: NAME="),
+                ("INDX_MOVES_MARK_WAIT", "Wait until the motion has reached an INDX_MOVES_MARK, without draining the moves queued after it: NAME="),
                 ("INDX_PA_SET", "Pressure advance of the active extruder without console lines: ADVANCE="),
                 ("INDX_LATCH_E", "A latch move queued as G1 E past the cold extrusion check (a latch move is not extrusion): E= F="),
                 ("INDX_PA_GATE", "Pressure advance only while the print file prints: apply the gate now (START=, END= mark the print start and end)"),
@@ -1268,6 +1279,49 @@ class IndxTcFast:
             timer[0] = self.reactor.register_timer(
                 off, now + max(0.0, pt - mcu.estimated_print_time(now)))
         self.toolhead.register_lookahead_callback(at)
+
+    # ---- a point in the queued moves, and a wait for it [EL-TC-157] ----
+    # The G-code of a tool change runs up to about 2 s ahead of the motion.
+    # A race mode pickup has no seat check, whose reads wait for the motion,
+    # so its record of the tool and its heat came while the head was still
+    # on its way to the dock: a shutdown then left a tool recorded that was
+    # never picked up, and the heater started with no tool on the head.
+    # MARK notes where the moves queued so far end (the lock); WAIT holds
+    # the G-code until the motion is there. The moves queued after the mark
+    # (the way out of the dock) keep running: nothing is drained.
+    MARK_WAIT_S = 30.0
+
+    def cmd_INDX_MOVES_MARK(self, gcmd):
+        name = gcmd.get("NAME").lower()
+        self.marks[name] = None
+
+        def at(pt):
+            if name in self.marks:
+                self.marks[name] = pt
+        self.toolhead.register_lookahead_callback(at)
+
+    def cmd_INDX_MOVES_MARK_WAIT(self, gcmd):
+        name = gcmd.get("NAME").lower()
+        if name not in self.marks:
+            # no mark (that step did not run): nothing to wait for
+            return
+        mcu = self.printer.lookup_object("mcu")
+        end = self.reactor.monotonic() + self.MARK_WAIT_S
+        try:
+            while True:
+                now = self.reactor.monotonic()
+                pt = self.marks.get(name)
+                if pt is not None and mcu.estimated_print_time(now) >= pt:
+                    return
+                if self.printer.is_shutdown():
+                    return
+                if now >= end:
+                    # never planned: wait for all the queued moves instead
+                    self.toolhead.wait_moves()
+                    return
+                self.reactor.pause(now + 0.005)
+        finally:
+            self.marks.pop(name, None)
 
     # ---- TMC currents, quiet ----
     def cmd_SET_TMC_CURRENT(self, gcmd):

@@ -26,6 +26,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter](#the-heater-soft-stop-the-heater-model-expects-the-nozzle-hotter)
 - [A Tool Touches the Bed Lower Than Its Saved Z Offset](#a-tool-touches-the-bed-lower-than-its-saved-z-offset)
 - [G28 Sees a Tool on an Empty Head](#g28-sees-a-tool-on-an-empty-head)
+- [A Tool on the Head Is Not Confirmed](#a-tool-on-the-head-is-not-confirmed)
 - [G28 with a Frozen Reference Tool](#g28-with-a-frozen-reference-tool)
 - [Camera On The Bed?](#camera-on-the-bed)
 - [The Load Cell Calibration Finds Almost No Force](#the-load-cell-calibration-finds-almost-no-force)
@@ -216,6 +217,25 @@ A tool that touches higher keeps the advice to clean its nozzle.
 **Why.** Before it homes Z, G28 weighs the head to check that the load cell and the recorded tool agree: a tool INDX does not know about would be driven into a dock. The weight is counted from the load cell calibration's zero, which drifts with time and temperature, on some printers by a kilogram or more in an hour or two. Within 10 minutes of a park that saw its tool leave the head, with no tool picked up or recorded since and the motors still on, G28 counts from the empty head that park weighed instead, so drift does not stop it then. The message says which zero it used and how old it is.
 
 **What to do.** Look at the head. A tool on it: `INDX_SEAT_TOOL_BY_HAND TOOL=<n>` locks the latch on it and records it, then `G28`. The head empty: the calibration zero has drifted. `INDX_FORGET_TOOL` does not help here (INDX already has the head empty, and it changes nothing the check reads). Calibrate the load cell by hand: `INDX_CAL_LOADCELL CONFIRM=1 HEAD_EMPTY=1` opens the latch, then you seat the empty reference tool by hand, then `SAVE_CONFIG` and `G28`. If it comes back within hours, send a support bundle: the load cell drifts more than most.
+
+## A Tool on the Head Is Not Confirmed
+
+<!-- [EL-TC-156] -->
+**What you see.** `G28`, or a tool change or park while Z is not homed, stops before any dock with `Cannot home Z:` (from G28) or `Cannot change tools (T<n>)` / `Cannot park the tool (PARK_TOOL)`, then `the load cell reads <g> g in the seated direction, at least the <min> g of a tool held at full lock, but T<n> was recorded on the head without proof ...`. Just before it, a line says the tool `is recorded on the head but was not confirmed there since a stop or a race mode pickup`, and often that its last lock `could not feel frozen filament` or `stopped short of the release`, so it cannot be checked by pushing its filament.
+
+**Before it stops.** The INDX Suite interface shows such a tool before anything refuses: the status line says `T<n> on the head, not confirmed.` and the Head: by hand card offers Confirm the tool on the head ([Head: by Hand](by-hand.md#a-tool-on-the-head-not-confirmed)).
+
+**Nothing homes Z on a tool change.** With Z not homed, a tool change homes X and Y only, makes one blind Z hop, and checks the tool on the head before any dock. Its lines name the tool change and say that Z is not homed; this stop is that check, not a Z home. A refused try does not hop Z again: with the motors still on, the next try runs at the same height.
+
+**Why.** A race mode pickup does not check the seat, and some stops keep a tool recorded on the head without proof. Such a tool has to be proven before Z homes or a dock is reached, since a tool that is not there would be driven into a dock. The load cell alone is no proof, however much it reads: it counts from the calibration's zero, which drifts. The proof that does not drift is pushing the tool's filament against its plug, and a lock short of the release on frozen filament (or a race mode lock, which cannot feel it) rules that push out, since the extruder would drive the latch.
+
+**What to do.** Look at the tool on the head.
+
+- It sits fully and firmly on the head: `INDX_CONFIRM_TOOL TOOL=<n>`, or in the INDX Suite interface the button Confirm the tool on the head (Tools tab, Head: by hand), then `G28` or the tool change again. With the reference tool short of the release, G28 heats it and pushes it past the release before Z is probed ([G28 with a Frozen Reference Tool](#g28-with-a-frozen-reference-tool)). Do not lock it again with `INDX_SEAT_TOOL_BY_HAND`: with its lock short of the release that drives the latch into the frozen filament.
+- It hangs or moves when you touch it: hold it, `INDX_RELEASE_TOOL_BY_HAND` (a hot tool cools first), put it in its dock, then `G28`.
+- The head is empty: `INDX_FORGET_TOOL`, calibrate the load cell with the head empty (`INDX_CAL_LOADCELL`), then `G28`.
+
+A reading under the full-lock value but over an empty head's is a different case: a tool on the head not held at full lock. The message says so and what to do.
 
 ## G28 with a Frozen Reference Tool
 

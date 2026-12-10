@@ -69,6 +69,24 @@ The X V is the station's origin along X, and all of the station but its end wall
 
 The frame is a no-go zone for the nozzle except the visit's own path: in from 12 mm out on the bed side, straight through the entry lane to the groove's center line, along the line, and out the same way, off the line only over the bristles. INDX checks the station's zone against the docks and the axis limits before every call, and the lane guard stops a travel that would start inside the station anywhere but the entry lane or the X V. Where to mount it so that the nozzle's path and the docks are clear: [Build It](#build-it), step 3.
 
+### Orientation
+
+The table above is the station as built here: the bed on its +Y side and the bin at -X of the X V. Two other ways are set with `orientation`, in the Prime bucket card in the Extensions tab or with `INDX_SETTING MACRO=_BUCKET VAR=orientation VALUE=<normal, turned or mirrored>`:
+
+| `orientation` | The station | The bin | The entry faces |
+|---|---|---|---|
+| `normal` (default) | as built here | -X of the X V | +Y |
+| `turned` | the same body turned 180 degrees, for a printer whose bed lies at -Y of the dock rail | +X of the X V | -Y |
+| `mirrored` | a mirror image of the body (mirror the STL in the slicer) | +X of the X V | +Y |
+
+The distances in the table stay the same, measured from the X V into the station. The visit, the zone check, the lane guard, the calibration moves and the setup dialogs all follow the setting, and the travel rules stay: out to the dock clearance line first, then along it, then in through the entry lane.
+
+- The calibration keeps the orientation it was taken in. After a change, the station does not run, and a print with the station ready stops at its start before anything heats, until both Vs are calibrated again (PRIME_BUCKET_SETUP).
+- A station calibrated before this setting existed is `normal` and keeps working as it was, with nothing to calibrate again.
+- The `side` variable is gone. A `[gcode_macro _BUCKET]` of your own that still sets `variable_side` to anything but 1 stops the station and the print start with a message that names `orientation`: set the orientation as the station is mounted, remove `variable_side`, restart and calibrate both Vs again.
+- A turned station is calibrated with `INDX_DOCK_MEASURE` only. `COREXY_MOTOR_HOME` (`[xy_dual_stall]`) always backs out along +Y, which is into a turned station, so PRIME_BUCKET_CALIBRATE refuses it there.
+- Whether Prusa's silicone parts fit a mirrored body has not been checked.
+
 ## Build It
 
 ### 1. Print the Body
@@ -134,6 +152,7 @@ The places in INDX's own flow where INDX calls the station. INDX checks the stat
 | `ready_when` | `bucket_layout=v3` | the saved value that says it is calibrated |
 | `origin` | `bucket_x, bucket_y` | the saved origin the zone is relative to |
 | `zone` | `-41.4, -3.6, -3.3, 14.0` | x_min, y_min, x_max, y_max from the origin: where the nozzle may go |
+| `orientation_by` | `_BUCKET.orientation` | the zone above is the normal station's; turned, INDX turns it 180 degrees about the origin, mirrored, it mirrors it in X ([Orientation](#orientation)) |
 | `return` | `clearance` | the head comes back at the clearance line, at the station's own X |
 | `printing_only`, `every` | `True`, `1` | every tool change of a print |
 | `load_enter`, `load_leave` | `_BUCKET_LOAD_ENTER`, `_BUCKET_LOAD_LEAVE` | `INDX_LOAD` primes at the purge point between the two (without the station enabled and calibrated, each tool's load purges in front of its own dock: [Where the Load Purges](../../docs/using-indx.md#where-the-load-purges)) |
@@ -142,7 +161,7 @@ The places in INDX's own flow where INDX calls the station. INDX checks the stat
 
 ### Saved Values
 
-`bucket_x`, `bucket_y` (the X and Y calibration Vs), `bucket_layout` (v3 once both axes are done; values of an older layout are refused), `bucket_line_dy`, `bucket_purge_dx`, `bucket_pellets`, `bucket_g` (the bin by weight), `bucket_flow` (the flow history per tool), `bucket_tap_speed`, `bucket_tap_force`.
+`bucket_x`, `bucket_y` (the X and Y calibration Vs), `bucket_layout` (v3 once both axes are done; values of an older layout are refused), `bucket_orient` (the orientation the calibration was taken in; none on record is normal), `bucket_line_dy`, `bucket_purge_dx`, `bucket_pellets`, `bucket_g` (the bin by weight), `bucket_flow` (the flow history per tool), `bucket_tap_speed`, `bucket_tap_force`.
 
 ## What It Does
 
@@ -239,7 +258,7 @@ The setup step finds the station's origin from its two calibration Vs, where you
 
 - The printer switches X and Y off. The head moves freely. Z and the latch stay powered, and the tool stays locked.
 - The dialog "Bucket: X Calibration V" opens.
-- Move the head by hand so that the nozzle comes in from the bed side into the X calibration V, in the side wall that faces the bed, at the station's +X end.
+- Move the head by hand so that the nozzle comes in from the bed side into the X calibration V, in the side wall that faces the bed, at the station's +X end (turned or mirrored: the -X end; the dialog says which).
 - The nozzle must sit at the bottom of the V. Do not force it.
 - Let go of the head and take your hands out of the printer. The nozzle stays in the V by itself.
 - Press "It sits in the V, hands out: measure".
@@ -249,14 +268,14 @@ The setup step finds the station's origin from its two calibration Vs, where you
 
 ### 3. The Y Calibration V
 
-- The printer moves the head along the dock clearance line to just outside the station's +X end and switches X and Y off again.
+- The printer moves the head along the dock clearance line to just outside the station's +X end (turned or mirrored: the -X end) and switches X and Y off again.
 - The dialog "Bucket: Y Calibration V" opens.
-- Move the head by hand so that the nozzle comes in from the +X side into the Y calibration V, in the station's end wall.
+- Move the head by hand so that the nozzle comes in from the +X side (turned or mirrored: the -X side) into the Y calibration V, in the station's end wall.
 - The nozzle must sit at the bottom of the V. Do not force it.
 - Let go of the head and take your hands out of the printer.
 - Press "It sits in the V, hands out: measure".
 - X and Y switch on with a click.
-- 3 s later the printer backs the nozzle 5 mm out of the V along +X, then 12 mm toward the bed outside the station, and homes X and Y, which measures Y and saves it.
+- 3 s later the printer backs the nozzle 5 mm out of the V away from the station, then 12 mm toward the bed outside the station, and homes X and Y, which measures Y and saves it.
 - INDX then checks the station's zone from the new origin against the docks and the axis limits. If the zone reaches a dock or leaves the axis limits, the step stops here and says why: move the station along the rail ([Build It](#build-it), step 3) and start again.
 
 ### 4. The Height
@@ -288,7 +307,7 @@ The same without the setup step, from the console. Cold, a tool fully locked on 
 
 1. Switch X and Y off: `SET_STEPPER_ENABLE STEPPER=stepper_x ENABLE=0` and `SET_STEPPER_ENABLE STEPPER=stepper_y ENABLE=0`.
 2. Slide the nozzle into the X calibration V from the bed side, to the bottom of the V. Let go, then run `PRIME_BUCKET_CALIBRATE AXIS=X`. It backs out toward the bed, homes and saves X.
-3. Switch X and Y off again. Slide the nozzle into the Y calibration V from the +X side, to the bottom of the V. Let go, then run `PRIME_BUCKET_CALIBRATE AXIS=Y`. It backs out, homes and saves Y.
+3. Switch X and Y off again. Slide the nozzle into the Y calibration V from outside the station's end, to the bottom of the V. Let go, then run `PRIME_BUCKET_CALIBRATE AXIS=Y`. It backs out, homes and saves Y.
 4. `G28`.
 5. `PRIME_BUCKET_GOTO_LINE`: the nozzle walks to the purge point at 5 mm/s. Set the height as in step 4. `PRIME_BUCKET_GOTO_LINE DX=<mm from the X V>` stops at another point of the line, to walk it point by point before anything runs at speed.
 6. Optional, with the nozzle in the groove: jog Y only (`G91`, `G1 Y-0.1 F60`, `G90`) until the nozzle sits in the bottom of the groove, then `PRIME_BUCKET_SET_Y`. Do not jog X. `PRIME_BUCKET_SET_Y PURGE=1` also saves the nozzle's X as the purge point.

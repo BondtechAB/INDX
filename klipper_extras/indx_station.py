@@ -20,6 +20,10 @@
 #   ready_when: bucket_layout=v2   # saved variable (= value) that marks it calibrated
 #   origin: bucket_x, bucket_y     # saved variables the zone is relative to (empty: absolute)
 #   zone: 26, -1.6, 68.5, 12       # x_min, y_min, x_max, y_max the nozzle moves in
+#   orientation_by: _BUCKET.orientation  # optional: gcode_macro variable with normal, turned
+#                                  #   (the zone turned 180 degrees about the origin: X and Y
+#                                  #   negated) or mirrored (X negated); the zone above is the
+#                                  #   normal one [EL-BKT-031]
 #   return: clearance              # hands the head back at the dock clearance line
 #   printing_only: True
 #   every: 1                       # only 1 is built (every change)
@@ -64,6 +68,9 @@ class IndxStation:
         if self.enabled_by and "." not in self.enabled_by:
             raise config.error("[indx_station %s]: enabled_by is <gcode_macro name>.<variable>" % self.name)
         self.ready_when = config.get("ready_when", "")
+        self.orientation_by = config.get("orientation_by", "")
+        if self.orientation_by and "." not in self.orientation_by:
+            raise config.error("[indx_station %s]: orientation_by is <gcode_macro name>.<variable>" % self.name)
         self.origin = [s.strip() for s in config.get("origin", "").split(",") if s.strip()]
         if self.origin and len(self.origin) != 2:
             raise config.error("[indx_station %s]: origin is two saved variables (x, y)" % self.name)
@@ -91,7 +98,7 @@ class IndxStation:
     def get_status(self, eventtime):
         return {"name": self.name, "extension": self.extension, "when": self.when, "command": self.command,
                 "purge": self.purge, "first_layer": self.first_layer, "unfreeze": self.unfreeze, "moves_z": self.moves_z,
-                "enabled_by": self.enabled_by, "ready_when": self.ready_when, "origin": list(self.origin),
+                "enabled_by": self.enabled_by, "ready_when": self.ready_when, "orientation_by": self.orientation_by, "origin": list(self.origin),
                 "zone": list(self.zone), "z_min": self.z_min, "return": self.ret,
                 "printing_only": self.printing_only, "every": self.every,
                 "load_enter": self.load_enter, "load_leave": self.load_leave,

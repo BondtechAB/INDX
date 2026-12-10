@@ -240,7 +240,7 @@ Each step runs its routines one after the other. The routines, with the command,
 
 Also there: [One Slide for the Reference Tool](docs/setup-streamline.md#one-slide-for-the-reference-tool), [Starting Over With a Tool on the Head](docs/setup-streamline.md#starting-over-with-a-tool-on-the-head), [After a SAVE_CONFIG Restart](docs/setup-streamline.md#after-a-save_config-restart), [Heat and Filament in the Setup](docs/setup-streamline.md#heat-and-filament-in-the-setup), [The Soak Is Optional](docs/setup-streamline.md#the-soak-is-optional), [Hardware Checks](docs/setup-streamline.md#hardware-checks), [Part Cooling in the Setup](docs/setup-streamline.md#part-cooling-in-the-setup), [Without a Part Cooling Fan](docs/setup-streamline.md#without-a-part-cooling-fan), [Calibrating With a Known Weight (Beta)](docs/setup-streamline.md#calibrating-with-a-known-weight-beta) and [Load Cell Refined by the Lock Force](docs/setup-streamline.md#load-cell-refined-by-the-lock-force).
 
-By hand, in [docs/by-hand.md](docs/by-hand.md): [Taking a Tool Off by Hand](docs/by-hand.md#taking-a-tool-off-by-hand) and [When the Latch Is Not Where INDX Says It Is](docs/by-hand.md#when-the-latch-is-not-where-indx-says-it-is).
+By hand, in [docs/by-hand.md](docs/by-hand.md): [Taking a Tool Off by Hand](docs/by-hand.md#taking-a-tool-off-by-hand), [A Tool on the Head, Not Confirmed](docs/by-hand.md#a-tool-on-the-head-not-confirmed) and [When the Latch Is Not Where INDX Says It Is](docs/by-hand.md#when-the-latch-is-not-where-indx-says-it-is).
 
 ### Measured Values Are Saved, Never Pasted
 
@@ -386,7 +386,7 @@ Homing Z with an empty head drives the head into the bed, so before G28 Z probes
 - Turn it on or off as you like once the load cell is calibrated: Settings, Machine, Homing and Z, "Check the tool is seated before Z homing" in the INDX Suite interface, or `variable_home_check_seat: True` in `indx.cfg` and `RESTART`. Write `True`, capitalised.
 - An `indx.cfg` upgraded from INDX main keeps `home_check_seat: True`, and gets INDX Suite's default (check on) where it had main's (off). Its `home_min_force_g` always becomes INDX Suite's 590 g, as in INDX Suite it also judges every pickup. An INDX Suite `indx.cfg` keeps both as you set them.
 
-**An unverified tool must be proven.** Either way, a tool that a stop kept recorded on the head without proof (`tool_unverified`: a park check, a loose or ambiguous seat, race mode pickups) must be proven before the next G28 Z: the push test, or `INDX_CONFIRM_TOOL TOOL=<n>` after you have looked. A passed seat check clears it.
+**An unverified tool must be proven.** Either way, a tool that a stop kept recorded on the head without proof (`tool_unverified`: a park check, a loose or ambiguous seat, race mode pickups) must be proven before the next G28 Z, and before a tool change or park with Z not homed: the push test, or `INDX_CONFIRM_TOOL TOOL=<n>` after you have looked. A passed seat check clears it. The load cell alone does not prove it, however much it reads, since its zero drifts; and with the tool's last lock short of the release (frozen filament, or a race mode lock, which cannot feel it) the push cannot run, so after a restart such a tool needs the confirmation. See [A Tool on the Head Is Not Confirmed](docs/troubleshooting.md#a-tool-on-the-head-is-not-confirmed). <!-- EL-TC-156 -->
 
 ### Park Cooling
 

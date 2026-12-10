@@ -67,6 +67,7 @@
     if (edits().length) propsSave();   // the held-back note follows a print starting or ending
     var act = active();
     seatPreselect();
+    confirmRow();
     // closed at rest: the latch at rest closed it with the head empty (_INDX_IDLE_LATCH)
     var latch = INDX.macro('_TOOLCHANGE_VARS').toolhead_state === 0 ? (act < 0 && +INDX.sv().latch_rest ? 'latch closed at rest (the next pickup opens it at the dock first)' : 'latch locked') : 'latch open';
     var onMat = act >= 0 ? toolInfo(act).mat : '';
@@ -1385,6 +1386,20 @@
   // picker next to it names the tool; the macro asks whether it is locked on.
   // The other two rows are plain data-cmd buttons (release, forget); their
   // macros ask first.
+  // [EL-TC-156] the confirm of a tool held on the head without proof
+  // (js/headconfirm.js): shown only then, it asks in a dialog first
+  var confirmView = { show: false };
+  function confirmRow() {
+    var item = $('u-confirm-item');
+    if (!item || !window.IndxHeadConfirm) return;
+    confirmView = IndxHeadConfirm.view(INDX.sv());
+    item.hidden = !confirmView.show;
+    if (confirmView.show) setText('u-confirm-sub', confirmView.sub);
+  }
+  INDX.confirmClick($('u-confirm'), function () {
+    if (confirmView.show) INDX.run(confirmView.cmd);
+  }, { dialog: function () { return confirmView.show ? confirmView.dialog : null; } });
+
   $('u-seat').addEventListener('click', function () {
     var t = $('u-seat-tool').value;
     if (t === '' || t == null) { INDX.alert('Choose which tool is on the head first.'); return; }

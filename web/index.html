@@ -111,6 +111,13 @@
       <p id="lc-rating" class="lc-rating none" role="status" aria-live="polite"><strong id="lc-word">Load cell</strong> <span id="lc-why">no reading yet.</span></p>
       <p class="hint">Pick what you see. Each one walks you through it.</p>
       <div class="hand-rows">
+        <!-- [EL-TC-156] A tool INDX holds on the head without proof (a race
+             mode pickup, a stop): G28 and a tool change before homing stop
+             until it is confirmed. Shown only then; use.js fills it from
+             js/headconfirm.js and asks in a dialog first. -->
+        <div class="hand-item hand-confirm" id="u-confirm-item" hidden>
+          <button type="button" class="hand-row" id="u-confirm" data-plock="cmd:INDX_CONFIRM_TOOL"><b>Confirm the tool on the head</b><span id="u-confirm-sub"></span></button>
+        </div>
         <div class="hand-item">
           <button type="button" class="hand-row" data-cmd="INDX_RELEASE_TOOL_BY_HAND"><b>A tool is on the head and I want it off</b><span>Opens the latch. Away from a dock it needs a magnet on the activation button.</span></button>
           <details class="hand-where">
@@ -1141,6 +1148,7 @@
 <script src="js/statusgate.js"></script>
 <script src="js/cfgread.js"></script>
 <script src="js/printlock.js"></script>
+<script src="js/headconfirm.js"></script>
 <script src="js/prereq.js"></script>
 <script src="js/connstate.js"></script>
 <script src="js/extrot.js"></script>

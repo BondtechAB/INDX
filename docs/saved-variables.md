@@ -33,8 +33,9 @@ INDX keeps its calibration results and state in Klipper's `variables.cfg` (`[sav
 |---|---|---|
 | `active_tool` | INDX | Tool on the head, -1 = none. Fix a wrong value with `INDX_SEAT_TOOL_BY_HAND TOOL=n`, `INDX_RELEASE_TOOL_BY_HAND` or `INDX_FORGET_TOOL`, never by editing. |
 | `seat_suspect` | INDX | Tool a failed pickup or park may have left half seated or hanging on the head (-1 none); G28 Z, `CHANGE_TOOL` and `PARK_TOOL` refuse until it is cleared (see [The pickup and the seat check](tool-change-checks.md#the-pickup-and-the-seat-check)). |
-| `tool_unverified` | INDX | 1 = a stop kept the tool recorded on the head without proof; the next G28 Z checks it (push test or `INDX_CONFIRM_TOOL`). |
+| `tool_unverified` | INDX | 1 = a stop or a race mode pickup kept the tool recorded on the head without proof; the next G28 Z, or a tool change or park with Z not homed, checks it (push test or `INDX_CONFIRM_TOOL`). |
 | `race_history` | INDX | Each tool's last 8 pickups with the seat check, one letter each: `o` seated, `s` seated after a lock that stopped short, `f` not seated (full install; race pickups have no seat check and add nothing). `MODE_RACE` and a print start in race mode name the tools that did not seat every time ([Race Mode](machine-and-host.md#race-mode)). |
+| `race_dropped` | INDX | The tool recorded on the head at the heater model shutdown that turned race mode off, `-1` for none (full install). Turning race mode on again says so until that tool seats in a pickup with the seat check, which sets it back to `-1`. One number, it does not grow ([Race Mode](machine-and-host.md#race-mode)). |
 | `toolhead_state` | INDX | Latch state: 0 locked, 2 open. Fix a wrong value with `INDX_LATCH_BY_HAND`, never by editing. |
 | `lock_clear_e` | INDX | How far the latch still has to go to the release; retraction is blocked until then. Kept across a restart. |
 | `lock_short` | INDX | 1 = the last lock stopped short of the release (frozen filament): no probing until the tool has moved `lock_clear_e` forward. Kept across a restart. |

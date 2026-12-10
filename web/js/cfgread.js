@@ -21,8 +21,8 @@
   function endstops(s) {
     return { x: String((s.stepper_x && s.stepper_x.endstop_pin) || ''), y: String((s.stepper_y && s.stepper_y.endstop_pin) || '') };
   }
-  // the extruder motor's turn per mm of filament (js/extrot.js): the status
-  // line's check mark turns with it
+  // the extruder's rotation_distance (js/extrot.js): the status line's check
+  // mark makes one turn per rotation_distance mm, like the drive gear
   function extruderTurn(s) {
     var e = s.extruder;
     return e && e.rotation_distance != null ? { rotation_distance: +e.rotation_distance, gear_ratio: e.gear_ratio != null ? e.gear_ratio : null } : null;
