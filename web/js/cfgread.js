@@ -21,6 +21,12 @@
   function endstops(s) {
     return { x: String((s.stepper_x && s.stepper_x.endstop_pin) || ''), y: String((s.stepper_y && s.stepper_y.endstop_pin) || '') };
   }
+  // the extruder motor's turn per mm of filament (js/extrot.js): the status
+  // line's check mark turns with it
+  function extruderTurn(s) {
+    var e = s.extruder;
+    return e && e.rotation_distance != null ? { rotation_distance: +e.rotation_distance, gear_ratio: e.gear_ratio != null ? e.gear_ratio : null } : null;
+  }
   function diameter(s) {
     return s.extruder && s.extruder.filament_diameter != null ? +s.extruder.filament_diameter : null;
   }
@@ -49,6 +55,7 @@
         endstops: endstops(s),
         // the Print tab: the filament diameter Klipper expects
         filamentDiameter: diameter(s),
+        extruderTurn: extruderTurn(s),
         // the Print start card: which leveling and mesh sections printer.cfg has
         sections: { quad_gantry_level: !!s.quad_gantry_level, z_tilt: !!s.z_tilt, bed_mesh: !!s.bed_mesh, scanner_z_seek: !!s.scanner_z_seek }
       }
@@ -71,6 +78,7 @@
         // virtual_endstop in it
         endstops: endstops(s),
         filamentDiameter: diameter(s),
+        extruderTurn: extruderTurn(s),
         sections: null
       }
     };

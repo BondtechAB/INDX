@@ -84,6 +84,21 @@ In the documentation:
 
 - **The compiler for the INDX board's firmware.** Building it on Kalico needs `arm-none-eabi-gcc` 10 or newer, which some older OS images do not install. How to check it, how to get a newer one, why changing the build flags does not help, and what the `MCU Protocol error` after a Kalico update means. See [The Compiler](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer) and [MCU Protocol Error After a Kalico Update](troubleshooting-hardware.md#mcu-protocol-error-after-a-kalico-update).
 
+The next update *(checked off the printer only)*:
+
+- **A tool change before homing homes only X and Y.** A pickup, park or tool change on a printer that is not homed no longer fetches the reference tool and homes Z first: it homes X and Y, checks the load cell against the tool on the head as G28 Z does, and changes tools. G28 or the print start homes Z afterwards. See [A Tool Change Before Homing](../README.md#a-tool-change-before-homing).
+- **A new tool starts unloaded.** A tool that goes into a dock as new is recorded empty, with no material, until you load it. See [Tool Changes](using-indx.md#tool-changes).
+- **Nozzle kinds in one table.** Standard and CHT, their names, smallest size, clog force limit and heater model defaults are kept in one place; nothing changes for your tools. See [One Heater Model per Nozzle Kind](first-startup.md#one-heater-model-per-nozzle-kind).
+- **The heater model follows the tool.** `INDX_CAL_HEATER TOOL=<n>` gives that tool its own model, which goes with it into the tool library and into any dock; a tool without one runs on its nozzle kind's model as before. The tool's tile on the Tools tab shows which model it runs on and has a Heater model button for it. See [One Heater Model per Nozzle Kind](first-startup.md#one-heater-model-per-nozzle-kind).
+- **The connection dot in the INDX Suite interface matches its words.** Klipper stopped or starting shows an orange dot, Klipper shut down or no connection a red one; green only once Klipper reports ready. See [The INDX Suite Interface](web-page.md#the-indx-suite-interface).
+- **Check for updates in the INDX Suite interface says it is checking until it has finished.** It no longer shows "up to date" while Moonraker is still fetching; it ends with "up to date, checked just now", the updates waiting, or why the check failed. See [Install and Update](web-page.md#install-and-update).
+- **The status line's check mark in the INDX Suite interface turns with the extruder motor,** forward as it extrudes and back on a retraction, from the position Klipper already reports. See [The INDX Suite Interface](web-page.md#the-indx-suite-interface).
+- **The machine map in the INDX Suite interface keeps closer to the head:** about 0.3 s behind it instead of 0.4 to 0.7 s, and a late report no longer makes the head stand and then jump. See [The INDX Suite Interface](web-page.md#the-indx-suite-interface).
+
+In the documentation:
+
+- **The angle sensor's bus.** The `[angle indx]` example in [printer-cfg.md](printer-cfg.md#part-fan-leds-endstop-accelerometer-and-encoder) named `spi_bus: sercom1`, the load cell's bus, so the AS5047D read 0 at every sample. Its bus is `sercom5`: change that line in your `printer.cfg` if you copied the section.
+
 ## Coming From the Closed Beta
 
 The move itself, from the zip's folder to this install, is in [beta-install.md](beta-install.md#coming-from-the-closed-beta). After it:

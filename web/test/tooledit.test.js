@@ -295,5 +295,35 @@ test('the library save refuses whole too', function () {
   assert.ok(/errors\.length\) \{ say\('Not saved: '[^\n]*return; \}/.test(s.slice(i, j)));
 });
 
+// [EL-UI-048] the tool card's heater model line and its button
+test('a tool with its own heater model shows it and its date', function () {
+  var c = ctx();
+  c.v.t1_heater_model = { kind: 'cht', nz: 0.6, max_power: 40, thermal_capacity: 2, to_ambient_r: 25 };
+  c.v.indx_tools_db.Birk.cald = { heater_model: 20261210 };
+  var h = TE.heaterModel(1, c);
+  same([h.own, h.day, h.loaded, h.text], [true, '2026-12-10', true, 'Heater model: its own, calibrated 2026-12-10']);
+});
+test('without a date (INDX Macros) it says so; a model of another kind is not its own', function () {
+  var c = ctx();
+  c.v.t1_heater_model = { kind: 'cht', max_power: 40, thermal_capacity: 2, to_ambient_r: 25 };
+  same(TE.heaterModel(1, c).text, 'Heater model: its own, calibrated (date not recorded)');
+  c.v.t1_heater_model.kind = 'standard';
+  same([TE.heaterModel(1, c).own, TE.heaterModel(1, c).text], [false, 'Heater model: the CHT nozzles\' model, none of its own yet']);
+});
+test('a tool without its own runs on its kind\'s; empty, the button is open', function () {
+  var c = ctx();
+  same([TE.heaterModel(0, c).own, TE.heaterModel(0, c).loaded, TE.heaterModel(0, c).text], [false, false, 'Heater model: the Standard nozzles\' model, none of its own yet']);
+  c.v.t0_material = '';
+  c.v.t0_fil_density = 1.24;
+  assert.ok(TE.heaterModel(0, c).loaded, 'a filament density counts as loaded, as the macro checks it');
+});
+test('the card has the button, the print lock and the loaded refusal', function () {
+  var s = src('use.js');
+  assert.ok(s.indexOf("btn('Heater model', 'INDX_CAL_HEATER TOOL=' + t.i)") > 0, 'the button runs INDX_CAL_HEATER for that tool, without CONFIRM (the macro asks)');
+  assert.ok(/if \(t\.hm && t\.hm\.loaded\) \{\s*hb\.disabled = true;/.test(s), 'a loaded tool: the button waits for an unload');
+  var pl = src('printlock.js');
+  assert.ok(/FALLBACK_CMDS = \[[^\]]*'INDX_CAL_HEATER'/.test(pl), 'a print locks INDX_CAL_HEATER');
+});
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

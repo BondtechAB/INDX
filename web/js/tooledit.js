@@ -335,6 +335,25 @@
     return { cmds: errors.length ? [] : cmds, errors: errors, skipped: skipped };
   }
 
+  // The heater model of tool i [EL-UI-048]: its own (INDX_CAL_HEATER on it,
+  // tN_heater_model, measured with the nozzle kind it has now) and when, from
+  // its library record's date (cald, YYYYMMDD; the full install keeps one),
+  // else its nozzle kind's. loaded: filament recorded, which INDX_CAL_HEATER
+  // refuses (it measures an empty tool, as the macro checks it)
+  var KIND_KEYS = ['standard', 'cht'];
+  function heaterModel(i, c) {
+    var v = c.v, m = v['t' + i + '_heater_model'], rec = db(c)[v['t' + i + '_name'] || ''] || {};
+    var kn = parseInt(v['t' + i + '_cht'], 10) || 0, kind = KIND_KEYS[kn] || null;
+    var own = !!(m && typeof m === 'object' && +m.max_power > 0 && (!m.kind || m.kind === kind));
+    var d = String((rec.cald || {}).heater_model || ''), day = own && d.length === 8 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : null;
+    var kname = kn ? 'CHT' : 'Standard';
+    var loaded = !!v['t' + i + '_material'] || +v['t' + i + '_fil_density'] > 0;
+    return {
+      own: own, day: day, loaded: loaded,
+      text: own ? 'Heater model: its own, calibrated ' + (day || '(date not recorded)') : 'Heater model: the ' + kname + ' nozzles\' model, none of its own yet'
+    };
+  }
+
   // a library tool's note (a tool out of a dock has no dock number)
   function libNoteCommand(name, note) { return 'INDX_TOOL_NOTE NAME="' + name + '" NOTE="' + note + '"'; }
   function libNoteError(note) { return NOTE_OK.test(String(note).trim()) ? null : 'a note is up to 60 characters: letters, digits, spaces and . , - _ ( ) / : + ! ? (no quotes)'; }
@@ -367,6 +386,6 @@
     FIELDS: FIELDS, KEYS: KEYS, NAME_OK: NAME_OK, NOTE_OK: NOTE_OK, RANGE: RANGE, OFFSET_NOTE: OFFSET_NOTE, REF_NOTE: REF_NOTE,
     ctx: ctx, cur: cur, dock: dock, text: text, entry: entry, plan: plan, editable: editable, offsetSource: offsetSource,
     hint: function (key, c) { var h = BYKEY[key].hint; return typeof h === 'function' ? h(c) : (h || ''); },
-    heldNote: heldNote, libNoteCommand: libNoteCommand, libNoteError: libNoteError, signature: signature, covers: covers, kg: kg
+    heldNote: heldNote, heaterModel: heaterModel, libNoteCommand: libNoteCommand, libNoteError: libNoteError, signature: signature, covers: covers, kg: kg
   };
 })();

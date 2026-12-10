@@ -269,40 +269,121 @@
     });
   });
   var upDone = false, upInfo = null, upPoll = null;
+  // the last answers drawn, and the check for updates (js/upcheck.js)
+  var upVi = null, upSt = null, upHave = false;
+  var up = { phase: 'idle', at: null, error: '', gen: 0, timer: null, wait: null };
+  var UC = window.IndxUpCheck;
   INDX.indxUpdate = function () { return upInfo; };
+  // an HTTP call to Moonraker that keeps its status and error message
+  function apiErr(method, path) {
+    return fetch(mr.httpBase() + path, { method: method }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.ok) return j.result;
+        var e = new Error((j && j.error && (j.error.message || j.error)) || 'HTTP ' + r.status);
+        e.status = r.status;
+        throw e;
+      });
+    });
+  }
+  // The page reads the state Moonraker has (no refresh): once, after the
+  // connection. force: a real check for updates.
   function updates(force) {
-    if ((upDone && !force) || !mr.connected) return;
+    if (force) { checkUpdates(); return; }
+    if (upDone || !mr.connected) return;
     upDone = true;
     Promise.all([
-      api('GET', '/machine/update/status' + (force ? '?refresh=true' : '')).catch(function () { return null; }),
+      api('GET', '/machine/update/status').catch(function () { return null; }),
       api('GET', '/server/indx/update/status').catch(function () { return null; })
     ]).then(function (r) {
-      var vi = r[0] && r[0].version_info && r[0].version_info.indx, st = r[1];
-      upInfo = vi ? { version: vi.version, remote: vi.remote_version, behind: (vi.commits_behind || []).length, commits: vi.commits_behind || [] } : null;
-      var printing = /printing|paused/.test(((INDX.state.print_stats || {}).state) || '');
-      $('up-go').hidden = !(vi && upInfo.behind > 0);
-      $('up-go').disabled = printing;
-      $('up-setup').hidden = !(st && st.git && !st.update_manager);
-      $('up-snippet-wrap').hidden = !(st && !st.git) && !(!st && !vi);
-      var mig = st && st.indx_cfg;
-      $('up-repair').hidden = !(st && (st.missing > 0 || (mig && mig.changed)));
-      var ul = $('up-commits');
-      ul.textContent = '';
-      ul.hidden = !(upInfo && upInfo.behind);
-      (upInfo ? upInfo.commits : []).slice(0, 12).forEach(function (c) {
-        ul.appendChild(el('li', null, (c.subject || c.message || '').split('\n')[0]));
-      });
-      $('up-state').textContent = vi ? ('INDX ' + (vi.version || '?') + (upInfo.behind ? ': ' + upInfo.behind + ' update' + (upInfo.behind === 1 ? '' : 's') + ' to ' + (vi.remote_version || 'the latest') + '.' : ', up to date.') + (printing ? ' Updating waits until the print has finished.' : ''))
-        : st && st.git ? 'INDX here is a git checkout (' + (st.branch || '?') + ', ' + (st.commit || '?') + ') but not in Moonraker\'s update manager yet.'
-        : st ? 'INDX here (' + st.repo + ') is a copy, not a git checkout, so it cannot update itself.'
-        : '';
-      if (!vi && !st) { if (!$('up-state').querySelector('.full-note')) INDX.fullNote($('up-state'), 'INDX updates itself from this interface: the changes waiting, one press to update, and new files linked into place. Without it, Mainsail or Fluidd update INDX when it is in Moonraker\'s update manager.', 'INDX updates'); }
-      $('up-links').textContent = st ? (st.missing ? st.missing + ' INDX file' + (st.missing === 1 ? ' is' : 's are') + ' not linked into place: ' + st.links.filter(function (l) { return !l.ok; }).map(function (l) { return l.file; }).join(', ') + '.' : 'Every INDX file is linked into place.') +
-        (mig && mig.changed ? ' Your indx.cfg lacks settings this version has' + (mig.report && mig.report.defaults && mig.report.defaults.length ? ', or keeps an earlier default this version changed (' + mig.report.defaults.map(function (d) { return d.split(':')[0]; }).join(', ') + ')' : '') + ': Repair rewrites it as the new template with your values in it, after a dated backup next to it.' : '') +
-        (mig && !mig.ok ? ' Your indx.cfg could not be brought up to date: ' + mig.message : '') : '';
+      upSt = r[1];
+      // Moonraker is refreshing (its own check, or an update): wait for it
+      if (r[0] && r[0].busy && up.phase !== 'checking') { upHave = true; upVi = vi0(r[0]); waitRefreshed(++up.gen, true); return; }
+      if (up.phase !== 'checking') upVi = vi0(r[0]);
+      upHave = true;
+      drawUpdates();
     }, function () { upDone = false; });
   }
-  $('up-refresh').addEventListener('click', function () { $('up-msg').textContent = 'Checking…'; updates(true); setTimeout(function () { $('up-msg').textContent = ''; }, 1500); });
+  function vi0(r) { return (r && r.version_info && r.version_info.indx) || null; }
+  // A check for updates: Moonraker refreshes INDX's repository (a git fetch),
+  // and the card says it is checking until that has finished
+  function checkUpdates() {
+    if (up.phase === 'checking' || !mr.connected) return;
+    var gen = ++up.gen;
+    up.phase = 'checking'; up.error = '';
+    $('up-msg').textContent = '';
+    drawUpdates();
+    clearTimeout(up.timer);
+    up.timer = setTimeout(function () { upFinish(gen, null, 'timeout'); }, UC.TIMEOUT * 1000);
+    api('GET', '/server/indx/update/status').then(function (s) { upSt = s; }, function () {});
+    apiErr('POST', '/machine/update/refresh?name=indx').then(function (r) {
+      if (r && r.busy) waitRefreshed(gen); else upFinish(gen, r);
+    }, function (e) {
+      var next = UC.onError(e.status, e.message);
+      if (next === 'old') api('GET', '/machine/update/status?refresh=true').then(function (r) { upFinish(gen, r); }, function (e2) { upFinish(gen, null, e2.message); });
+      else if (next === 'busy') waitRefreshed(gen);
+      else upFinish(gen, null, e.message);
+    });
+  }
+  // Moonraker's update manager is busy: done when it says it refreshed, or
+  // when its status is no longer busy (asked every 3 s)
+  function waitRefreshed(gen, quiet) {
+    if (quiet) { up.phase = 'checking'; drawUpdates(); clearTimeout(up.timer); up.timer = setTimeout(function () { upFinish(gen, null, 'timeout'); }, UC.TIMEOUT * 1000); }
+    clearInterval(up.wait);
+    up.wait = setInterval(function () {
+      if (gen !== up.gen) { clearInterval(up.wait); return; }
+      api('GET', '/machine/update/status').then(function (r) { if (r && !r.busy) upFinish(gen, r); }, function () { /* Moonraker restarting: ask again */ });
+    }, 3000);
+  }
+  function upFinish(gen, r, err) {
+    if (gen !== up.gen || up.phase !== 'checking') return;
+    clearTimeout(up.timer); clearInterval(up.wait);
+    if (err || !r) { up.phase = 'failed'; up.error = err || ''; }
+    else { up.phase = 'done'; up.at = Date.now(); upVi = vi0(r); upHave = true; }
+    drawUpdates();
+  }
+  // Moonraker says a refresh finished (this check's, or its own)
+  mr.on('notify_update_refreshed', function (p) {
+    var r = p && p[0];
+    if (!r || !r.version_info) return;
+    if (up.phase === 'checking') { upFinish(up.gen, r); return; }
+    upVi = vi0(r); upHave = true;
+    drawUpdates();
+  });
+  // "checked just now" grows older while the card shows
+  setInterval(function () { if (up.phase === 'done' && !$('up-state').closest('[hidden]')) drawUpdates(); }, 30000);
+  function drawUpdates() {
+    var vi = upVi, st = upSt, checking = up.phase === 'checking';
+    var b = $('up-refresh');
+    b.disabled = checking;
+    if (checking) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+    b.textContent = checking ? 'Checking…' : 'Check for updates';
+    if (!upHave && !checking) return;
+    upInfo = vi ? { version: vi.version, remote: vi.remote_version, behind: (vi.commits_behind || []).length, commits: vi.commits_behind || [] } : null;
+    var printing = /printing|paused/.test(((INDX.state.print_stats || {}).state) || '');
+    // nothing to update while it checks: the list waits for the answer
+    $('up-go').hidden = checking || !(vi && upInfo.behind > 0);
+    $('up-go').disabled = printing;
+    $('up-setup').hidden = !(st && st.git && !st.update_manager);
+    $('up-snippet-wrap').hidden = !(st && !st.git) && !(!st && !vi);
+    var mig = st && st.indx_cfg;
+    $('up-repair').hidden = !(st && (st.missing > 0 || (mig && mig.changed)));
+    var ul = $('up-commits');
+    ul.textContent = '';
+    ul.hidden = checking || !(upInfo && upInfo.behind);
+    (upInfo ? upInfo.commits : []).slice(0, 12).forEach(function (c) {
+      ul.appendChild(el('li', null, (c.subject || c.message || '').split('\n')[0]));
+    });
+    $('up-state').textContent = vi || checking || up.phase === 'failed' ? UC.stateText({ version: vi && vi.version, remote: vi && vi.remote_version, behind: upInfo ? upInfo.behind : 0,
+      phase: up.phase, checkedAt: up.at, now: Date.now(), error: up.error, printing: printing })
+      : st && st.git ? 'INDX here is a git checkout (' + (st.branch || '?') + ', ' + (st.commit || '?') + ') but not in Moonraker\'s update manager yet.'
+      : st ? 'INDX here (' + st.repo + ') is a copy, not a git checkout, so it cannot update itself.'
+      : '';
+    if (!vi && !st && !checking && up.phase !== 'failed') { if (!$('up-state').querySelector('.full-note')) INDX.fullNote($('up-state'), 'INDX updates itself from this interface: the changes waiting, one press to update, and new files linked into place. Without it, Mainsail or Fluidd update INDX when it is in Moonraker\'s update manager.', 'INDX updates'); }
+    $('up-links').textContent = st ? (st.missing ? st.missing + ' INDX file' + (st.missing === 1 ? ' is' : 's are') + ' not linked into place: ' + st.links.filter(function (l) { return !l.ok; }).map(function (l) { return l.file; }).join(', ') + '.' : 'Every INDX file is linked into place.') +
+      (mig && mig.changed ? ' Your indx.cfg lacks settings this version has' + (mig.report && mig.report.defaults && mig.report.defaults.length ? ', or keeps an earlier default this version changed (' + mig.report.defaults.map(function (d) { return d.split(':')[0]; }).join(', ') + ')' : '') + ': Repair rewrites it as the new template with your values in it, after a dated backup next to it.' : '') +
+      (mig && !mig.ok ? ' Your indx.cfg could not be brought up to date: ' + mig.message : '') : '';
+  }
+  $('up-refresh').addEventListener('click', function () { updates(true); });
   INDX.confirmClick($('up-setup'), function () {
     api('POST', '/server/indx/update/setup').then(function (r) { $('up-msg').textContent = r.added ? 'Added to moonraker.conf; Moonraker restarts.' : 'Already set up.'; setTimeout(function () { updates(true); }, 8000); },
       function (e) { $('up-msg').textContent = 'Could not set it up: ' + e.message; });

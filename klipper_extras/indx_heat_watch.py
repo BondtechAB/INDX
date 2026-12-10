@@ -418,7 +418,12 @@ class IndxHeatWatch:
             if not isinstance(svv, dict) or hm is None or tp is None:
                 return ""
             kinds = list(hm.variables.get("kinds") or [])
+            # the kind table's names [EL-HEAT-010]; macros from before it
+            # had a names table
+            table = hm.variables.get("kind_table")
             names = dict(hm.variables.get("names") or {})
+            if isinstance(table, dict):
+                names.update({k: e.get("name", k) for k, e in table.items() if isinstance(e, dict)})
             act = int(_num(svv.get("active_tool", -1), -1))
             if act < 0 or not kinds:
                 return ""
@@ -430,6 +435,10 @@ class IndxHeatWatch:
             present = {kind(i) for i in range(int(_num(tp.variables.get("tool_count", 0), 0))) if i not in nh}
             mine = kind(act)
             if len(present) < 2:
+                return ""
+            # its own model, measured on it with the kind it has [EL-HEAT-011]
+            own = svv.get("t%d_heater_model" % act)
+            if isinstance(own, dict) and own.get("kind", mine) == mine:
                 return ""
             rec = svv.get("heater_models")
             e = rec.get(mine) if isinstance(rec, dict) else None

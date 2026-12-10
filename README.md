@@ -368,9 +368,14 @@ A tool with cold filament in its nozzle can stop the lock short of the release: 
 
 Why a lock stops short and how it clears: [Why a Lock Stops Short](docs/tool-change-checks.md#why-a-lock-stops-short) and [Unfreezing at the Print Start](docs/tool-change-checks.md#unfreezing-at-the-print-start). What G28 does with a frozen reference tool: [G28 with a Frozen Reference Tool](docs/troubleshooting.md#g28-with-a-frozen-reference-tool). Shaping the tip so the next pickup is not frozen: [Tip Shaping](docs/tip-forming.md#tip-shaping).
 
+### A Tool Change Before Homing
+
+<!-- EL-TC-153 -->
+A pickup, park or tool change on a printer that is not homed (`T<n>`, `CHANGE_TOOL`, `PARK_TOOL`, or Pick up and Park in the INDX Suite interface) homes only X and Y (`G28 X Y`), never Z, and never levels the gantry. The docks are reached in X and Y, and Z homes with the load cell, which needs a tool on the head, so the pickup comes first. Before any dock, with Z not homed, INDX makes the check G28 Z makes ([Homing Seat Check](#homing-seat-check-home_check_seat)): the load cell must agree with the tool INDX has on the head. The tool change then runs at the height Z is at, after the blind hop the X/Y home makes once while Z is unknown: no Z hop, no drop back, and the tool's Z offset is set without a move. `G28` (or the print start) homes Z afterwards, with the reference tool as always. INDX routines that need Z after their tool change (a filament load, heating a tool at the cleaning spot, a prime test or a Z check from a screen) home all axes first, as before.
+
 ### Homing Seat Check (`home_check_seat`)
 
-Homing Z with an empty head drives the head into the bed, so before G28 Z probes INDX makes sure the recorded tool really is on the head.
+Homing Z with an empty head drives the head into the bed, so before G28 Z probes INDX makes sure the recorded tool really is on the head. A tool change or park with Z not homed makes the same check before any dock ([A Tool Change Before Homing](#a-tool-change-before-homing)).
 
 | Setting | What happens |
 |---|---|

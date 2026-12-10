@@ -887,7 +887,7 @@
       <p class="hint set-group-note">Updates, firmware, backups, the log and the connection.</p>
     <section class="card" aria-labelledby="up-h">
       <h2 id="up-h">INDX Updates</h2>
-      <p id="up-state"></p>
+      <p id="up-state" aria-live="polite"></p>
       <ul id="up-commits" class="up-commits" hidden></ul>
       <div class="row">
         <button type="button" id="up-go" data-confirm-title="Update INDX Now?" data-confirm-text="Moonraker updates the INDX checkout, then Klipper and Moonraker restart. The printer must be idle. Takes about a minute; reload the page afterwards." data-confirm-ok="Update and restart" class="primary" hidden>Update INDX</button>
@@ -1142,6 +1142,8 @@
 <script src="js/cfgread.js"></script>
 <script src="js/printlock.js"></script>
 <script src="js/prereq.js"></script>
+<script src="js/connstate.js"></script>
+<script src="js/extrot.js"></script>
 <script src="js/app.js"></script>
 <script src="js/scanner.js"></script>
 <script src="js/moreinfo.js"></script>
@@ -1162,6 +1164,7 @@
 <script src="js/slicer.js"></script>
 <script src="js/printstart.js"></script>
 <script src="js/notify.js"></script>
+<script src="js/upcheck.js"></script>
 <script src="js/extras.js"></script>
 <script src="js/dash.js"></script>
 <script src="js/fold.js"></script>

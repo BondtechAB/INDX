@@ -97,7 +97,7 @@
     { id: 'clog', title: 'Little or nothing comes out of the nozzle', signs: 'Thin or missing lines, clicking at the extruder, a prime that leaves no blob, a clog watch finding.', keys: 'clog blocked under extrusion clicking skipping nozzle', steps: [
       { t: 'Check the filament path', hand: true, fix: true, d: 'Spool free to turn, not tangled, the tube seated at both ends. Filament with a flat, chewed spot has been ground by the gears: cut above it and load again.' },
       { t: 'Wet filament?', hand: true, fix: true, d: 'Popping or hissing at the nozzle and a rough, bubbly line mean damp filament: it flows unevenly and oozes. Dry it before you clean anything (drying temperatures: see Z homing fails or the load cell reads wrong).' },
-      { t: 'Prime test in the purge lane', cmd: 'T{t}\nINDX_PRIME_TEST', check: 'flow', ok: 'fix', bad: 3, moves: 'Picks up the tool (homes first if needed), heats it, primes over the purge lane', d: 'The flow check measures the extrusion force. A full blob and a clean line: the nozzle flows.' },
+      { t: 'Prime test in the purge lane', cmd: '_INDX_CHANGE_TOOL TOOL={t} HOME=all\nINDX_PRIME_TEST', check: 'flow', ok: 'fix', bad: 3, moves: 'Picks up the tool (homes all axes first if needed), heats it, primes over the purge lane', d: 'The flow check measures the extrusion force. A full blob and a clean line: the nozzle flows.' },
       { t: 'Hot cleaning', cmd: 'INDX_CLEAN_TOOL TOOL={t}', fix: true, moves: 'Picks up the tool, brings it to the cleaning spot and heats it to 170 °C', d: 'Clean the tip with a brass brush. A cleaning needle of the nozzle size pushed up from below breaks a small plug. Done turns the heater off.', after: 'INDX_CLEAN_DONE', afterLabel: 'Done: heater off' },
       { t: 'Cold pull', cmd: 'INDX_COLD_PULL TOOL={t}', fix: true, moves: 'Picks up the tool, heats it over its purge lane slot, cools it with the part fan, pulls the filament out', d: 'Fresh filament takes the dirt into a plug that comes out in one piece. Look at the tip, repeat until it comes out clean. PLA or nylon cleaning filament works best.' },
       { t: 'Still blocked: change the nozzle tool', hand: true, d: 'Put a new nozzle tool in the dock, then pick New tool in its Tool properties (Tools tab) so its offsets are measured again.', link: ['Buy nozzle tools at bondtech.se', 'https://www.bondtech.se/product-category/indx/'] }
@@ -187,7 +187,7 @@
       { t: 'Measure the trigger offset', cmd: 'INDX_CAL_TRIGGER', fix: true, moves: 'G28 Z, then taps at the Z homing spot', d: 'How far past first contact homing stops. Needs the reference tool clean and cold.' }
     ] },
     { id: 'zoff', title: 'The first layer is too high or low on one tool', signs: 'One tool squashes or barely touches while the others are fine.', keys: 'first layer z offset squash height', steps: [
-      { t: 'Check that tool against its saved Z', cmd: 'T{t}\nTOOL_Z_MEASURE', check: 'toolz', ok: 3, bad: 2, far: 1, moves: 'Picks up the tool (homes first if needed), taps the Z homing spot', d: 'Shows how far it is from its saved Z offset. Needs a clean tip.' },
+      { t: 'Check that tool against its saved Z', cmd: '_INDX_CHANGE_TOOL TOOL={t} HOME=all\nTOOL_Z_MEASURE', check: 'toolz', ok: 3, bad: 2, far: 1, moves: 'Picks up the tool (homes all axes first if needed), taps the Z homing spot', d: 'Shows how far it is from its saved Z offset. Needs a clean tip.' },
       { t: 'Clean the tip, then check again', cmd: 'INDX_CLEAN_TOOL TOOL={t}', moves: 'Picks up the tool, brings it to the cleaning spot and heats it', d: 'Far off is nearly always plastic on the tip. Clean it, let it cool, and run the check above again.', after: 'INDX_CLEAN_DONE', afterLabel: 'Done: heater off' },
       { t: 'Measure every tool again', cmd: 'INDX_CAL_Z', fix: true, moves: 'Tool changes and taps', d: 'Asks whether the tools hold filament and picks the method. The results wait for Save.' },
       { t: 'Trim the first layer', tab: 'tab-indx', fix: true, d: 'The tool is where it should be: if every tool looks a little off, trim the first layer for all tools at once (First layer on the Tools tab).' }
@@ -200,7 +200,7 @@
     ] },
     { id: 'extrude', title: 'One tool prints thin or thick lines', signs: 'Under- or over-extrusion on one tool while the others are fine.', keys: 'under extrusion over extrusion thin thick flow gaps', steps: [
       { t: 'Check the filament', hand: true, fix: true, d: 'The diameter the slicer expects, a spool that turns freely, no ground or flattened spot.' },
-      { t: 'Prime test', cmd: 'T{t}\nINDX_PRIME_TEST', check: 'flow', ok: 2, bad: 'sym:clog', moves: 'Picks up the tool, heats it, primes over the purge lane', d: 'Measures whether the nozzle flows freely.' },
+      { t: 'Prime test', cmd: '_INDX_CHANGE_TOOL TOOL={t} HOME=all\nINDX_PRIME_TEST', check: 'flow', ok: 2, bad: 'sym:clog', moves: 'Picks up the tool (homes all axes first if needed), heats it, primes over the purge lane', d: 'Measures whether the nozzle flows freely.' },
       { t: 'Check the filament record', tab: 'tab-indx', fix: true, d: 'Tool properties on the Tools tab: material and temperature as loaded. Too cold for the speed gives thin lines.' },
       { t: 'A worn or partly blocked nozzle', jump: 'clog', d: 'See Little or nothing comes out of the nozzle.' }
     ] },

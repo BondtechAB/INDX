@@ -1980,12 +1980,25 @@ class IndxClog:
         return event
 
     def _high_limit(self, tool):
-        # per nozzle type: a CHT nozzle (t<n>_cht in save_variables) pushes
-        # harder in normal printing
+        # per nozzle type: a CHT nozzle pushes harder in normal printing.
+        # t<n>_cht in save_variables is the tool's nozzle kind (its number in
+        # _INDX_HEAT_MODEL kinds); the kind table says whether it is a CHT
+        # nozzle. Without the table, as before: any kind but the first
+        # [EL-HEAT-010]
         try:
-            cht = int(self.save_vars.allVariables.get("t%d_cht" % tool, 0) or 0) if self.save_vars else 0
+            n = int(self.save_vars.allVariables.get("t%d_cht" % tool, 0) or 0) if self.save_vars else 0
         except Exception:
-            cht = 0
+            n = 0
+        cht = n
+        try:
+            hm = self.printer.lookup_object("gcode_macro _INDX_HEAT_MODEL", None)
+            kinds = hm.variables.get("kinds") if hm is not None else None
+            table = hm.variables.get("kind_table") if hm is not None else None
+            if isinstance(kinds, list) and isinstance(table, dict) and kinds:
+                k = kinds[n] if 0 <= n < len(kinds) else kinds[0]
+                cht = int((table.get(k) or {}).get("cht", 0) or 0)
+        except Exception:
+            cht = n
         return self.high_g_cht if cht else self.high_g
 
     def _skip(self, tool, pt, peak_g=0.0, drop_g=0.0, fall_s=None, ev=None, steady_s=None):

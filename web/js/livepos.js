@@ -15,8 +15,10 @@
   var KEEP = 16;          // reports kept
   var REPORT = 0.25;      // seconds between two reports while something changes
   var GAP = 0.6;          // no report for longer: the head stood still
-  var DELAY_MIN = 0.4;    // drawn this far behind the newest report, at least
+  var DELAY_MIN = 0.27;   // drawn this far behind the printer's clock, at least: one report and a little
   var DELAY_MAX = 1.0;
+  var MARGIN = 0.03;      // added to the report interval and the network's lateness
+  var HOLD = 1.0;         // s: a moving head waits this long for a late report before it may go idle
   var REST = 0.01;        // mm/s under which the head counts as standing
 
   function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -26,6 +28,7 @@
   function track() {
     var s = [];            // reports: {t, p:[x,y,z], v: mm/s or null, m: velocity vector once set}
     var gaps = [];         // the last intervals between reports, in motion
+    var lates = [];        // how much later than the fastest report the last reports arrived
     var off = null;        // Klipper's clock minus this interface's clock
     var tr = null;         // the moment being drawn, on Klipper's clock
     var lastLocal = null;
@@ -39,7 +42,7 @@
     // drawn starting and stopping as sharply as the real one (profile below).
     function limit(v, a) { vmax = v > 0 ? +v : 0; amax = a > 0 ? +a : 0; }
 
-    function reset() { s = []; gaps = []; off = null; tr = null; lastLocal = null; }   // the speed limit stays
+    function reset() { s = []; gaps = []; lates = []; off = null; tr = null; lastLocal = null; }   // the speed limit stays
 
     // One report. t: Klipper's time of the report in seconds; p: [x, y, z];
     // v: the head's speed in mm/s, or null when it is not reported; local:
@@ -56,6 +59,8 @@
         var d = t - local;
         // the report that travelled fastest sets the difference of the clocks
         if (off == null || d > off || d < off - 2) off = d;
+        lates.push(off - d);
+        if (lates.length > 8) lates.shift();
       }
       if (last) {
         var dt = t - last.t;
@@ -77,16 +82,21 @@
       var prev = s[s.length - 1];
       var jump = !!(prev && vmax && len(sub(q, prev.p)) / (t - prev.t) > 1.5 * vmax);
       if (jump) prev.m = [0, 0, 0];
-      s.push({ t: t, p: q, v: v, m: jump ? [0, 0, 0] : null, jump: jump });
+      s.push({ t: t, p: q, v: v, m: jump ? [0, 0, 0] : null, jump: jump, local: local });
       if (s.length > KEEP) s.splice(0, s.length - KEEP);
     }
 
-    // How far behind the newest report the head is drawn: one interval
-    // between reports and a margin, so the next position is known when the
-    // drawing gets there
+    // How far behind the printer's clock the head is drawn: one interval
+    // between reports, how late the network brought the recent ones, and a
+    // small margin, so the next position is known when the drawing gets
+    // there. The interval is the second longest of the last ones: one missed
+    // report (a 0.5 s gap now and then) does not hold the drawing back for
+    // the next two seconds; the drawing waits for it instead (frame).
     function delay() {
-      var g = gaps.length ? Math.max.apply(null, gaps) : REPORT;
-      return Math.max(DELAY_MIN, Math.min(DELAY_MAX, g + 0.15));
+      var g = REPORT;
+      if (gaps.length) { var srt = gaps.slice().sort(function (a, b) { return b - a; }); g = srt[gaps.length > 2 ? 1 : 0]; }
+      var late = lates.length ? Math.max.apply(null, lates) : 0;
+      return Math.max(DELAY_MIN, Math.min(DELAY_MAX, g + late + MARGIN));
     }
 
     // The head's velocity at report i, set once and kept, so a curve that
@@ -258,6 +268,13 @@
         tr += dt * (1 + Math.max(-0.3, Math.min(0.3, (want - tr) / 0.5)));
       }
       lastLocal = local;
+      // A report that is late while the head was moving: the drawing waits
+      // at the newest report instead of standing there and jumping on when
+      // the next comes, then catches up (the steering above). Not longer
+      // than HOLD after that report arrived: a head that stopped without a
+      // report at rest still goes idle.
+      var nl = s[s.length - 1];
+      if (tr > nl.t && (nl.v || 0) > REST && !nl.jump && (nl.local == null || local - nl.local < HOLD)) tr = Math.max(nl.t, Math.min(tr, nl.t));
       var r = at(tr), last = s[s.length - 1];
       r.t = tr;
       // idle: every report still ahead of the drawn moment is where the head

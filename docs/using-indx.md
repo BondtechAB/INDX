@@ -81,7 +81,9 @@ T1  ; change to tool 1
 PARK_TOOL  ; park the tool on the head, the head stays empty
 ```
 
-In the INDX Suite interface, the Tools tab has a tile per dock: Pick up on a docked tool changes to it, Park on the tool on the head parks it, and Load, Unload and Tool properties are there too. With the head empty, Seated records a tool you put on the head by hand (it asks first; nothing moves).
+In the INDX Suite interface, the Tools tab has a tile per dock: Pick up on a docked tool changes to it, Park on the tool on the head parks it, and Load, Unload and Tool properties are there too. With the head empty, Seated records a tool you put on the head by hand (it asks first; nothing moves). A new tool (New tool in Tool properties, `INDX_TOOL_NEW`, or a new dock) starts unloaded: recorded empty, with no material, until you load it or record what is in it. <!-- EL-SET-098 -->
+
+Each heated tool's tile says which heater model it runs on: its own, with the day it was calibrated, or its nozzle kind's. Heater model runs `INDX_CAL_HEATER TOOL=<n>` for that tool: it asks first, fetches the tool like Load does, and heats the nozzle in the air. It measures an empty tool, so on a tool with filament the button waits until you unload it, and a print locks it like the other calibrations. The result becomes the tool's own model and goes with it into the tool library and any dock. See [One Heater Model per Nozzle Kind](first-startup.md#one-heater-model-per-nozzle-kind). <!-- EL-UI-048 -->
 
 ![The Tools card on the Tools tab of the INDX Suite interface: a tile per dock, T0 to T3, every tool docked, each with its color, its name, nozzle size and material, the filament used and the tool changes so far, Tip clean, Tool properties and the buttons Pick up, Seated, Load and Unload. T0 is marked Reference; T1 to T3 show their offsets. Below them, Add dock T4.](img/page-tools-card.png)
 

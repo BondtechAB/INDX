@@ -166,6 +166,7 @@
     cfg: {},
     live: window.IndxLive.track(),   // the head's live position, for the machine map (js/livepos.js)
     homing: window.IndxHoming.track(),   // which axis is being homed, for the homing drawing (js/homing.js)
+    extRot: window.IndxExtRot.track(),   // the extruder motor's angle, for the status line's check mark (js/extrot.js)
     extensions: [],   // printer.indx_api.extensions, read at each connection
     seatGrams: function () { return seatGrams(); },
     lcText: function () { return ($('lc-word').textContent + ' ' + $('lc-why').textContent).trim(); },
@@ -352,8 +353,10 @@
   // Klipper gone: the last ready state and init_done are stale until the
   // subscription after the restart brings new ones
   function klippyGone(ks) {
-    if (state.webhooks) state.webhooks.state = ks;
+    state.webhooks = state.webhooks || {};
+    state.webhooks.state = ks;
     if (state['gcode_macro _TOOLCHANGE_VARS']) state['gcode_macro _TOOLCHANGE_VARS'].init_done = 0;
+    renderStatusLine();   // the label: red after a shutdown, orange while Klipper is stopped
   }
 
   document.addEventListener('click', function (e) {
@@ -469,13 +472,25 @@
     }, 0);
   };
 
+  // The connection label in the top bar: words and dot colour from one answer
+  // (js/connstate.js), green only once Klipper reports ready. Set again with
+  // every status line (renderStatusLine) and every Klipper and connection event.
+  var wsState = 'closed';
+  function connShow() {
+    var c = $('conn'), r = window.IndxConnState.of(wsState, (state.webhooks && state.webhooks.state) || '', everOpen);
+    if (c.getAttribute('data-level') !== r.level) c.setAttribute('data-level', r.level);
+    if (c.textContent !== r.text) c.textContent = r.text;
+  }
   mr.on('state', function (s) {
     var c = $('conn');
+    wsState = s;
     c.setAttribute('data-state', s);
+    // Klipper's last state is not known without the connection: the
+    // subscription after the reconnect brings it, until then not green
+    if (s !== 'open' && state.webhooks) state.webhooks.state = '';
     setOffline(s !== 'open');
     renderStatusLine();
     if (s === 'open') {
-      c.textContent = 'Connected';
       c.title = mr.httpBase();
       showAlert('');
       var first = !everOpen;
@@ -491,7 +506,9 @@
           if (o === 'indx_remap') SUBSCRIBE[o] = ['plan'];
           if (o === 'indx_data') SUBSCRIBE[o] = ['bundle', 'report'];
           // where the head is right now and how fast it moves, for the map [EL-UI-021]
-          if (o === 'motion_report') SUBSCRIBE[o] = ['live_position', 'live_velocity'];
+          // and, in the same reports, the extruder's commanded position and speed:
+          // the status line's check mark turns with it (js/extrot.js)
+          if (o === 'motion_report') SUBSCRIBE[o] = ['live_position', 'live_velocity', 'live_extruder_velocity'];
           if (o === 'indx_api') api = true;
         });
         // The registered extensions and the settings they declare (config,
@@ -529,19 +546,18 @@
         findUi();
       }, function () {});
     } else if (s === 'connecting') {
-      c.textContent = everOpen ? 'Reconnecting…' : 'Connecting…';
       c.title = mr.httpBase();
     } else {
-      c.textContent = everOpen ? 'Connection lost' : 'Not connected';
       if (everOpen && !missed.anchor) missed.anchor = missed.last.slice();
       render();   // the step buttons off while there is no connection
     }
   });
-  mr.on('error', function (m) { $('conn').textContent = m; });
+  mr.on('error', function (m) { var c = $('conn'); c.setAttribute('data-level', 'stop'); c.textContent = m; });
   // [EL-UI-021] Every report of the head's live position goes to the track
   // the machine map draws from, with Klipper's time of the report
   function liveSample(changed, eventtime) {
     var m = state.motion_report;
+    extSample(changed);
     if (!changed || !changed.motion_report || !m || !m.live_position || eventtime == null) return;
     INDX.live.limit(+(state.toolhead || {}).max_velocity || 0, +(state.toolhead || {}).max_accel || 0);
     // a blank report (0, 0, 0) is left out, or stands for the commanded
@@ -565,7 +581,10 @@
     if (cfgWait.release(state)) readFullConfig();
   });
   mr.on('notify_klippy_ready', function () {
-    $('conn').textContent = 'Connected';   // clears 'Klipper is not running' after a restart
+    // Klipper reports ready: the label goes back to Connected, green
+    state.webhooks = state.webhooks || {};
+    state.webhooks.state = 'ready';
+    renderStatusLine();
     // No refreshStatus here: INIT_STATE runs INDX_STATUS a few seconds after
     // the restart, and the subscription brings its result
     // [EL-API-009] the config read after the state is in (idle_timeout)
@@ -583,6 +602,7 @@
   function cfgApply(got) {
     lcCfg = got.lc;
     INDX.cfg = got.cfg;
+    INDX.extRot.ratio(window.IndxExtRot.degPerMm(INDX.cfg.extruderTurn));
     // the scanner: INDX's own answer (scanner.js, d.scanner of _INDX_CFG) [EL-SET-056]
     INDX.cfg.scanner = INDX.scanner ? INDX.scanner() : undefined;
     if (INDX.scannerShow) INDX.scannerShow();
@@ -636,7 +656,7 @@
     return ['stop', 'Check', 'reads like a tool on the head, but none is recorded.'];
   }
   mr.on('notify_klippy_shutdown', function () { klippyGone('shutdown'); crashSeen = true; showAlert('Klipper shut down. Fix the cause, then run FIRMWARE_RESTART from the console.'); if (prog && prog.state !== 'error') progError('Klipper shut down. Fix the cause, then run FIRMWARE_RESTART from the console.'); });
-  mr.on('notify_klippy_disconnected', function () { klippyGone('disconnected'); $('conn').textContent = 'Klipper stopped'; if (prog && prog.state !== 'error' && prog.state !== 'done') progError('Klipper stopped. See the Console tab.'); });
+  mr.on('notify_klippy_disconnected', function () { klippyGone('disconnected'); if (prog && prog.state !== 'error' && prog.state !== 'done') progError('Klipper stopped. See the Console tab.'); });
   mr.on('notify_gcode_response', function (p) {
     (p || []).forEach(function (m) {
       // held while the missed lines are fetched, so they keep their order
@@ -765,6 +785,7 @@
   // same. It moves nothing on the printer.
   var statusKey = '';
   function renderStatusLine() {
+    connShow();
     var level = 'ok', text, help = false;
     var klippy = (state.webhooks && state.webhooks.state) || 'unknown';
     var ps = state.print_stats && state.print_stats.state;
@@ -794,6 +815,41 @@
     $('status-dot').textContent = level === 'ok' ? '✓' : '!';
     $('status-text').textContent = text;
     $('status-help').hidden = !help;
+    statusLevel = level;
+    markSpin();
+  }
+
+  // The green check mark turns with the extruder motor, live (js/extrot.js):
+  // its angle follows the commanded extruder position Klipper already reports
+  // in motion_report (no other query, nothing more for the host to do).
+  // Frames run only while the extruder moves; the warning mark and reduced
+  // motion on the device keep it upright.
+  var statusLevel = 'warn', markRaf = 0;
+  var markReduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function extSample(changed) {
+    var c = changed && changed.motion_report, m = state.motion_report;
+    if (!c || !m || !m.live_position || (c.live_position == null && c.live_extruder_velocity == null)) return;
+    var p = m.live_position;
+    // a blank report (Klipper has no move to read it from) is no position
+    if (+p[0] === 0 && +p[1] === 0 && +p[2] === 0 && !+p[3]) return;
+    INDX.extRot.push(performance.now() / 1000, p[3], m.live_extruder_velocity);
+    markSpin();
+  }
+  function markSpin() {
+    var dot = $('status-dot');
+    if (statusLevel !== 'ok' || markReduce || !window.requestAnimationFrame) {
+      if (markRaf) { cancelAnimationFrame(markRaf); markRaf = 0; }
+      if (dot.style.transform) dot.style.transform = '';
+      return;
+    }
+    if (!markRaf) markRaf = requestAnimationFrame(markFrame);
+  }
+  function markFrame(ts) {
+    markRaf = 0;
+    if (statusLevel !== 'ok') return;
+    var f = INDX.extRot.frame(ts / 1000);
+    $('status-dot').style.transform = 'rotate(' + (f.deg % 360).toFixed(1) + 'deg)';
+    if (f.moving) markRaf = requestAnimationFrame(markFrame);
   }
   $('status-help').addEventListener('click', function () { $('tab-help').click(); });
 

@@ -522,7 +522,11 @@
     var due = !noHeat && abG >= lim;
     if (due) warn.push('Over ' + kg(lim) + ' of abrasive filament since the last nozzle inspection (' + kg(abG) + '): check the nozzle for wear');
     var spool = +v['t' + i + '_spool'] || 0;
+    // its own heater model and when, else its nozzle kind's [EL-UI-048]
+    var hm = noHeat ? null : window.INDXToolEdit.heaterModel(i, window.INDXToolEdit.ctx());
+    if (hm) info.push(hm.text);
     return {
+      hm: hm,
       used: usedG, ab: abG, picks: picks, abrasive: abrasive, due: due, spool: INDX.macro('_INDX_TOOLS').spool_sync !== 'off' ? spool : 0,
       i: i, on: i === act, noHeat: noHeat, nozzle: nz == null ? null : +nz, cht: !!+v['t' + i + '_cht'] && +nz >= 0.4, name: v['t' + i + '_name'] || '',
       mat: noHeat ? 'without heating' : mat == null ? 'not recorded' : mat === '' ? 'empty' : mat + (temp ? ' ' + temp + ' °C' : ''),
@@ -587,7 +591,7 @@
       var sw = toolEdit[t].swap, i = +t;
       if (!sw) return;
       var cur = v['t' + i + '_name'] || 'the tool in T' + i;
-      lines.push('T' + i + ': ' + (sw.isNew ? 'a new tool' + (sw.name ? ', ' + sw.name + ',' : '') + ' goes in: its offsets are marked to measure' + (i === ref ? ' (the reference dock: every tool\'s)' : '') + ' and its lock force is not calibrated yet.'
+      lines.push('T' + i + ': ' + (sw.isNew ? 'a new tool' + (sw.name ? ', ' + sw.name + ',' : '') + ' goes in, empty: its offsets are marked to measure' + (i === ref ? ' (the reference dock: every tool\'s)' : '') + ' and its lock force is not calibrated yet.'
         : sw.name + ' goes in with its own offsets and lock data (a quick check is recommended).') + ' ' + cur + ' goes to the tool library with its totals, offsets and lock data.');
     });
     if (!lines.length) return null;
@@ -700,7 +704,7 @@
       else e.swap = { name: val.slice(4) };
       whoHint.textContent = !val ? 'Rename it below. Pick another tool when you put a different one in this dock.'
         : (curName || 'The tool now in this dock') + ' goes to the tool library with its totals, offsets and lock data. ' +
-          (val === 'new' ? 'A new tool needs its offsets measured' + (t.isRef ? ' (in the reference dock: every tool does)' : '') + ' and its lock force calibrated.' : val.slice(4) + ' brings its own. Save puts it in, after asking.');
+          (val === 'new' ? 'A new tool starts empty (no filament recorded), and needs its offsets measured' + (t.isRef ? ' (in the reference dock: every tool does)' : '') + ' and its lock force calibrated.' : val.slice(4) + ' brings its own. Save puts it in, after asking.');
       layout();
       changed();
     }
@@ -1043,6 +1047,17 @@
       if (!t.noHeat) {
         btn('Load', 'INDX_LOAD TOOL=' + t.i);
         if (!t.empty) btn('Unload', 'INDX_UNLOAD TOOL=' + t.i);
+        // this tool's own heater model: INDX_CAL_HEATER fetches it like Load
+        // and asks before it heats; a print locks it (printlock.js), and a
+        // tool with filament is refused, so the button waits for an unload
+        // [EL-UI-048]
+        btn('Heater model', 'INDX_CAL_HEATER TOOL=' + t.i);
+        var hb = row.lastChild;
+        hb.setAttribute('aria-label', 'Calibrate the heater model of T' + t.i);
+        if (t.hm && t.hm.loaded) {
+          hb.disabled = true;
+          hb.title = 'Unload T' + t.i + ' first: the heater model is measured on an empty tool';
+        } else hb.title = 'Calibrate T' + t.i + '\'s own heater model: it asks first, then heats the nozzle in the air';
       }
       d.appendChild(row);
       box.appendChild(d);
@@ -1174,7 +1189,7 @@
       wrap.className = 'dock-add-form';
       wrap.append(field('Tool in T' + n, who), field('Dock X', ax), field('Dock Y', ay));
       tile.appendChild(wrap);
-      tile.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'A new tool gets a random name and its offsets are marked to measure; a library tool brings its offsets.' }));
+      tile.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'A new tool gets a random name, starts empty (no filament recorded) and its offsets are marked to measure; a library tool brings its offsets.' }));
       if (sx) tile.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: nd.how === 'before' ? 'The position an earlier T' + n + ' had: adding at the typed position uses it again (first pickup slow). The slide measures it fresh.' : 'Suggested: the same step along from T' + (n - 1) + ' as between T' + (n - 2) + ' and T' + (n - 1) + '. The slide measures it instead: the head goes there first and you slide it onto the tool.' }));
       var row = document.createElement('div');
       row.className = 'row';

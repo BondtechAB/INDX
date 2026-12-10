@@ -309,6 +309,8 @@ KEEP_TOOL_KEYS = frozenset((
     "last_material", "clean", "clean_note", "misload", "nozzle", "name", "abrasive",
     "cht", "spool", "tip_shaped", "ooze_stopper", "refill_adj_mm", "park_retract_mm",
     "purge_extra_mm",
+    # the tool's own heater model, kept with the models per kind [EL-HEAT-011]
+    "heater_model",
 ))
 # c: not placed with confidence: kept as they are, listed for review.
 UNSURE_KEYS = frozenset(("z_touch_hist", "z_scan_touch_clean", "scanner_scans", "scanner_twist",

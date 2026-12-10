@@ -2142,7 +2142,7 @@ class IndxApi:
         self.gcode.register_command(
             "CHANGE_TOOL", self.cmd_CHANGE_TOOL,
             desc="Change to TOOL=n: park the tool on the head, pick up n, apply its offsets, heat to TEMP= if given. "
-                 "Needs: measured docks (homes first if needed). Moves: the head to the docks and back. Saves: active_tool, global_z_offset")
+                 "Needs: measured docks (homes X and Y first if needed, never Z; HOME=all: all axes). Moves: the head to the docks and back. Saves: active_tool, global_z_offset")
 
     def cmd_CHANGE_TOOL(self, gcmd):
         # KEEP_F=1: the change puts the feedrate of the call back at its end

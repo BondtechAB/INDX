@@ -76,14 +76,14 @@ function run(pl, o) {
 }
 function dist(a, b) { return Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)); }
 function stats(pl, frames) {
-  var r = { posMax: 0, posRms: 0, vRms: 0, lagMax: 0, jump: 0, n: 0 };
+  var r = { posMax: 0, posRms: 0, vRms: 0, lagMax: 0, lagMean: 0, jump: 0, n: 0 };
   frames.forEach(function (f, i) {
     var tr = truth(pl, f.t), e = dist(f.p, tr.p);
     r.posMax = Math.max(r.posMax, e); r.posRms += e * e; r.vRms += Math.pow(f.v - tr.v, 2); r.n++;
-    r.lagMax = Math.max(r.lagMax, f.lag);
+    r.lagMax = Math.max(r.lagMax, f.lag); r.lagMean += f.lag;
     if (i) r.jump = Math.max(r.jump, dist(f.p, frames[i - 1].p));
   });
-  r.posRms = Math.sqrt(r.posRms / r.n); r.vRms = Math.sqrt(r.vRms / r.n);
+  r.posRms = Math.sqrt(r.posRms / r.n); r.vRms = Math.sqrt(r.vRms / r.n); r.lagMean /= r.n;
   return r;
 }
 // the same reports joined by straight lines at constant speed, for comparison
@@ -134,6 +134,35 @@ test('uneven reports, network delay and missed reports: still close, never far b
   assert(st.posMax < 60, 'position off by ' + st.posMax.toFixed(1) + ' mm');
   assert(st.posRms < 8, 'position rms ' + st.posRms.toFixed(1) + ' mm');
   assert(st.lagMax < 1.2, 'behind by ' + st.lagMax.toFixed(2) + ' s');
+});
+
+test('how far behind the real head the map draws: about one report interval, not half a second', function () {
+  // Before: drawn at least 0.4 s behind (0.42 s steady, up to 0.69 s with
+  // uneven reports). Now one report interval, the network's lateness and
+  // 0.03 s; a late or missed report is waited for and caught up.
+  var st = stats(PATH, run(PATH, {}));
+  seed = 4242;
+  var un = stats(PATH, run(PATH, { jitter: 0.03, latency: [0.01, 0.08], skip: 0.15 }));
+  console.log('     behind: steady ' + st.lagMean.toFixed(2) + ' s on average, at most ' + st.lagMax.toFixed(2) + ' s; uneven ' + un.lagMean.toFixed(2) + ' s, at most ' + un.lagMax.toFixed(2) + ' s');
+  assert(st.lagMean < 0.3 && st.lagMax < 0.33, 'steady: ' + st.lagMean.toFixed(3) + ' / ' + st.lagMax.toFixed(3));
+  assert(un.lagMean < 0.45, 'uneven: ' + un.lagMean.toFixed(3));
+});
+
+test('a late report while the head moves: the drawing waits at the newest report, then goes on without a jump', function () {
+  var T = L.track(), fr = [];
+  T.limit(600, 4000);
+  // 200 mm/s along X, reports every 0.25 s, the one at 1.0 s comes 0.35 s late
+  var rp = [];
+  for (var k = 0; k <= 10; k++) rp.push({ t: 100 + k * 0.25, x: 50 * k, v: k < 10 ? 200 : 0, at: k * 0.25 + 0.005 + (k === 4 ? 0.35 : 0) });
+  for (var now = 0; now < 3.5; now += 1 / 60) {
+    rp.forEach(function (r) { if (!r.done && r.at <= now) { T.push(r.t, [r.x, 0, 0], r.v, now); r.done = true; } });
+    var f = T.frame(now);
+    if (f) fr.push(f.p[0]);
+  }
+  for (var i = 1; i < fr.length; i++) {
+    assert(fr[i] >= fr[i - 1] - 1e-6, 'went back at frame ' + i);
+    assert(fr[i] - fr[i - 1] < 8, 'a jump of ' + (fr[i] - fr[i - 1]).toFixed(1) + ' mm at frame ' + i);
+  }
 });
 
 test('no jump between two frames larger than the fastest move allows', function () {

@@ -155,11 +155,13 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible) { outline: no
 .brand { display: flex; align-items: center; gap: 0.6rem; }
 .suite-word { color: var(--band-text); font-weight: 600; font-size: 1.2rem; letter-spacing: 0.2em; text-transform: uppercase; line-height: 1; }
 .conn { margin: 0; color: var(--band-muted); font-size: 0.95rem; }
-/* a dot before the state: green connected, amber connecting, red not */
+/* a dot before the state, set with its words (js/connstate.js): green
+   connected and Klipper ready, orange Klipper stopped or starting, red
+   Klipper shut down or no connection to Moonraker */
 .conn { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.4rem; }
 .conn::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--stop); flex: none; }
-.conn[data-state="open"]::before { background: #3fb950; }
-.conn[data-state="connecting"]::before { background: #e3a008; }
+.conn[data-level="ok"]::before { background: #3fb950; }
+.conn[data-level="warn"]::before { background: #e3a008; }
 /* no connection (js/app.js setOffline): a bar under the header and in the
    dialog; buttons that send something are grayed out */
 .offline-bar { margin: 0; padding: 0.6rem 1rem; border: 2px solid var(--redo); border-radius: 6px; font-weight: 600; }
@@ -858,6 +860,13 @@ body.has-save-float main { padding-bottom: 5.5rem; }
 
 .up-commits { margin: 0.25rem 0 0.5rem; padding-left: 1.2rem; font-size: 0.9rem; }
 .up-commits li { margin: 0.15rem 0; }
+/* a check for updates that runs (js/extras.js): the button is off and
+   turns a ring until Moonraker's refresh has finished; with reduced motion
+   the ring stands still, the words say Checking */
+#up-refresh[aria-busy="true"] { display: inline-flex; align-items: center; gap: 0.45rem; }
+#up-refresh[aria-busy="true"]::before { content: ""; width: 0.8rem; height: 0.8rem; flex: none; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: up-spin 0.9s linear infinite; }
+@keyframes up-spin { to { transform: rotate(360deg); } }
 
 /* Settings: the Basic / Expert level, sections as sub-tabs (js/settab.js) */
 .set-level { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin: 0 0 0.75rem; }

@@ -212,16 +212,17 @@ i2c_mcu: indxmcu
 i2c_bus: sercom3
 
 [angle indx]
+# Optional addon: only with an AS5047D encoder fitted (see below)
 sensor_type: as5047d
 stepper: extruder
 cs_pin: indxmcu:encoder_cs
-spi_bus: sercom1
+spi_bus: sercom5
 ```
 
 - **The part fan.** INDX runs the part fan during every nozzle cool-down, and the fan calibration steps through low speeds, so leave `off_below` out. A `[fan_generic]` (often a CPAP blower with an `M106` macro in front) works too: the setup's hardware check asks which fan is the part fan ([Part Cooling in the Setup](setup-streamline.md#part-cooling-in-the-setup)). A blower's settings: [Calibrating a CPAP or Other High-Flow Part Cooling](first-startup.md#calibrating-a-cpap-or-other-high-flow-part-cooling).
 - **`[neopixel indx]`** is the head's front LEDs. A recognized nozzle tap pattern flashes them ([Hot Cleaning and Nozzle Taps](../README.md#hot-cleaning-and-nozzle-taps)); another `[neopixel]` or `[led]` name goes in `variable_led` of `_INDX_TAP_ACK`.
 - **`[lis2dw]`** is the built-in accelerometer, used for input shaper calibration ([Input Shaper Calibration](first-startup.md#6-input-shaper-calibration)).
-- **`[angle indx]`** is the AS5047D magnetic encoder that reads the extruder's rotation. It is optional: INDX does not use it yet; future features may.
+- **`[angle indx]`** is the AS5047D magnetic encoder that reads the extruder's rotation. It is an optional addon, not part of a standard setup, and the INDX Suite does not use it: leave the section out unless you fitted one. It has its own bus on the INDX board, `sercom5`; `sercom1` is the load cell's, and with it the encoder reads 0 at every sample. It reads only with a magnet on the back of the extruder motor's shaft. Run `ANGLE_CALIBRATE CHIP=indx` once (the extruder motor turns about 1.5 turns each way: not with the head at a dock, where the motor drives the latch), then `SAVE_CONFIG`.
 
 ## Saved Variables and Respond
 
@@ -320,6 +321,8 @@ If your `printer.cfg` has a `[homing_override]` of its own, remove it: Klipper u
 
 <!-- EL-HOM-039 -->
 A print start with a homing that is not INDX's asks first, before anything heats: its G28 would run that homing with none of INDX's checks. The full install holds the print paused with the question; INDX Macros cannot hold a print, so the print start stops. Use INDX's homing to make the question go away. The dialog's **Proceed anyway** runs the print with your homing (on INDX Macros: the next start), and **Remember my choice** keeps that for every print until you turn it off in Settings, Machine, Homing and Z (`INDX_SETTING MACRO=_INDX_HOME_OWNER VAR=allow_print VALUE=0`). See [The Print Start Asks About the Homing](troubleshooting.md#the-print-start-asks-about-the-homing).
+
+A tool change or park on a printer that is not homed homes only X and Y, never Z: [A Tool Change Before Homing](../README.md#a-tool-change-before-homing).
 
 **The sequence of a full `G28`** (`macros/homing.cfg`):
 
