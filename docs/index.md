@@ -2,6 +2,24 @@
 
 Every file in this folder, grouped by what you are doing. The main guide is the [README](../README.md); these files hold the detail behind it.
 
+## Installing
+
+Before you start, read [Requirements](../README.md#requirements) (the full install needs Kalico) and [Full Install (Recommended) or INDX Macros](../README.md#full-install-recommended-or-indx-macros). The same install step by step, from opening a terminal on the printer, is in [beta-install.md](beta-install.md).
+
+On the printer (SSH):
+
+1. Clone the INDX repository (`BondtechAB/INDX` on GitHub, its `suite-beta` branch) into the folder `~/INDX-Suite`.
+2. Go into that folder.
+3. Run the installer: `./install.sh` for the full install, or `./install.sh --macros-only` for INDX Macros. Run one of the two, not both.
+
+```sh
+git clone -b suite-beta https://github.com/BondtechAB/INDX.git ~/INDX-Suite
+cd ~/INDX-Suite
+./install.sh
+```
+
+Then follow steps 4 to 6 of [beta-install.md](beta-install.md#4-printercfg): the include lines in `printer.cfg`, the restart and the setup. What the installer does: [What the Installer Does](../README.md#what-the-installer-does).
+
 ## About INDX
 
 - [about-indx.md](about-indx.md): What is INDX, what are the Smart Head and the Thin Passive Tools, and how does a tool change go?
@@ -10,9 +28,9 @@ Every file in this folder, grouped by what you are doing. The main guide is the 
 - [hardware-specs.md](hardware-specs.md): What are the values and connectors of the Smart Head, the INDX board, the Link Board and the tools, and what do the LEDs and error codes mean?
 - [faq.md](faq.md): Short answers: how many tools, wipe tower, mixed nozzle sizes, standby temperatures, RRF and more.
 
-## Building a printer
+## Building a Printer
 
-In this order, then on to [Getting started](#getting-started):
+In this order, then on to [Getting Started](#getting-started):
 
 - [requirements.md](requirements.md): What do my printer, its electronics and its software need, and what do I need ready before I start?
 - [hardware-install.md](hardware-install.md): How do I fit the Smart Head, part cooling and the docks, and wire the head?
@@ -22,7 +40,7 @@ In this order, then on to [Getting started](#getting-started):
 - [beta-install.md](beta-install.md): Then install the INDX software, which adds the include lines to printer.cfg, and run `INDX_SETUP`.
 - [rrf.md](rrf.md): What does an INDX printer on RepRapFirmware need?
 
-## Getting started
+## Getting Started
 
 - [beta-install.md](beta-install.md): How do I install the beta, step by step?
 - [upgrading.md](upgrading.md): How do I move from INDX main, what does the installer do to `indx.cfg`, and how do my PAUSE, RESUME and CANCEL_PRINT macros work with INDX?
@@ -30,7 +48,7 @@ In this order, then on to [Getting started](#getting-started):
 - [setup-streamline.md](setup-streamline.md): How does the setup guide run, in what order, and what does each routine do?
 - [web-page.md](web-page.md): What does the INDX Suite interface show, and how is it installed and updated?
 
-## How to
+## How To
 
 - [print-start.md](print-start.md): How does the print start prime the tools, lay out the purge lane and use a purge station or the prime bucket?
 - [extensions/prime_bucket/README.md](../extensions/prime_bucket/README.md) (outside this folder, next to the extension): What is the prime bucket station, what do I print for it and where does it go, and how is it installed, calibrated and set?
@@ -48,7 +66,7 @@ In this order, then on to [Getting started](#getting-started):
 - [maintenance.md](maintenance.md): What do I inspect on the head, when is the health check due, and how do I do a cold pull?
 - [calibration-by-hand.md](calibration-by-hand.md): How do I run or check a calibration step myself from the console?
 
-## Look up
+## Look Up
 
 - [commands.md](commands.md): Which commands work by hand, which old command names still work, and where are the other commands?
 - [saved-variables.md](saved-variables.md): Where does each measurement go, and what does each variable in `variables.cfg` mean?
@@ -59,7 +77,7 @@ In this order, then on to [Getting started](#getting-started):
 - [accessibility.md](accessibility.md): What does the accessibility checklist for the interface, dialogs, console and display say?
 - [credits.md](credits.md): What is INDX built on, and who helped?
 
-## How it works
+## How It Works
 
 - [tool-change-checks.md](tool-change-checks.md): How do latch homing, the latch at rest, the seat check, frozen filament, the park check, the heater soft stop and the return over the infill work?
 - [z-reference.md](z-reference.md): How does INDX define Z: true contact, the trigger offset, the first-layer gap and the tool expansion profile?
@@ -68,7 +86,7 @@ In this order, then on to [Getting started](#getting-started):
 - [tip-forming.md](tip-forming.md): Why and how is the filament tip shaped before a park?
 - [machine-and-host.md](machine-and-host.md): How does INDX run long prints on a small host?
 
-## Designing and community
+## Designing and Community
 
 - [designing.md](designing.md): How do I design a dock, part cooling or a printer integration, and where are the CAD files?
 - [community.md](community.md): Where do I ask for help, and how do I contribute a printer integration?

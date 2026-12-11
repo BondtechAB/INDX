@@ -84,7 +84,7 @@ INDX's homing uses `SET_KINEMATIC_POSITION`, which Klipper only has with this se
 | `indx_macros_only*.cfg` | INDX Macros: `M104` and `M109` with INDX's heat rules. |
 | `ext/*.cfg` | The installed extensions. |
 
-The files are included with wildcards, so a file that is not linked (the full install's on INDX Macros, or the other way round) is simply not there. The full install's modules need no section in printer.cfg; to change one of their options, add the section under the same name and Klipper merges the two ([Installing](../README.md#installing)).
+The files are included with wildcards, so a file that is not linked (the full install's on INDX Macros, or the other way round) is simply not there. The full install's modules need no section in printer.cfg; to change one of their options, add the section under the same name and Klipper merges the two ([What the Installer Does](../README.md#what-the-installer-does)).
 
 ## The INDX Board
 

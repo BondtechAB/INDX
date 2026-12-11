@@ -1,25 +1,47 @@
 # INDX Suite (Beta)
 
-INDX Suite is Bondtech's tool changer software for Kalico and Klipper: the INDX macros, the INDX Suite interface, Klipper modules for latch homing, the clog watch and the support log, and a Moonraker component for updates and toolhead firmware. It comes as the full install (recommended) or as INDX Macros, the macros only: see [Full Install (Recommended) or INDX Macros](#full-install-recommended-or-indx-macros). This README is the documentation of INDX Suite, which is in beta. `PATCH_NOTES.md` lists what changed against the current public INDX release.
-
-INDX (INduction Dynamic eXtruder) is Bondtech's automatic tool changer for FDM printers. One Smart Head stays on the gantry and heats the nozzle of the tool it holds with an induction coil; the Thin Passive Tools wait in their docks, each with its own filament path and nozzle and no electronics. What INDX is and how a tool change goes: [docs/about-indx.md](docs/about-indx.md).
-
-![Line drawing of the INDX toolhead seen from the front left and a little below, with a tool seated in it; the tool is drawn in red, the head in the normal line colour, and the nozzle tip is at the bottom.](docs/img/head-and-tool-iso.svg)
-
-*The INDX head with a tool seated in it. The tool is the red part.*
+INDX Suite is Bondtech's tool changer software for Kalico and Klipper: the INDX macros, the INDX Suite interface, Klipper modules for latch homing, the clog watch and the support log, and a Moonraker component for updates and toolhead firmware. It comes as the full install (recommended) or as INDX Macros, the macros only ([Full Install (Recommended) or INDX Macros](#full-install-recommended-or-indx-macros)). This README is the documentation of INDX Suite, which is in beta. `PATCH_NOTES.md` lists what changed against the current public INDX release.
 
 ![The INDX Suite interface in its dark theme, on the Tools tab: the header with Connected, the status line "Connected. Homed. Head empty.", the tabs Tools, Setup, Print, Help and More; the At a Glance card, where Printer, Head and Calibration each show a green dot; Head: by hand folded; and the Tools card with a tile per dock, T0 to T3, each tool docked, named, with its color, a 0.4 mm nozzle, its material (PLA, PETG, PLA, TPU), the filament used so far, Tip clean, and the buttons Pick up, Seated, Load and Unload.](docs/img/page-hero.png)
 
-*The INDX Suite interface, which comes with the full install: the printer's state, the setup, the tools and the help in one place. Here a printer that is set up and idle, every tool in its dock. Example values, not from a printer.*
+*The INDX Suite interface, which comes with the full install: the printer's state, the setup, the tools and the help in one place. Here the printer is set up and idle, with every tool in its dock. Example values, not from a printer.*
+
+## Installing
+
+Before you start, read [Requirements](#requirements) (the full install needs Kalico) and [Full Install (Recommended) or INDX Macros](#full-install-recommended-or-indx-macros). The same install step by step, from opening a terminal on the printer, is in [docs/beta-install.md](docs/beta-install.md).
+
+On the printer (SSH):
+
+1. Clone the INDX repository (`BondtechAB/INDX` on GitHub, its `suite-beta` branch) into the folder `~/INDX-Suite`.
+2. Go into that folder.
+3. Run the installer: `./install.sh` for the full install, or `./install.sh --macros-only` for INDX Macros. Run one of the two, not both.
+
+```sh
+git clone -b suite-beta https://github.com/BondtechAB/INDX.git ~/INDX-Suite
+cd ~/INDX-Suite
+./install.sh
+```
+
+Then follow steps 4 to 6 of [docs/beta-install.md](docs/beta-install.md#4-printercfg): the include lines in `printer.cfg`, the restart and the setup. [examples/printer-indx.cfg](examples/printer-indx.cfg) collects every `printer.cfg` section INDX recommends (the extruder, saved variables, part fan, the full install's options and the hardware add-ons), with notes.
+
+What the installer sets up, and the sections only some hardware needs: [What the Installer Does](#what-the-installer-does).
+
+## Where to Start
 
 Known issues and normal behavior in this beta (frozen pickups, high hot taps, the return over the infill, memory on 1 GB hosts, macro reloads, clog warnings, scanner twist map and the service restart): [docs/beta-known-issues.md](docs/beta-known-issues.md).
 
-This documentation can contain errors and may not match your machine: see [About This Documentation](#about-this-documentation).
-
-**Where to start**
+This documentation can contain errors and may not match your machine. See [About This Documentation](#about-this-documentation).
 
 - New to INDX: what it is ([docs/about-indx.md](docs/about-indx.md)), the kits ([docs/kits.md](docs/kits.md)) and the printers it fits ([docs/supported-printers.md](docs/supported-printers.md)).
-- Building an INDX printer: in this order, [requirements](docs/requirements.md), [hardware installation](docs/hardware-install.md), [flashing the INDX board](docs/flashing.md) by hand, the board's sections of [printer.cfg](docs/printer-cfg.md) without the INDX include lines, the [first-startup checks](docs/first-startup.md#before-the-indx-software) that need no INDX command, then [installing the INDX software](#installing) (which adds the include lines), then `INDX_SETUP`, and the input shaper after the setup's first home. See [Building an INDX Printer](#building-an-indx-printer).
+- Building an INDX printer, in this order (see [Building an INDX Printer](#building-an-indx-printer)):
+    1. [requirements](docs/requirements.md)
+    2. [hardware installation](docs/hardware-install.md)
+    3. [flashing the INDX board](docs/flashing.md) by hand
+    4. the board's sections of [printer.cfg](docs/printer-cfg.md), without the INDX include lines
+    5. the [first-startup checks](docs/first-startup.md#before-the-indx-software) that need no INDX command
+    6. [installing the INDX software](#installing), which adds the include lines
+    7. `INDX_SETUP`
+    8. the input shaper, after the setup's first home
 - Install: see [Installing](#installing), or step by step in [docs/beta-install.md](docs/beta-install.md).
 - First setup: [Setup and Calibration](#setup-and-calibration), then `INDX_SETUP`.
 - Slicer setup: with the full install, the Print tab of the INDX Suite interface has the settings and the G-code to paste; with INDX Macros, the G-code is in [docs/using-indx.md](docs/using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer). See [Slicer Setup](#slicer-setup).
@@ -68,6 +90,12 @@ What the INDX Suite beta adds, one line for each feature with a link to its sect
 
 ## About INDX and the Kits
 
+INDX (INduction Dynamic eXtruder) is Bondtech's automatic tool changer for FDM printers. One Smart Head stays on the gantry and heats the nozzle of the tool it holds with an induction coil; the Thin Passive Tools wait in their docks, each with its own filament path and nozzle and no electronics. What INDX is and how a tool change goes: [docs/about-indx.md](docs/about-indx.md).
+
+![Line drawing of the INDX toolhead seen from the front left and a little below, with a tool seated in it; the tool is drawn in red, the head in the normal line colour, and the nozzle tip is at the bottom.](docs/img/head-and-tool-iso.svg)
+
+*The INDX head with a tool seated in it. The tool is the red part.*
+
 What INDX is, what comes in the Development Kit, which printers it fits and the values of every part. These describe the hardware; the rest of this README is the software that runs it.
 
 - [docs/about-indx.md](docs/about-indx.md): what INDX is, the Smart Head, the Thin Passive Tools and the steps of a tool change.
@@ -92,7 +120,7 @@ On RepRapFirmware: [docs/rrf.md](docs/rrf.md), which INDX Suite does not cover.
 
 ## Install and Upgrade
 
-The install, step by step: [docs/beta-install.md](docs/beta-install.md). The sections below are the reference.
+The install commands are in [Installing](#installing), and the install step by step in [docs/beta-install.md](docs/beta-install.md). The sections below are the reference.
 
 ### Requirements
 
@@ -115,7 +143,7 @@ Where a safety check needs the full install, INDX Macros takes the safe side ins
 
 | INDX Macros has | Only the full install has |
 |---|---|
-| setup steps and every calibration, with dialogs | the guided web page, at a glance, the troubleshooter |
+| setup steps and every calibration, with dialogs | the guided INDX Suite interface, at a glance, the troubleshooter |
 | T-commands for the docks in indx.cfg (T0 to T3; add one per extra dock) | T-commands that follow the docks added from the interface |
 | `INDX_PRINT_CHECK`: tools against the materials and nozzle sizes the slicer passes | preflight from the file's metadata, Spoolman remaining filament |
 | notifications on the display, the console and Mobileraker | the interface's bell, Moonraker's notifier (Telegram, Discord, ntfy...) |
@@ -129,19 +157,9 @@ Where a safety check needs the full install, INDX Macros takes the safe side ins
 | | nozzle camera XY (its image processing runs in the interface) |
 | | toolhead firmware updates and one-press repairs from the interface |
 
-### Installing
+### What the Installer Does
 
-On the printer (SSH), clone the INDX repository (`BondtechAB/INDX` on GitHub, its `suite-beta` branch) into the folder `~/INDX-Suite` and run the installer, `./install.sh` for the full install or, instead, `./install.sh --macros-only` for INDX Macros (one of the two, not both):
-
-```sh
-git clone -b suite-beta https://github.com/BondtechAB/INDX.git ~/INDX-Suite
-cd ~/INDX-Suite
-./install.sh
-```
-
-Then follow steps 4 to 6 of [docs/beta-install.md](docs/beta-install.md#4-printercfg): the include lines in `printer.cfg`, the restart and the setup. That guide has the same install step by step, from opening a terminal on the printer. [examples/printer-indx.cfg](examples/printer-indx.cfg) collects every `printer.cfg` section INDX recommends (the extruder, saved variables, part fan, the full install's options and the hardware add-ons), with notes.
-
-The installer also adds `[update_manager indx]` to moonraker.conf (and `[indx]` with the full install), following the branch that is checked out, so Moonraker's update manager keeps it current. Your own `indx.cfg` is copied from the template only when there is none; an existing one is brought up to the template (see [Upgrading from INDX main](docs/upgrading.md#upgrading-from-indx-main)). `--macros-only` links the core macros and the KlipperScreen menu, with `indx_macros_only.cfg` in place of the full install's files, and no Klipper module or Moonraker component. It removes those links when an earlier full install made them (then also remove their sections from `printer.cfg` and `[indx]` from moonraker.conf). Run the installer again after an update: a new macro file needs its link. To move to the full install later, run `./install.sh`.
+The installer also adds `[update_manager indx]` to moonraker.conf (and `[indx]` with the full install), following the branch that is checked out, so Moonraker's update manager keeps it current. Your own `indx.cfg` is copied from the template only when there is none; an existing one is brought up to the template (see [Upgrading from INDX main](docs/upgrading.md#upgrading-from-indx-main)). `--macros-only` links the core macros and the KlipperScreen menu, with `indx_macros_only.cfg` in place of the full install's files, and no Klipper module or Moonraker component. It removes those links when an earlier full install made them (then also remove their sections from `printer.cfg` and `[indx]` from moonraker.conf). Run the installer again after an update, because a new macro file needs its link. To move to the full install later, run `./install.sh`.
 
 With the full install, `indx_includes.cfg` also loads the INDX modules (`indx_suite.cfg`: `[indx_api]`, `[indx_clog]`, `[indx_preflight]`, `[tmc_sg_log]`, `[indx_heat_watch]`) and the macros that need them (`indx_suite_*.cfg`), so `printer.cfg` needs no section for them.
 
@@ -153,13 +171,20 @@ Only where the hardware fits, with the full install: `[xy_dual_stall]` (sensorle
 
 ### Upgrading From INDX main
 
-Six steps: run `install.sh`, replace the old INDX includes in printer.cfg with the two include lines in [step 4 of the install guide](docs/beta-install.md#4-printercfg), check your RESUME, CANCEL_PRINT and PAUSE, remember that old command names keep working, move a non-zero T0 Z offset with `INDX_REF_Z_ZERO`, and run `INDX_SETUP`.
+Six steps:
+
+1. Run `install.sh`.
+2. Replace the old INDX includes in printer.cfg with the two include lines in [step 4 of the install guide](docs/beta-install.md#4-printercfg).
+3. Check your RESUME, CANCEL_PRINT and PAUSE.
+4. Remember that old command names keep working.
+5. Move a non-zero T0 Z offset with `INDX_REF_Z_ZERO`.
+6. Run `INDX_SETUP`.
 
 The steps, [What the Installer Does to indx.cfg](docs/upgrading.md#what-the-installer-does-to-indxcfg) and [Your PAUSE, RESUME and CANCEL_PRINT Macros](docs/upgrading.md#your-pause-resume-and-cancel_print-macros) are in [docs/upgrading.md](docs/upgrading.md).
 
 ### Files to Include
 
-See [Installing](#installing). `indx.cfg` is yours and never updated; everything else updates with INDX.
+See [Installing](#installing) and [What the Installer Does](#what-the-installer-does). `indx.cfg` is yours and never updated; everything else updates with INDX.
 
 ## Essential, Plus and Pro
 
@@ -169,13 +194,18 @@ See [Installing](#installing). `indx.cfg` is yours and never updated; everything
 | **Plus** | Essential plus the INDX eddy current scanner | fast scanner meshes, a contactless first approach before the Z home ([docs/scanner.md](docs/scanner.md)) |
 | **Pro** | Plus plus a nozzle camera | XY offsets on the camera, tip inspection |
 
-Essential is complete on its own: everything in [Setup and calibration](#setup-and-calibration) to [PRIME_CLEAN](#prime_clean) works with the load cell alone.
+Essential is complete on its own: everything in [Setup and Calibration](#setup-and-calibration) to [PRIME_CLEAN](#prime_clean) works with the load cell alone.
 
 **Add-on, any tier: inductive XY sensor.** A fixed inductive sensor measures every tool's XY offset automatically ([docs/tool-align.md](docs/tool-align.md)).
 
 ## Setup and Calibration
 
-Run `INDX_SETUP`. It shows what is done, what is next and why. Its Start button runs the guide: the steps follow one another by themselves, and a result that passes its checks is saved. The guide stops only where a hand is needed (slide the head onto a tool, push the filament in: a button or 3 taps on the nozzle), where a check failed (Save anyway, Measure again, Discard), at a `SAVE_CONFIG` restart (see [After a SAVE_CONFIG restart](docs/setup-streamline.md#after-a-save_config-restart)) and at the choices only you can make (the latch direction, and the plan after the last dock: part cooling, ooze stoppers, XY method and filament, in one dialog).
+Run `INDX_SETUP`. It shows what is done, what is next and why. Its Start button runs the guide: the steps follow one another by themselves, and a result that passes its checks is saved. The guide stops only:
+
+- where a hand is needed (slide the head onto a tool, push the filament in: a button or 3 taps on the nozzle)
+- where a check failed (Save anyway, Measure again, Discard)
+- at a `SAVE_CONFIG` restart (see [After a SAVE_CONFIG restart](docs/setup-streamline.md#after-a-save_config-restart))
+- at the choices only you can make (the latch direction, and the plan after the last dock: part cooling, ooze stoppers, XY method and filament, in one dialog)
 
 In the INDX Suite interface (full install) the Setup tab is the same guide. Before the setup starts it shows how long it takes and what to prepare:
 
@@ -185,7 +215,7 @@ In the INDX Suite interface (full install) the Setup tab is the same guide. Befo
 
 `INDX_STATUS` prints the whole picture; `INDX_STATUS DETAIL=1` adds the tool offsets. Every step also runs on its own from the console, in any order, with its own dialogs, without running on to the next. Each checks what it needs before anything moves.
 
-INDX notes which release the setup was made with; when a release changes what a setup has to contain, INDX says so at the start, in `INDX_STATUS` and at the print start, and asks you to run the setup steps again. Confirm with `INDX_SETUP_REDONE` when that is done. Nothing is refused or erased meanwhile.
+INDX notes which release the setup was made with. When a release changes what a setup has to contain, INDX says so at the start, in `INDX_STATUS` and at the print start, and asks you to run the setup steps again. Confirm with `INDX_SETUP_REDONE` when that is done. Nothing is refused or erased meanwhile.
 
 ### Where You Can Do It
 
@@ -298,7 +328,7 @@ More on docks, in [docs/docks.md](docs/docks.md): the X spacing rules, ooze stop
 | `DISCARD=1` | Drops it. |
 | `BAKE=1` | Moves the saved trim into `[load_cell_probe] z_offset` (then `SAVE_CONFIG`). Refuses while a change waits for Save. |
 
-The print start re-zero (`zero_z_shift`) is never touched; `Z_OFFSET_APPLY_PROBE` leaves the re-zero shift out by itself. A live babystep counts as trim: it is folded in and announced on Save instead of being saved silently at the next tool change. A trim over 1 mm is refused: check `z_offset` and the trigger offset instead.
+The print start re-zero (`zero_z_shift`) is never touched; `Z_OFFSET_APPLY_PROBE` leaves the re-zero shift out by itself. A live babystep counts as trim. It is folded in and announced on Save instead of being saved silently at the next tool change. A trim over 1 mm is refused. Check `z_offset` and the trigger offset instead.
 
 ### By Hand and Recovery
 
@@ -310,7 +340,13 @@ The old names still work. The table of old and new names is in [Renamed Commands
 
 ### Nozzle Camera (Add-On)
 
-The route goes up, out to Y5, along X and straight in; Z never goes below the bed + 0.2 mm, and a camera inside the dock row must be at least 36 mm from every dock in X. The reference is always taken with the reference tool. The first time, `INDX_XY_LOCATE WHAT=cam` finds the camera: it raises Z, lets you raise it further if your camera stands higher than the nozzle, turns X and Y off while you hold the nozzle over the camera, and brings the tool back over it at the height you held it at. INDX never lowers it there by itself: you bring the nozzle into focus with the dialog's Z buttons. <!-- EL-SET-055 --> Stand the camera well away from the Z homing spot, and take it off the bed when you are done: INDX notes it as on the bed from the camera step until `INDX_CAM_OFF_BED`, and a Z home or Z tap that would come down within 40 mm of it stops first ([Camera On The Bed?](docs/troubleshooting.md#camera-on-the-bed)). <!-- EL-CAL-023 --> The interface finds the nozzle center itself and computes the offset; from the console use `INDX_CAM_GOTO TOOL=n`, `INDX_CAM_NUDGE`, `INDX_CAM_SET_REF` and `INDX_CAM_SAVE_TOOL`.
+The route goes up, out to Y5, along X and straight in; Z never goes below the bed + 0.2 mm, and a camera inside the dock row must be at least 36 mm from every dock in X. The reference is always taken with the reference tool. The first time, `INDX_XY_LOCATE WHAT=cam` finds the camera:
+
+1. It raises Z, and lets you raise it further if your camera stands higher than the nozzle.
+2. It turns X and Y off while you hold the nozzle over the camera.
+3. It brings the tool back over the camera at the height you held it at. INDX never lowers it there by itself: you bring the nozzle into focus with the dialog's Z buttons. <!-- EL-SET-055 -->
+
+Stand the camera well away from the Z homing spot, and take it off the bed when you are done: INDX notes it as on the bed from the camera step until `INDX_CAM_OFF_BED`, and a Z home or Z tap that would come down within 40 mm of it stops first ([Camera On The Bed?](docs/troubleshooting.md#camera-on-the-bed)). <!-- EL-CAL-023 --> The interface finds the nozzle center itself and computes the offset; from the console use `INDX_CAM_GOTO TOOL=n`, `INDX_CAM_NUDGE`, `INDX_CAM_SET_REF` and `INDX_CAM_SAVE_TOOL`.
 
 ### Nozzle Temperature
 
@@ -364,7 +400,7 @@ Every loading pickup (`INDX_LOAD`, `INDX_LOAD_ALL`, `LOAD_FILAMENT`, `INDX_COLD_
 
 A tool with cold filament in its nozzle can stop the lock short of the release: `INDX > lock: the filament met its plug at <mm> mm ...: frozen, the latch stays short of the release until the first heated prime`.
 
-**Rule: Z probing only with a fully locked tool.** G28 Z, `TOOL_Z_MEASURE`, `CAL_Z`, the calibrations and taps you run by hand all check it first. A tool short of the release stops there with a dialog: `T<n> is not fully locked`. Nothing is heated or pushed by itself: **Unfreeze T<n> now** runs `INDX_TIP_SHAPE TOOL=<n>` (heat over its purge lane slot, push until the latch is past the release, shape the tip). Then run the step again.
+**Rule: Z probing only with a fully locked tool.** G28 Z, `TOOL_Z_MEASURE`, `CAL_Z`, the calibrations and taps you run by hand all check it first. A tool short of the release stops there with a dialog: `T<n> is not fully locked`. Nothing is heated or pushed by itself. **Unfreeze T<n> now** runs `INDX_TIP_SHAPE TOOL=<n>` (heat over its purge lane slot, push until the latch is past the release, shape the tip). Then run the step again.
 
 Why a lock stops short and how it clears: [Why a Lock Stops Short](docs/tool-change-checks.md#why-a-lock-stops-short) and [Unfreezing at the Print Start](docs/tool-change-checks.md#unfreezing-at-the-print-start). What G28 does with a frozen reference tool: [G28 with a Frozen Reference Tool](docs/troubleshooting.md#g28-with-a-frozen-reference-tool). Shaping the tip so the next pickup is not frozen: [Tip Shaping](docs/tip-forming.md#tip-shaping).
 
@@ -375,7 +411,7 @@ A pickup, park or tool change on a printer that is not homed (`T<n>`, `CHANGE_TO
 
 ### Homing Seat Check (`home_check_seat`)
 
-Homing Z with an empty head drives the head into the bed, so before G28 Z probes INDX makes sure the recorded tool really is on the head. A tool change or park with Z not homed makes the same check before any dock ([A Tool Change Before Homing](#a-tool-change-before-homing)).
+Homing Z with an empty head drives the head into the bed, so before G28 Z probes INDX makes sure the recorded tool is on the head. A tool change or park with Z not homed makes the same check before any dock ([A Tool Change Before Homing](#a-tool-change-before-homing)).
 
 | Setting | What happens |
 |---|---|
@@ -458,7 +494,7 @@ PRIME_GRID TOOLS={tools} FIRST={tool} TEMP={nozzle}
 
 ### Slicer Setup
 
-**Slicer setup** (PrusaSlicer, OrcaSlicer): the Print tab of the INDX Suite interface has every setting and the start, tool change and end G-code to paste, with this printer's tool count, bed and tools filled in (full install). Its content lives in one file, `web/js/slicer-content.js`: change slicer advice there. The same G-code, for INDX Macros and for reference: [The G-Code for PrusaSlicer and OrcaSlicer](docs/using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer).
+For PrusaSlicer and OrcaSlicer, the Print tab of the INDX Suite interface has every setting and the start, tool change and end G-code to paste, with this printer's tool count, bed and tools filled in (full install). Its content is in one file, `web/js/slicer-content.js`. Change slicer advice there. The same G-code, for INDX Macros and for reference: [The G-Code for PrusaSlicer and OrcaSlicer](docs/using-indx.md#the-g-code-for-prusaslicer-and-orcaslicer).
 
 ### Setting Up the Print Start for Your Printer
 
@@ -534,7 +570,7 @@ The prime bucket, the first INDX extension, is an example purge station on the d
 
 ### Soak the Bed Before Homing
 
-Home Z only once the bed has soaked at print temperature. <!-- EL-DOC-005 --> A heated bed keeps growing for minutes after the heater reports it at temperature: the plate, the sheet and the frame warm up more slowly than the heater sensor. Homed then, Z is off by what the bed still grows: every tool's Z check after priming reads high by that much, a dirty-tip threshold can no longer tell residue from growth, and the first layer drifts during the print. INDX does not correct for it in software: soak instead.
+Home Z only once the bed has soaked at print temperature. <!-- EL-DOC-005 --> A heated bed keeps growing for minutes after the heater reports it at temperature: the plate, the sheet and the frame warm up more slowly than the heater sensor. Homed then, Z is off by what the bed still grows: every tool's Z check after priming reads high by that much, a dirty-tip threshold can no longer tell residue from growth, and the first layer drifts during the print. INDX does not correct for it in software. Soak instead.
 
 #### How Long to Soak
 
@@ -560,7 +596,7 @@ Before anything heats, INDX compares the filament each slicer tool needs with wh
 
 ## Loading Filament
 
-Load by detection: `INDX_LOAD_ALL` for one tool or several (recommended), or `INDX_LOAD TOOL=<n>` (material buttons) or INDX's `LOAD_FILAMENT` for one at a time. Not a fixed feed length (for example "feed 40 mm"): it depends on how far the filament was pushed in by hand, and a few millimetres short leaves the nozzle starved. It then heats, taps and checks like a full nozzle but extrudes little or nothing. `PRIME_CLEAN`'s flow check catches that at print start and feeds more; loading by detection avoids it.
+Load by detection: `INDX_LOAD_ALL` for one tool or several (recommended), or `INDX_LOAD TOOL=<n>` (material buttons) or INDX's `LOAD_FILAMENT` for one at a time. Do not load by a fixed feed length (for example "feed 40 mm"). The length needed depends on how far the filament was pushed in by hand, and a few millimetres short leaves the nozzle starved. It then heats, taps and checks like a full nozzle but extrudes little or nothing. `PRIME_CLEAN`'s flow check catches that at print start and feeds more; loading by detection avoids it.
 
 ### Several Tools at Once
 
@@ -575,7 +611,7 @@ INDX_LOAD_ALL [TOOLS=1,2,3 TYPE=PLA | TYPES=PLA,PETG,PLA] [COLORS=ffffff,000000,
 
 *Load Several Tools after T1 and T3 were unloaded for new spools. Example values.*
 
-The other tools load first and the reference tool last, so it ends on the head. For each tool INDX picks it up, goes to the spot in front of that tool's own dock (or a purge station's load spot), heats, feeds until the filament reaches the melt zone, primes and shapes the tip. Each tool leaves its own blob in front of its own dock: remove them before the next print (see [Where the Load Purges](docs/using-indx.md#where-the-load-purges)). With the filament already in its gears, the pickup may lock short of the release (frozen, see [Frozen filament and probing](#frozen-filament-and-probing)): that is expected, and the heated feed carries the latch past. The misload check stays on: a pickup whose lock also falls short of its force target still stops in the dock (see [Misload](#misload-full-install)).
+The other tools load first and the reference tool last, so it ends on the head. For each tool INDX picks it up, goes to the spot in front of that tool's own dock (or a purge station's load spot), heats, feeds until the filament reaches the melt zone, primes and shapes the tip. Each tool leaves its own blob in front of its own dock: remove them before the next print (see [Where the Load Purges](docs/using-indx.md#where-the-load-purges)). With the filament already in its gears, the pickup may lock short of the release (frozen, see [Frozen Filament and Probing](#frozen-filament-and-probing)): that is expected, and the heated feed carries the latch past. The misload check stays on: a pickup whose lock also falls short of its force target still stops in the dock (see [Misload](#misload-full-install)).
 
 The setup's filament step does the same: after the material for each tool, it asks you to push the filament into every tool, and offers one at a time instead.
 
@@ -589,7 +625,7 @@ LOAD_FILAMENT TOOL=<n> TEMP=<load temperature>
 2. Push the filament in by hand until it stops at the extruder gears, if it is not in yet (filament pushed in to the gears in the dock is fine).
 3. Press Load, or run `LOAD_FILAMENT` with the tool already on the head.
 
-The load heats and feeds until the thermal model sees the filament arrive in the melt zone (the heater suddenly needs more power to melt it); the console reports how far it fed. It then primes 5 mm (`LOAD_FILAMENT` `prime_length`; the firmware's own loop feeds some more while it stops), shapes the tip and retracts the filament (`INDX_TIP_SHAPE`, 10 mm by default), so the tool is not frozen at its next cold pickup (see [Frozen filament and probing](#frozen-filament-and-probing)). The next prime refills it.
+The load heats and feeds until the thermal model sees the filament arrive in the melt zone (the heater suddenly needs more power to melt it); the console reports how far it fed. It then primes 5 mm (`LOAD_FILAMENT` `prime_length`; the firmware's own loop feeds some more while it stops), shapes the tip and retracts the filament (`INDX_TIP_SHAPE`, 10 mm by default), so the tool is not frozen at its next cold pickup (see [Frozen Filament and Probing](#frozen-filament-and-probing)). The next prime refills it.
 
 A load is for an empty tool: when the tool has a material recorded, `INDX_LOAD` asks first (Unload first, or Load anyway) and `LOAD_FILAMENT` refuses unless `RELOAD=1`. With the full install `INDX_STOP` ends a load that is running. Both are in [Loading Filament](docs/using-indx.md#loading-filament).
 
@@ -597,7 +633,7 @@ A load is for an empty tool: when the tool has a material recorded, `INDX_LOAD` 
 
 ## Hot Cleaning and Nozzle Taps
 
-**Nozzle taps are an experimental feature.** They do not work reliably yet. Everything a tap does also has a button or a command ([Without tapping](#how-to-tap)): use those when a tap does not register, or instead of tapping.
+**Nozzle taps are an experimental feature.** They do not work reliably yet. Everything a tap does also has a button or a command ([Without tapping](#how-to-tap)). Use those when a tap does not register, or instead of tapping.
 
 `INDX_CLEAN_TOOL TOOL=<n>` brings one tool to the cleaning spot and heats it to 170 °C so you can clean the nozzle by hand with a brass brush; `INDX_CLEAN_DONE` turns the heater off. For every tool in one go:
 
@@ -621,7 +657,12 @@ Tap quickly and evenly, about 2 to 5 taps a second, short and firm (over 150 g),
 
 Every recognized pattern is acknowledged without a screen: the console and the printer display say what happens, and the head flashes once per tap on its front LEDs (`[neopixel indx]`; another `[neopixel]` or `[led]` name, or none, in `variable_led` of `_INDX_TAP_ACK`), else short beeps if the printer has an `M300` macro, else blips the part fan for 0.3 s. After 3 or 4 taps the part fan also starts at once for the cooldown.
 
-**Without tapping:** `INDX_CLEAN_NEXT` (same as 3 taps) and `INDX_CLEAN_DONE` (same as 4 taps); Next tool and Done in the INDX Suite interface (Tools tab, Upkeep, Hot cleaning), which also shows which tool is on and what to tap; on KlipperScreen, Hot cleaning (with Clean all tools in its tool list) and Clean: next tool; in the printer display menu, Clean all tools and Clean: next tool.
+**Without tapping:**
+
+- `INDX_CLEAN_NEXT` (same as 3 taps) and `INDX_CLEAN_DONE` (same as 4 taps).
+- Next tool and Done in the INDX Suite interface (Tools tab, Upkeep, Hot cleaning), which also shows which tool is on and what to tap.
+- On KlipperScreen, Hot cleaning (with Clean all tools in its tool list) and Clean: next tool.
+- In the printer display menu, Clean all tools and Clean: next tool.
 
 **When the taps are not watched**
 
@@ -696,7 +737,7 @@ INDX keeps its calibration results and state in Klipper's `variables.cfg` (`[sav
 
 ## Troubleshooting and the Support Log
 
-Stop messages and what to do for each, in the order a tool change meets them, are gathered in [docs/troubleshooting.md](docs/troubleshooting.md): [A Pickup Fails the Seat Check](docs/troubleshooting.md#a-pickup-fails-the-seat-check), [The Half-Seated Interlock](docs/troubleshooting.md#the-half-seated-interlock), [No Automatic Retry](docs/troubleshooting.md#no-automatic-retry), [A Tool Left Hanging on the Head](docs/troubleshooting.md#a-tool-left-hanging-on-the-head), [G28 with a Frozen Reference Tool](docs/troubleshooting.md#g28-with-a-frozen-reference-tool), [First Layer Too High After the Print Start](docs/troubleshooting.md#first-layer-too-high-after-the-print-start), [Re-Zero Shift Is Large](docs/troubleshooting.md#re-zero-shift-is-large) and [Cancel Does Not Stop the Print](docs/troubleshooting.md#cancel-does-not-stop-the-print).
+Stop messages and what to do for each, in the order a tool change meets them, are in [docs/troubleshooting.md](docs/troubleshooting.md): [A Pickup Fails the Seat Check](docs/troubleshooting.md#a-pickup-fails-the-seat-check), [The Half-Seated Interlock](docs/troubleshooting.md#the-half-seated-interlock), [No Automatic Retry](docs/troubleshooting.md#no-automatic-retry), [A Tool Left Hanging on the Head](docs/troubleshooting.md#a-tool-left-hanging-on-the-head), [G28 with a Frozen Reference Tool](docs/troubleshooting.md#g28-with-a-frozen-reference-tool), [First Layer Too High After the Print Start](docs/troubleshooting.md#first-layer-too-high-after-the-print-start), [Re-Zero Shift Is Large](docs/troubleshooting.md#re-zero-shift-is-large) and [Cancel Does Not Stop the Print](docs/troubleshooting.md#cancel-does-not-stop-the-print).
 
 For a message that may be normal in this beta, see [docs/beta-known-issues.md](docs/beta-known-issues.md).
 
