@@ -44,7 +44,7 @@
 #                    manager with spoolman_link: off), else None; None
 #                    without a spool) [EL-API-012]
 #   last_park        the last park check: tool, change_g, ok (against the limit
-#                    it used: min_change_g, or an ooze stopper dock's own,
+#                    it used: min_change_g, the same for every dock,
 #                    _INDX_PARK_CHECK last_limit_g); each park check also goes
 #                    to the support log as a "park" event (_INDX_PARK_LOG)
 #   last_pickup      the last checked pickup: tool, ok, seat_g, lock_g, lock_short,

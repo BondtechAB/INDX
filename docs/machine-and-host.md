@@ -46,8 +46,8 @@ The clearance line from above, with the docks in a row and a head on the line:
 
 A stuck reading is a shift of several tens of grams that stays for many tool changes and goes away later, for example after a restart. A spread measured within one session does not show it. <!-- EL-TC-073 --> It shows against a fresh empty head too (a seated tool weighs tens of grams more or less from session to session).
 
-- The fixed levels of the seat check, the park check, the latch moves and the taps leave hundreds of grams of room for it. The seat check's levels and the park check's floor carry a fixed 80 g for it (`lc_stick_seat_g` in `_INDX_CONSTANTS`), which `lc_stick_g` does not change.
-- Checks against a learned history (the park check of an ooze stopper dock and the wear trends) allow `lc_stick_g` (`indx.cfg`, 140 g; Settings, Machine, Load cell) on top of their measured spread. 140 g is the median of the 99th percentile shift measured at parks on 7 printers, beta 10 to 13 (70 to 341 g each). <!-- EL-TC-134 -->
+- The fixed levels of the seat check, the park check, the latch moves and the taps leave hundreds of grams of room for it. The loose level and G28's empty-head band carry a fixed 80 g for it (`lc_stick_seat_g` in `_INDX_CONSTANTS`), which `lc_stick_g` does not change.
+- The check against a learned history (the wear trends) allows `lc_stick_g` (`indx.cfg`, 140 g; Settings, Machine, Load cell) on top of their measured spread. 140 g is the median of the 99th percentile shift measured at parks on 7 printers, beta 10 to 13 (70 to 341 g each). <!-- EL-TC-134 -->
 - The support log measures it from readings the checks take anyway (no extra wait). A pickup record has the empty-head reading it weighed against (`empty_g`, against the load cell calibration; `relax_g` when it took its own, the shift from the last good park's). A park record has the empty head after the park (`empty_g`) and its shift from the one the same tool's pickup weighed against (`stick_g`, `stick_s` seconds apart).
 
 ### Tool Change Speed Modes

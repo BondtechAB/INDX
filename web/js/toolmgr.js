@@ -19,8 +19,8 @@
  *               back by every measurement and brought into any dock the
  *               tool goes to
  *   stopper     tN_ooze_stopper (INDX_DOCK_STOPPER): an ooze stopper in the
- *               dock, which stays with the dock; tN_park_g is its park
- *               check's record (the tool in it, its recent good parks)
+ *               dock, which stays with the dock (no park cooling; the park
+ *               check is the usual one)
  *   use         from the tool's record: g (filament), tc (tool changes),
  *               pk (pickups, failed ones too), fs (failed seats), fz (locks
  *               that met frozen filament), s (print seconds on the head),
@@ -53,7 +53,9 @@
   function kg(g) { return g >= 1000 ? (g / 1000).toFixed(2) + ' kg' : Math.round(g) + ' g'; }
   // a date kept as YYYYMMDD
   function day(d) { d = String(parseInt(d, 10) || ''); return d.length === 8 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : null; }
-  var LOCK = [['seat_g', 'seat'], ['lock_clamp_g', 'clamp'], ['lock_g', 'target'], ['pass_g', 'pass'], ['confirm_g', 'confirm'], ['close_peak_g', 'close peak']];
+  // pass and confirm decide nothing since the one floor (seat_floor_g): kept
+  // and logged only, so the cell says so [EL-TC-166]
+  var LOCK = [['seat_g', 'seat'], ['lock_clamp_g', 'clamp'], ['lock_g', 'target'], ['pass_g', 'logged only: pass'], ['confirm_g', 'confirm'], ['close_peak_g', 'close peak']];
   function lockName(k) { return LOCK.filter(function (l) { return l[0] === k; })[0][1]; }
   function toolCount() { return parseInt(INDX.macro('TOOL_POSITIONS').tool_count, 10) || 0; }
   function active() { var a = parseInt(INDX.sv().active_tool, 10); return isNaN(a) ? -1 : a; }
@@ -252,7 +254,7 @@
     dc.append(dk.x == null ? 'not set' : 'X ' + dk.x.toFixed(2) + ' Y ' + dk.y.toFixed(2));
     dc.appendChild(el('span', 'hint', dk.src));
     dc.appendChild(ws.stopper);
-    if (cu.stopper) dc.appendChild(el('span', 'hint', stopperState(v, i)));
+    if (cu.stopper) dc.appendChild(el('span', 'hint', stopperState()));
     // lock data (full install: INDX_CAL_LOCK): the live copy the tool
     // change macros read, the dates from the tool's record
     var vals = {};
@@ -311,15 +313,10 @@
     tb.appendChild(vr);
   }
 
-  // an ooze stopper dock's park check: learning (its good parks so far) or
-  // its own normal (the median of the recorded parks); the record belongs
-  // to the tool in the dock (tN_park_g, _INDX_PARK_CHECK)
-  function stopperState(v, i) {
-    var rec = v['t' + i + '_park_g'], name = v['t' + i + '_name'] || '';
-    var g = rec && typeof rec === 'object' && rec.n === name && Array.isArray(rec.g) ? rec.g.map(Number).filter(function (x) { return !isNaN(x); }) : [];
-    if (g.length < 10) return 'no park cooling; park check: ' + g.length + ' of 10 good parks recorded, the usual limit until then';
-    var s = g.slice().sort(function (a, b) { return a - b; }), m = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-    return 'no park cooling; park check: own normal, median ' + Math.round(m) + ' g of ' + g.length + ' parks';
+  // an ooze stopper dock: no park cooling, the usual park check (its own
+  // learned normal, tN_park_g, never moved the limit and is gone)
+  function stopperState() {
+    return 'no park cooling; the usual park check';
   }
 
   // a tool out of a dock (library or archive): what its record keeps
@@ -572,7 +569,7 @@
     docks();
     syncSave();   // the held-back note follows a print starting or ending
     var v = INDX.sv(), keys = [];
-    for (var i = 0; i < n; i++) ['name', 'nozzle', 'cht', 'offset_x', 'offset_y', 'offset_z', 'dock_x', 'dock_y', 'lock_g', 'pass_g', 'confirm_g', 'seat_g', 'lock_clamp_g', 'close_peak_g', 'seat_weak', 'ooze_stopper', 'park_g'].forEach(function (k) { keys.push(v['t' + i + '_' + k]); });
+    for (var i = 0; i < n; i++) ['name', 'nozzle', 'cht', 'offset_x', 'offset_y', 'offset_z', 'dock_x', 'dock_y', 'lock_g', 'pass_g', 'confirm_g', 'seat_g', 'lock_clamp_g', 'close_peak_g', 'seat_weak', 'ooze_stopper'].forEach(function (k) { keys.push(v['t' + i + '_' + k]); });
     var tp = INDX.macro('TOOL_POSITIONS');
     var s = JSON.stringify([n, TE.signature(TE.ctx()), keys, v.indx_tools_db, v.indx_archive, v.indx_cal, v.indx_src, v.ref_tool, v.active_tool, tp.no_heat_tools, tp.tools, INDX.macro('_INDX_FIL_USE').picks]);
     if (s === sig) return;

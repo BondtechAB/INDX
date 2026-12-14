@@ -668,7 +668,7 @@ EOF
   cat <<EOF
 After an INDX update, run install.sh --macros-only again.
 INDX Macros runs without the clog watch, frozen filament detection at the
-lock, latch homing, the heater soft stop, the pickup position check, the
+lock, latch homing, the heater soft stop, the
 add-ons and the INDX Suite interface, and their macros are not there; the console says
 so at every start. The full install: run install.sh without --macros-only.
 Then restart Klipper.

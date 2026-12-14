@@ -82,7 +82,7 @@ In this order, then on to [Getting Started](#getting-started):
 - [tool-change-checks.md](tool-change-checks.md): How do latch homing, the latch at rest, the seat check, frozen filament, the park check, the heater soft stop and the return over the infill work?
 - [z-reference.md](z-reference.md): How does INDX define Z: true contact, the trigger offset, the first-layer gap and the tool expansion profile?
 - [park-cool.md](park-cool.md): How does the part fan cool a parked tool's nozzle?
-- [pickup-position.md](pickup-position.md): How does INDX notice lost X or Y steps at a pickup?
+- [pickup-position.md](pickup-position.md): Where did the pickup position check go?
 - [tip-forming.md](tip-forming.md): Why and how is the filament tip shaped before a park?
 - [machine-and-host.md](machine-and-host.md): How does INDX run long prints on a small host?
 

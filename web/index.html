@@ -1126,7 +1126,7 @@
     <progress id="prog-bar" class="prog-bar" aria-labelledby="prog-now"></progress>
     <p id="prog-time" class="hint prog-time"></p>
     <h3 class="prog-log-h" id="prog-log-h">What It Is Doing</h3>
-    <ol id="prog-log" class="prog-log" aria-labelledby="prog-log-h" aria-live="polite" aria-relevant="additions text"></ol>
+    <ol id="prog-log" class="prog-log" data-empty="Waiting for the first message…" aria-labelledby="prog-log-h" aria-live="polite" aria-relevant="additions text"></ol>
     <div id="prog-err" class="prog-err" role="alert"></div>
     <div class="prompt-buttons prog-buttons">
       <button type="button" id="prog-retry" class="primary" hidden></button>
@@ -1151,6 +1151,7 @@
 <script src="js/headconfirm.js"></script>
 <script src="js/prereq.js"></script>
 <script src="js/connstate.js"></script>
+<script src="js/progtext.js"></script>
 <script src="js/extrot.js"></script>
 <script src="js/app.js"></script>
 <script src="js/scanner.js"></script>

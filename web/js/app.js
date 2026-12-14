@@ -1671,11 +1671,15 @@
     var st = prog.state, name = prog.step || prog.label;
     setText('prompt-title', st === 'error' ? 'Stopped: ' + name : st === 'done' ? (prog.lost ? 'Ended: ' : 'Done: ') + name : name);
     // prog.lost: the connection dropped while it ran; the printer carried on
-    setText('prog-now', st === 'error' ? 'It stopped with an error. What it did is listed below.'
+    var PT = window.IndxProgText;
+    setText('prog-now', st === 'error' ? PT.errorNow(prog.lines.length)
       : st === 'done' ? (prog.lost ? 'It is no longer running. The connection dropped while it ran: the Setup tab and the Console tab show how it ended.' : 'Finished.')
       : prog.lost && !mr.connected ? 'Connection to the printer lost. The printer carries on by itself; the interface reconnects and follows it again.'
       : st === 'ending' ? 'Finishing…' : prog.lines.length ? 'Running. The latest steps are below.' : 'Starting…');
     setText('prog-log-h', st === 'error' || st === 'done' ? 'What it did' : 'What it is doing');
+    // what the step list says while it is empty: no longer waiting once the
+    // routine has ended (js/progtext.js) [EL-UI-050]
+    $('prog-log').setAttribute('data-empty', PT.emptyLog(st, prog.lost));
     var bar = $('prog-bar');
     bar.hidden = st === 'error' || st === 'done';
     // a real count from the macro ("tool 2 of 4"), never a made-up percentage

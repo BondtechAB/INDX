@@ -26,14 +26,15 @@ SET.forEach(function (g) { g.items.forEach(function (it) { ROWS[it.m + '.' + it.
 // ---- the data ----
 // 75 rows at the regroup, and four added since: the homing question's saved
 // choice [EL-HOM-039], the homing order and the move off the stops [EL-HOM-041]
-// [EL-HOM-043], single tool [EL-SET-095]
-test('11 groups in the decided order, 79 rows, each key once', function () {
+// [EL-HOM-043], single tool [EL-SET-095], the seat check's floor [EL-TC-166]
+test('11 groups in the decided order, 80 rows, each key once', function () {
   assert.deepStrictEqual(SET.map(function (g) { return g.group; }), ['Purge lane and print start', 'Park cooling', 'Part cooling fan', 'Docks and tool change', 'Latch at rest',
     'Filament and spools', 'Safety watches', 'Homing and Z', 'Load cell', 'Console and extras', 'Hardware connections']);
   var n = 0;
   SET.forEach(function (g) { n += g.items.length; });
-  assert.strictEqual(n, 79);
-  assert.strictEqual(Object.keys(ROWS).length, 79);
+  assert.strictEqual(n, 80);
+  assert.strictEqual(Object.keys(ROWS).length, 80);
+  assert.ok(ROWS['TOOL_POSITIONS.seat_floor_g']);
   assert.ok(ROWS['_INDX_HOME_OWNER.allow_print']);
   assert.ok(ROWS['_INDX_HOME_AXIS.order'] && ROWS['_INDX_HOME_AXIS.premove']);
 });

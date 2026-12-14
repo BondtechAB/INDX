@@ -148,7 +148,7 @@ Where a safety check needs the full install, INDX Macros takes the safe side ins
 | `INDX_PRINT_CHECK`: tools against the materials and nozzle sizes the slicer passes | preflight from the file's metadata, Spoolman remaining filament |
 | notifications on the display, the console and Mobileraker | the interface's bell, Moonraker's notifier (Telegram, Discord, ntfy...) |
 | load cell refinement (you type the result into printer.cfg) | applying it with one press, the calibration with a known weight (`INDX_CAL_LOADCELL_WEIGHT`) |
-| a fixed latch lock; a tool with filament is pushed past the release, hot, before it probes | latch homing, the force lock with frozen filament detection, `INDX_CAL_LATCH`, `INDX_CAL_LOCK`, `INDX_TIP_GAP`, the misload check, the pickup position check |
+| a fixed latch lock; a tool with filament is pushed past the release, hot, before it probes | latch homing, the force lock with frozen filament detection, `INDX_CAL_LATCH`, `INDX_CAL_LOCK`, `INDX_TIP_GAP`, the misload check |
 | Klipper's own heater check (it shuts Klipper down on a heater fault) | the heater soft stop (pauses the print first) |
 | the setup asks once where your PAUSE parks | the PAUSE park guard at every PAUSE |
 | | clog watch and `INDX_CLOG_TEST`, nozzle taps, the support log and the feedback questions, wear trends, tool change timings, faster tool changes, errors printed once, the return over the infill after a tool change, skipping a running soak, the extras |
@@ -427,10 +427,6 @@ Homing Z with an empty head drives the head into the bed, so before G28 Z probes
 ### Park Cooling
 
 The part fan blows on a parked tool's nozzle so it stops oozing in its dock. It is on by default. More detail: [docs/park-cool.md](docs/park-cool.md).
-
-### Pickup Position Check (Full Install)
-
-Every sensed pickup checks where the clamp starts against that dock's recent pickups and how far an X/Y home moves the head. A pickup that reads off is parked and picked up once more; when the second one is off too, INDX stops before the head moves on, since X or Y may have lost steps. More detail: [docs/pickup-position.md](docs/pickup-position.md).
 
 ### Park Check
 

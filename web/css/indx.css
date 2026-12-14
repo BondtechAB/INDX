@@ -1078,7 +1078,8 @@ button.dash-row:hover, button.dash-row:focus-visible { border-color: var(--prima
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.85rem; min-height: 2.5rem; }
 .prog-log li { padding: 0.1rem 0; overflow-wrap: anywhere; }
 .prog-log li:last-child { font-weight: 700; }
-.prog-log:empty::before { content: "Waiting for the first message…"; color: var(--muted); }
+/* its words from data-empty (js/progtext.js): waiting, or that none came [EL-UI-050] */
+.prog-log:empty::before { content: attr(data-empty); color: var(--muted); }
 .prog-err:empty { display: none; }
 .prog-err { border: 2px solid var(--stop); border-radius: 6px; padding: 0.6rem 0.75rem; margin: 0.75rem 0; font-weight: 600; overflow-wrap: anywhere; }
 .prompt-list { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; font-variant-numeric: tabular-nums; }

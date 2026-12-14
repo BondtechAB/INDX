@@ -158,8 +158,8 @@ def clamp_onset(samples, start_time, lc_sign, onset_g, consec=3, f0=None):
     from START_TIME on, that are more than ONSET_G grams past the force
     before the move (the mean of the last 10 samples before START_TIME, else
     F0), in the LC_SIGN direction (0: either). SAMPLES: (print time, force g,
-    ...). Returns (print time, f0) or None. The pickup position check
-    (indx_pickup_pos.py) compares this per dock."""
+    ...). Returns (print time, f0) or None. The seat check logs it (ONSET),
+    nothing judges it [EL-TC-167]."""
     before = [sm[1] for sm in samples if sm[0] < start_time][-10:]
     if before:
         f0 = sum(before) / len(before)
@@ -188,8 +188,8 @@ class TmcSgLog:
         self.printer = config.get_printer()
         self.stepper_name = config.get("stepper", "extruder")
         self.result = {}
-        # ONSET_G= on SG_HOME_E: where the clamp started (the pickup position
-        # check, indx_pickup_pos.py); onset_seq counts the moves that asked
+        # ONSET_G= on SG_HOME_E: where the clamp started (logged by the seat
+        # check); onset_seq counts the moves that asked
         self.onset = {"onset_seq": 0, "onset_mm": None, "onset_g": None}
         # Trigger sync on the stepper's MCU, so SG_HOME_E can stop the motor
         # inside the MCU (as an endstop does) instead of letting the queued
@@ -220,7 +220,8 @@ class TmcSgLog:
             logging.exception("tmc_sg_log: MCU latch stop setup")
             self._lc_mcu_init_error = "setup failed: %s" % e
         self.printer.register_event_handler("klippy:connect", self._connect)
-        # The pickup position check (lost X/Y steps) comes with the full install
+        # What is left of the pickup position check: an [indx_pickup_pos]
+        # section still loads, its old saved histories go once [EL-TC-167]
         try:
             self.printer.load_object(config, "indx_pickup_pos")
         except Exception:

@@ -1500,13 +1500,16 @@ class IndxClog:
         except Exception:
             logging.exception("INDX: Z home watch (move end)")
 
-    def _race_history_add(self, tool, ok, short):
+    def _race_history_add(self, tool, ok, short, seat_low=0):
         """[EL-TC-151] One letter per checked pickup in race_history, the
         tool's last RACE_HISTORY_N: o seated, s seated after a short lock, f
         not seated. Only a pickup with the seat check gets here (race
         pickups have none). Held in memory and saved with the next save
         that writes anyway (save_later): no write of its own in a pickup.
-        Fixed size: RACE_HISTORY_N letters per tool."""
+        Fixed size: RACE_HISTORY_N letters per tool. seat_low: the seat
+        after the lock read under the old "did not seat" level
+        (home_min_force_g): recorded f as before the one floor, so the race
+        guard's warning keeps its meaning [EL-TC-169]."""
         sv = getattr(self, "save_vars", None)
         if tool < 0 or tool >= RACE_HISTORY_TOOLS or sv is None:
             return
@@ -1515,13 +1518,13 @@ class IndxClog:
             return
         old = sv.allVariables.get("race_history")
         hist = dict(old) if isinstance(old, dict) else {}
-        code = "f" if not ok else ("s" if short else "o")
+        code = "f" if (not ok or seat_low) else ("s" if short else "o")
         hist[str(tool)] = (str(hist.get(str(tool), "")) + code)[-RACE_HISTORY_N:]
         try:
             tf.save_later("race_history", hist)
             # [EL-TC-160] the tool on the head at the heater model shutdown
             # that turned race mode off has now seated in a checked pickup
-            if ok and sv.allVariables.get("race_dropped") == tool:
+            if code != "f" and sv.allVariables.get("race_dropped") == tool:
                 tf.save_later("race_dropped", -1)
         except Exception:
             logging.exception("INDX: race_history")
@@ -4624,8 +4627,10 @@ class IndxClog:
             # empty tool; the hold's need) and the forces by where they were
             # read: dock_* in the dock (the clamp sense), lock_* out of it
             # (the sensed lock of a tool with filament). Each only where it
-            # applies.
-            for key, name in (("PASS", "pass_g"), ("CONF", "conf_g"), ("LOOSE", "loose_g"), ("OVER", "over_g"),
+            # applies. What the seat check went by since [EL-TC-166]: one
+            # floor (FLOOR) against P, the larger of the seat and the hold;
+            # the other levels are logged for the data, they decide nothing.
+            for key, name in (("FLOOR", "floor_g"), ("P", "p_g"), ("PASS", "pass_g"), ("CONF", "conf_g"), ("LOOSE", "loose_g"), ("OVER", "over_g"),
                               ("PEAK", "peak_g"), ("PEAK_NEED", "peak_need_g"), ("HNEED", "hold_need_g"),
                               ("HSHIFT", "hold_shift_g"),
                               ("DBUILT", "dock_built_g"), ("DPUSH", "dock_push_g"),
@@ -4637,6 +4642,10 @@ class IndxClog:
                     more[name] = gcmd.get_int(key)
             if gcmd.get_float("LATCH_STOP", -1.0) >= 0:
                 more["latch_stop"] = gcmd.get_float("LATCH_STOP")
+            # where the clamp started, mm from the latch stop: logged only,
+            # since the pickup position check is gone [EL-TC-167]
+            if gcmd.get("ONSET", None) is not None:
+                more["onset_mm"] = gcmd.get_float("ONSET")
             if gcmd.get_float("SKEW", -99999.0) > -99999.0:
                 more["dock_skew_g"] = gcmd.get_float("SKEW")
             self.log_event("pickup", "T%d %s" % (gcmd.get_int("TOOL", -1), "seated" if ok else "not seated"),
@@ -4650,7 +4659,7 @@ class IndxClog:
                            relax_g=(None if gcmd.get_float("RELAX", -99999.0) <= -99999.0 else gcmd.get_float("RELAX")),
                            relax_s=(None if gcmd.get_float("RELAX_S", -1.0) < 0 else gcmd.get_float("RELAX_S")),
                            tool_changes_total=self._tc_count(), **more)
-            self._race_history_add(gcmd.get_int("TOOL", -1), ok, gcmd.get_int("SHORT", 0))
+            self._race_history_add(gcmd.get_int("TOOL", -1), ok, gcmd.get_int("SHORT", 0), gcmd.get_int("SEAT_LOW", 0))
             return
         if gcmd.get_int("PARKCOOL", 0):
             # park cooling: what each park's cooling reached, so the

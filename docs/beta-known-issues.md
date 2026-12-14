@@ -8,7 +8,6 @@ Things beta testers see that look like faults but are not, and the known limits 
 - [The Hot Coast Tap Can Read High on Ooze](#the-hot-coast-tap-can-read-high-on-ooze)
 - [The Return Over the Infill: A Wipe, and the Refill](#the-return-over-the-infill-a-wipe-and-the-refill)
 - [Filament Walks Out After Many Cold Tool Changes](#filament-walks-out-after-many-cold-tool-changes)
-- [A Pickup Position Warning or Stop](#a-pickup-position-warning-or-stop)
 - [G28 With a Tool on the Head](#g28-with-a-tool-on-the-head)
 - [G28 Sees a Tool on an Empty Head](#g28-sees-a-tool-on-an-empty-head)
 - [A Machine Where Y Cannot Home Before X](#a-machine-where-y-cannot-home-before-x)
@@ -74,14 +73,6 @@ Things beta testers see that look like faults but are not, and the known limits 
 **Why:** the latch is driven by the extruder motor. Each cold pickup and park turns the drive gears a little with the filament in them, and over many cycles the filament creeps back out of the gears.
 
 **What to do:** after a cold tool change loop, check the filament of every tool you cycled before you print: push it back down to the gears by hand if it has backed out. If a purge station stop happens, push the filament back in, then `RESUME` (a fully empty melt zone can need a second `RESUME`). Normal printing does not do this; the tool changes there are hot.
-
-## A Pickup Position Warning or Stop
-
-**What you see:** `INDX > T<n> pickup: the clamp started ... parking T<n> and picking it up again`, then one of three: `INDX > T<n>: picked up again ... Going on.` (normal), `INDX ! T<n> pickup: ... Only a warning ...` (a warning, it goes on), or `INDX: T<n> pickup: ... The head is probably not where INDX thinks it is ...` and INDX stops.
-
-**Why:** the check compares where the clamp starts with that dock's history, to catch a head that lost steps before the next dock move. A pickup can also read off when the latch, not the head, started a little off, and the head lands a little differently after every X/Y home. So the first reading off never stops: INDX parks the tool and picks it up once more, in a print or not, and only the second reading decides. Until a dock has pickups from 3 different X/Y homes it only warns, unless the second pickup is more than 1.0 mm off. This check was rebuilt in beta 13 and has not stopped a printer or run in a long print in testing yet.
-
-**What to do:** after a warning, nothing at once; if it repeats after the next G28, look at the head and the belts. After a stop, look at the head and the dock, then `G28 X Y` (in a print, then `INDX_RESUME`). If the same tool stops again at once, check the belts and pulleys, and send the support log. Tell us about every warning and stop during the beta, false or not.
 
 ## G28 With a Tool on the Head
 

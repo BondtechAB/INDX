@@ -89,6 +89,8 @@ Shadow and live make each sensed move start a little later (about 0.1 to 0.2 s).
 
 When a pickup fails the check, what INDX does and what to do is in [A Pickup Fails the Seat Check](troubleshooting.md#a-pickup-fails-the-seat-check) in [troubleshooting.md](troubleshooting.md).
 
+**Lost X or Y steps are not checked at a pickup.** A head off by less than the dock's capture range still picks up its tool and goes on: the print is shifted by that much, and the next docks are approached off by the same amount. Only a loss large enough that the tool does not seat is caught, by this check or by the park check after it ([Pickup Position Check: Removed](pickup-position.md)). <!-- EL-TC-167 -->
+
 ![Line drawing of the head seen from the front left and a little below, with a tool a short way off its front, toward the dock side. The tool is drawn in red and the head in the normal line colour.](img/tool-off-head.svg)
 
 *A tool leaving the head toward the docks, as in a park. A pickup is the same move the other way.*
@@ -97,31 +99,27 @@ When a pickup fails the check, what INDX does and what to do is in [A Pickup Fai
 
 ### How the Pickup Closes the Latch
 
-With the full install the latch closes in the dock only until the clamp has clearly started (felt on the load cell), and the head pulls the tool out (the peel). Standing still out of the dock, the tool must hold `close_hold_frac` of its spring force (read with the latch partly closed, so a well held tool reads about half), never less than the loose tool level; then the latch closes fully there. No lock force is read in the dock, where the ooze stopper pushes on the nozzle and the dock magnets pull on the tool. <!-- EL-TC-085 -->
+With the full install the latch closes in the dock only until the clamp has clearly started (felt on the load cell), and the head pulls the tool out (the peel). Standing still out of the dock, the tool's hold is read (with the latch partly closed, so a well held tool reads about half its spring force); then the latch closes fully there. No lock force is read in the dock, where the ooze stopper pushes on the nozzle and the dock magnets pull on the tool. <!-- EL-TC-085 -->
 
-A tool that holds too little stops out of the dock with the heater off and the latch in mesh, not locked. In a print's tool change the print is paused instead of stopped, since the stop would end the print: nothing closes the latch, and `INDX_RESUME` parks whatever is on the head and runs the tool change again. In `G28` and in the print start prime it stops as before. A hold under the limit but over the loose tool level is read once more 0.3 s later, for the support log only; the decision is the first reading's. <!-- EL-TC-141 EL-TC-142 -->
+The hold decides nothing on its own: it goes into the seat check below, and the console gives it with its share of the tool's spring force. Only a pickup with no load cell reading after the peel stops there, out of the dock with the heater off and the latch in mesh, not locked. <!-- EL-TC-141 EL-TC-142 EL-TC-166 -->
 
 ### What the Seat Check Requires
 
-The check weighs the tool against an empty-head reading taken seconds before the pickup, so load cell drift does not matter. The tool must pull the load cell by at least `home_min_force_g` in the direction a seated tool pulls it, and the lock must have reached the tool's spring force: for an empty tool on the full install, its clamp peak while closing must reach 75 % of its calibrated one. Or, at the latch's travel limit, the tool must weigh at least its pass level out of the dock: 68 % of its calibrated seat, and at least what a partly seated tool reads, 56 % of the seat, plus 130 g for the noise of the two readings and 80 g for the load cell stick. <!-- EL-TC-134 -->
+The check weighs the tool against an empty-head reading taken seconds before the pickup, so load cell drift does not matter. It takes the larger of the seat after the lock and (full install) the hold after the peel, in the direction a seated tool pulls the load cell, and that must reach `seat_floor_g`. The seat after the lock must also read at least 150 g (`seat_lock_min_g`, fixed), so a hold alone never passes a tool the lock left reading like an empty head. <!-- EL-TC-169 --> One fixed floor for every tool: no level of the tool's own, no history, nothing for the temperature. Good pickups on the beta printers (8,420 of them on 41 printers) read 717 g at the least; an empty head reads under about 150 g. A warm tool seats up to a third harder than a cold one, which a floor this far under every seat does not notice. <!-- EL-TC-166 -->
+
+What the check stopped on before (the tool's pass and confirm levels, a lock at its travel limit, a low clamp peak while closing, an empty tool's lock over 1.5 times its clamp, a weak hold after the peel) decides nothing now. The partly seated level a lock at its travel limit was held to (`seat_partial_frac` of the tool's seat, or `latch_lock_pass_g`) is one of them. The values go into the pickup's support log line, and the few that point at something to look at give one console line, with the reading that let the pickup go on. The settings for those levels (`latch_lock_pass_g`, `seat_partial_frac`, `latch_over_force_mult`, `close_peak_frac`, `close_hold_frac`) and each tool's `t<n>_pass_g` and `t<n>_confirm_g` are kept and logged only. A reading the wrong way for a seated tool still stops: as much force the other way as the floor puts the seat after the lock under 150 g, whatever the hold read. <!-- EL-TC-169 --> Under the floor, the loose level and the lock decide what the stop does ([A Pickup Fails the Seat Check](troubleshooting.md#a-pickup-fails-the-seat-check)).
 
 | Setting | Default | What it does |
 |---|---|---|
-| `close_hold_frac` | 26 % | The share of its spring force a tool must hold after the peel. When the park before left the load cell shifted in the seated direction, the limit comes down by that shift (to the loose tool level at the lowest, which comes down with it, never under 130 g): the shift lets go when the next tool clamps, and the hold would read short by it. |
-| `retry_empty_max_g` | 250 g | The loose tool level at most (per tool from its seat). |
-| `home_min_force_g` | 590 g | The least a seated tool must pull the load cell. |
-| `lc_stick_seat_g` | 80 g | The load cell stick inside the seat check's levels (`_INDX_CONSTANTS`, fixed). Not `lc_stick_g`, the allowance of the checks against a learned history. |
-| `latch_over_force_mult` | 1.5 | Over-force: an empty tool's lock against its own clamp. |
+| `seat_floor_g` | 450 g | The least a pickup must show to count as seated (`indx.cfg`; Settings, Machine, Load cell). Never under 250 g, an empty head's spread. |
+| `close_hold_frac` | 26 % | The share of its spring force a tool's hold after the peel is compared with, for the console line and the support log only. |
+| `retry_empty_max_g` | 250 g | The loose tool level at most (per tool from its seat): under the floor, a reading over it keeps the tool recorded on the head. |
+| `home_min_force_g` | 590 g | The least a seated tool must pull the load cell in G28's seat check and the check of a tool change with Z not homed. |
+| `lc_stick_seat_g` | 80 g | The load cell stick inside the loose level and G28's empty-head band (`_INDX_CONSTANTS`, fixed). |
 
 ### A Tool That Seats Weak
 
-Some tools hold and clamp like the others but read a low or falling seat once the latch is fully closed. `INDX_CAL_LOCK` saves such a tool like the others, marks it (`t<n>_seat_weak`), names it with its numbers and leaves its seats out of the load cell refinement; the setup shows a warning. A marked tool passes its seat check:
-
-- **Empty:** when its close was good (it held after the peel and its clamp peak reached 75 % of its calibrated one) and the load cell shows a tool at all (at least the loose level, never under 210 g, the noise of an empty head). The pickups of `INDX_CAL_LOCK` itself are judged the same way. <!-- EL-TC-087 -->
-- **With filament** (or at its loading pickup): when it held after the peel and its sensed lock out of the dock reached its target.
-- **After a frozen stop** (the filament met its plug, the latch short of the release), its weight says little about its seat, since the latch is held at the plug, so it passes by its lock: it held after the peel, the lock reached its target at a clamp this tool gives (up to 1.5 times its calibrated clamp), the lock ran on at least 0.8 mm before the plug (so it felt the tool, not the plug), and the load cell still shows a tool at all. <!-- EL-TC-114 -->
-
-Otherwise (a bad close, a lock at its travel limit, a frozen stop that fails these) the levels above apply. After a bad close, look at its pin and latch spring. The load cell re-zero before a probe does not take a marked tool for a lost one, and its zero is never the one the other tools are compared with. <!-- EL-TC-088 -->
+Some tools hold and clamp like the others but read a low or falling seat once the latch is fully closed. `INDX_CAL_LOCK` saves such a tool like the others, marks it (`t<n>_seat_weak`), names it with its numbers and leaves its seats out of the load cell refinement; the setup shows a warning. Its pickups are judged like every other tool's: the larger of its seat and its hold after the peel against the floor. Its hold out of the dock is what carries it. The load cell re-zero before a probe does not take a marked tool for a lost one, and its zero is never the one the other tools are compared with. <!-- EL-TC-087 EL-TC-088 -->
 
 ## Why a Lock Stops Short
 
@@ -172,23 +170,16 @@ After a park the load cell must show the tool's preload gone. If it does not, th
 | Setting | Default | What it does |
 |---|---|---|
 | `min_change_g` | 380 g | The usual limit: the least the reading must change between the tool seated at the approach point and the empty head after the exit. |
-| `lc_stick_g` | 140 g | The load cell stick allowance, taken off a stopper dock's own limit. |
-| `lc_stick_seat_g` | 80 g | The load cell stick added to the floor (`_INDX_CONSTANTS`, fixed). |
 
 - A released tool changes the reading by its preload, about 1000 to 2300 g.
-- A [tool that seats weak](#a-tool-that-seats-weak) can move the load cell less than the limit when it leaves. With the full install the latch homing after the park checks it instead and the park goes on, with one console line. <!-- EL-TC-087 -->
+- A [tool that seats weak](#a-tool-that-seats-weak), a tool whose seat at its pickup was under the limit, or one whose calibration pickup passed on its close after the peel can move the load cell less than the limit when it leaves. <!-- EL-TC-170 --> With the full install the latch homing after the park checks it instead and the park goes on, with one console line. <!-- EL-TC-087 -->
 - The support log gets every park (`park`: tool, change, limit, ooze stopper or not, and the load cell stick indicator, see Load cell stick).
 
 ### Docks with an Ooze Stopper
 
-A stopper may hold the parked nozzle and lower a dock's park change, so a stopper dock is checked against its own normal once it has one. INDX records the change of its good parks (those that pass the usual limit, the last 20, in `t<n>_park_g`, with the tool in the dock and the load cell calibration).
+A stopper may hold the parked nozzle and lower a dock's park change. A stopper dock is held to the same limit as every other dock, `min_change_g`. It used to learn its own normal from its good parks (`t<n>_park_g`), but that normal could never move the limit below the usual one with the default settings, so it is no longer kept; a record from an earlier version is left alone and not read. When a stopper dock's park stops, the stop message says the dock has an ooze stopper. <!-- EL-TC-168 -->
 
-- From 10 parks on, the dock's limit is their median less 5.2 sigma (sigma at its upper 95 % bound) less the stick allowance (`lc_stick_g`). It is never more than the usual limit (a dock's normal never stops a park the usual limit passes) and never under the floor, 300 g plus 80 g for the stick (`lc_stick_seat_g`).
-- The usual limit is never under that floor either. With the defaults both are 380 g, so a stopper dock is held to the usual limit. A larger allowance lowers a dock's own limit only, never the floor or the usual limit. <!-- EL-TC-134 -->
-- A park that passes only through the dock's own normal says so in the console and is not recorded, so the normal cannot teach itself downward.
-- Another tool in the dock, a new load cell calibration or a change of the flag starts the record again.
-
-**Why 300 g.** A tool still locked on the head carries its preload in both readings, so its change is only the noise of two readings seconds apart. 300 g clears that by the 5.2 sigma margin and stays well under the weakest released preload. <!-- EL-DOC-216 --> A load cell stick can add to that noise, hence the 80 g on top. <!-- EL-TC-073 --> A tool that hangs loose on the head after its latch opened changes the reading by its whole preload, like a parked one, so the park check passes it; the latch homing after the park catches that case ([A Tool Left Hanging on the Head](troubleshooting.md#a-tool-left-hanging-on-the-head)).
+**Why 380 g.** A tool still locked on the head carries its preload in both readings, so its change is only the noise of two readings seconds apart. 300 g clears that by the 5.2 sigma margin and stays well under the weakest released preload. <!-- EL-DOC-216 --> A load cell stick can add to that noise, hence the 80 g on top. <!-- EL-TC-073 --> A tool that hangs loose on the head after its latch opened changes the reading by its whole preload, like a parked one, so the park check passes it; the latch homing after the park catches that case ([A Tool Left Hanging on the Head](troubleshooting.md#a-tool-left-hanging-on-the-head)).
 
 ## When It Pauses
 

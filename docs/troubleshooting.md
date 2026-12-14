@@ -17,12 +17,11 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [The Print Start Stopped After a Dialog](#the-print-start-stopped-after-a-dialog)
 - [The Print Start Asks About the Homing](#the-print-start-asks-about-the-homing)
 - [A Pickup Fails the Seat Check](#a-pickup-fails-the-seat-check)
-- [A Pickup Stops After the Peel](#a-pickup-stops-after-the-peel)
+- [A Pickup Reads a Weak Hold After the Peel](#a-pickup-reads-a-weak-hold-after-the-peel)
 - [The Half-Seated Interlock](#the-half-seated-interlock)
 - [The Latch Homing Finds No Stop](#the-latch-homing-finds-no-stop)
 - [No Automatic Retry](#no-automatic-retry)
 - [A Tool Left Hanging on the Head](#a-tool-left-hanging-on-the-head)
-- [Head Position Off After a Pickup: What the mm Figures Mean](#head-position-off-after-a-pickup-what-the-mm-figures-mean)
 - [The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter](#the-heater-soft-stop-the-heater-model-expects-the-nozzle-hotter)
 - [A Tool Touches the Bed Lower Than Its Saved Z Offset](#a-tool-touches-the-bed-lower-than-its-saved-z-offset)
 - [G28 Sees a Tool on an Empty Head](#g28-sees-a-tool-on-an-empty-head)
@@ -69,30 +68,33 @@ Compare the two `re-zero` lines in the console. A shift inside the noise band is
 
 ## A Pickup Fails the Seat Check
 
-A pickup locks the latch on the tool in its dock and pulls it out; then the seat check weighs it. A tool that passes: `T<n> seated: load cell <g> g against the empty head`. When the check fails, INDX turns the heater off and decides from the reading where the tool is:
+A pickup locks the latch on the tool in its dock and pulls it out; then the seat check weighs it. A tool that passes: `T<n> seated: load cell <g> g against the empty head`. <!-- EL-TC-166 -->
+
+**The rule.** The check takes the larger of two readings, both against an empty-head reading taken just before the pickup: the seat after the lock, and (full install) the hold after the peel. A pickup stops when that is under `seat_floor_g` (450 g, in `indx.cfg`), and also when the seat after the lock reads like an empty head, under 150 g, however much the hold read: the hold is read with the latch still at its clamp position, the seat after the lock is how the tool prints. Good pickups on the beta printers read 717 g and more, and none seated under 218 g after the lock; an empty head reads under about 150 g. <!-- EL-TC-169 --> Everything else the check reads (the tool's own levels, a lock at its travel limit, a low clamp peak, a lock far over the tool's clamp, a weak hold) is logged with its value, and the few worth a look give one console line: `INDX > T<n>: ... It held <g> g, so it counts as seated ...; logged, the pickup goes on.` Look at that tool when it is convenient. Without a calibrated load cell nothing can be weighed, and the check fails as before for a tool with saved lock values or a lock at its travel limit.
+
+When the check fails, INDX turns the heater off and decides from the reading where the tool is:
 
 | Case | What INDX does, and what to do |
 |---|---|
 | **Not seated, the tool stayed in its dock** | `T<n> did not seat ... The pickup may have pulled T<n> partly out of its dock`. The head is recorded empty. Push the tool fully back into its dock by hand, then try again. |
-| **Possibly on the head, badly seated:** the latch clamped but the weight is low, or the lock ran to its travel limit while the weight says a tool is there | The tool stays recorded on the head, so the next move parks it instead of driving a loaded head into another dock. |
-| **A reading the wrong way** (signed seat check): as much force the other way is something pressing on the head or a caught tool | Stop. |
-| **Over-force:** an empty tool whose lock read more than 1.5 times its own clamp (`latch_over_force_mult`; a normal close peaks at about its clamp; before the clamp is calibrated, more than 4000 g) pressed on something instead of clamping the tool | Stop. Most often the tool still has filament in its gears although it is recorded empty (the close of an empty tool does not stop on a force rise): record it with `INDX_SET_MATERIAL TOOL=<n> TYPE=<material>`. Loaded tools are left out: frozen filament pushes a lock to several kg. |
-| **Loose tool:** a failed check that still weighs the tool's loose level or more the seated way: a tool hangs on the head, loosely caught | Stop, the tool stays recorded on the head. |
+| **Possibly on the head, badly seated:** under the floor, but the latch reached its lock target or the load cell still reads the tool's loose level or more | `T<n>: the load cell reads only <g> g against the empty head, under the <g> g a seated tool shows ...`. The tool stays recorded on the head, so the next move parks it instead of driving a loaded head into another dock. |
+| **Held after the peel, not after the lock:** the hold read a tool but the seat after the lock reads under 150 g | `T<n>: after the lock the load cell reads only <g> g against the empty head, like an empty head, although it held <g> g after the peel`. The tool stays recorded on the head. |
+| **A reading the wrong way** (signed seat check): as much force the other way as the floor is something pressing on the head or a caught tool | Stop. |
 
-In the last four cases INDX also sets the [half-seated interlock](#the-half-seated-interlock).
+In the last two cases INDX also sets the [half-seated interlock](#the-half-seated-interlock). In a print a failed check pauses the print instead ([No Automatic Retry](#no-automatic-retry)).
 
-## A Pickup Stops After the Peel
+| Setting | Default | What it does |
+|---|---|---|
+| `seat_floor_g` | 450 g | The least a pickup must show to count as seated: good pickups on the beta printers read 717 g and more, an empty head under about 150 g. A tool that stops under it needs its seat looked at (its pin, its latch spring, its dock). Raise it if an empty head passes; never under 250 g (an empty head's spread). Settings, Machine, Load cell. |
 
-<!-- [EL-TC-012] [EL-TC-137] -->
-**What you see.** With the full install a pickup stops out of the dock with `T<n>: after the peel the load cell reads <g> g against the empty head, under 26 % of its spring force (<g> g)`. The heater is off and the tool is kept as on the head, with the latch in mesh and not locked.
+## A Pickup Reads a Weak Hold After the Peel
 
-**Why.** The latch closes in the dock only until the clamp has started, and the head pulls the tool out (the peel). Standing still out of the dock the tool must hold a share of its spring force before the latch locks it. A tool the dock pulled partly out, or one that hangs loose, holds little or nothing.
+<!-- [EL-TC-012] [EL-TC-137] [EL-TC-166] -->
+**What you see.** With the full install a pickup's console says the hold after the peel was under 26 % of the tool's spring force, and the pickup goes on.
 
-**What to do.** Look at the tool. When it sits square and tight on the head, `PARK_TOOL` parks it and the next pickup tries again. When it tilts, hangs or moves when you touch it, hold it, run `INDX_RELEASE_TOOL_BY_HAND` and put it in its dock.
+**Why.** The latch closes in the dock only until the clamp has started, and the head pulls the tool out (the peel). Standing still out of the dock the tool's hold is read before the latch locks it fully. The hold no longer stops a pickup or pauses a print on its own: it counts toward the seat check, which stops when both the hold and the seat after the lock are under `seat_floor_g`, or when the seat after the lock is under 150 g whatever the hold ([A Pickup Fails the Seat Check](#a-pickup-fails-the-seat-check)). A park just before can leave the load cell shifted, which makes a healthy tool's hold read short; the line says so when it did.
 
-**In a print.** A print's tool change pauses the print instead (`Print paused with the heater off`), and nothing closes the latch. Hold the tool, run `INDX_RELEASE_TOOL_BY_HAND` (it asks for a magnet on the activation button) and put the tool in its dock by hand. Before `INDX_RESUME`, check that the tool sits fully in its dock and that the magnet is off the head: `INDX_RESUME` picks it up again, heats it and goes on with the print. If you leave the tool on the head, `INDX_RESUME` parks it first, and that park can stop when it does not feel the tool leave the head. <!-- EL-TC-141 -->
-
-**After another tool's park.** On some printers a park leaves the load cell reading several hundred grams off, and that lets go when the next tool clamps, so the hold of a healthy tool reads short by it. The limit comes down by the shift the park left, and the pickup's line then says `The park before left the load cell shifted <g> g, so the hold was held to <g> g, not <g> g`. A stop text that reads `under <g> g (its limit of <g> g less the <g> g the park before left the load cell shifted by)` is a hold that was short even so. A pickup that stopped this way on an earlier build with a tool that sat tight was this shift: send a support bundle if it still happens.
+**What to do.** Nothing at once. When the same tool says it again and again, look at its pin, its latch spring and its dock.
 
 ## The Half-Seated Interlock
 
@@ -150,31 +152,7 @@ Then `G28 X Y` before the next tool change.
 
 Without a load cell reading, or when the homing found no stop, INDX stops as above without this check.
 
-It costs no time of its own: the homing runs anyway. It does not run after a park that opened the latch from a measured lock (no homing there), in race mode or without the full install; there the pickup position check and a dock sensor are what can still catch it.
-
-## Head Position Off After a Pickup: What the mm Figures Mean
-
-**What you see:** `T<n>: head position off`, and a message like `T2 pickup: the clamp started at 6.70 mm of latch travel, -2.02 mm from where 30 earlier good pickups from this dock started it (8.72 mm; more than 1.00 mm, which stops in any case; limit 0.62 mm)`. The heater is off and the tool stays seated on the head out of its dock.
-
-**The figures.** All of them are mm of latch travel, not mm of head movement:
-
-| Figure | Means |
-|---|---|
-| `6.70 mm of latch travel` | How far the latch moved from its homed stop before it gripped the tool (the first 50 g on the load cell). |
-| `8.72 mm` and `30 earlier good pickups` | Where this dock usually grips: the mean of its good pickups, counted per X/Y home. |
-| `-2.02 mm` | This pickup against that usual place. Minus: the grip came sooner; plus: later. |
-| `limit 0.62 mm` | How far a pickup at this dock may differ, worked out from its own spread. More than 1.0 mm stops in any case. |
-| `first ... mm off, then ... mm` | The tool was parked and picked up once more; both readings were off. |
-
-A head that is off in X or Y meets every dock off. A tool that sits differently in its dock, or a dock that moved, shows at that dock only. So the message also says what the other docks read since X and Y were last homed:
-
-| The message says | Likely cause | Do this |
-|---|---|---|
-| The other tools (named) read normal | This tool or its dock: a crumb, a string or a sock caught in the dock, a loose dock, a tool that rocks on its pins. Some docks hold their tool in one of two positions. | Look at the tool and its dock. Outside a print the next tool change goes on as usual. If the head was knocked or a belt slipped, home X and Y too. |
-| Another tool (named) read off the same way | X or Y lost steps: the head was blocked or bumped, or a belt or pulley slipped. | Look at the head and the belts, then `G28 X Y`. |
-| No other tool was picked up since X and Y were homed | Not known yet. | Look at the tool in its dock first. If it sits right, treat it as lost X or Y steps. |
-
-In a print the print pauses, and `INDX_RESUME` waits until X and Y are homed again (`G28 X Y`) whatever the message says: then it parks the tool and runs the tool change again, which heats it. On sensorless X and Y that home can leave the layers after the resume a little shifted: if that matters, cancel the print instead. If the dock was moved on purpose, measure it again (`INDX_CAL_DOCK TOOL=<n>`): its history starts again. `INDX_PICKUP_POS STATUS=1` shows every dock's usual position, spread and limit. More: [Pickup Position Check](pickup-position.md).
+It costs no time of its own: the homing runs anyway. It does not run after a park that opened the latch from a measured lock (no homing there), in race mode or without the full install; there a dock sensor is what can still catch it.
 
 ## The Heater Soft Stop: the Heater Model Expects the Nozzle Hotter
 

@@ -10,7 +10,7 @@ More on docks than the setup needs. Measuring a dock and the dock commands are i
 **Ooze stoppers.** A dock can carry an ooze stopper, a silicone pad the parked nozzle sits on. Tell INDX which docks have one: the setup guide asks once after the dock count (optional: press the docks that have one, then Done), the Tool library on the Settings tab has an "ooze stopper" box per dock, or `INDX_DOCK_STOPPER TOOL=n ON=1` (`ON=0` for none, no parameters lists them).
 
 - The flag (`t<n>_ooze_stopper`) belongs to the dock: it stays when another tool goes in, and a removed dock takes it to the archive.
-- A stopper dock gets no [park cooling](park-cool.md#park-cooling), and its [park check](tool-change-checks.md#park-check) learns the dock's own normal.
+- A stopper dock gets no [park cooling](park-cool.md#park-cooling), and its [park check](tool-change-checks.md#park-check) holds it to the usual limit, like every dock.
 - The seat check is not changed: each tool's pass level is 68 % of its own calibrated seat, so a stopper that lowers a dock's seat readings a little stays inside it.
 - After fitting a stopper, recalibrate the lock force of that dock's tool (`INDX_CAL_LOCK`, empty tools) so its seat levels follow the dock as it is now.
 

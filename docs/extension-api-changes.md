@@ -13,6 +13,8 @@ What a tool manager or another extension sees change in `printer.indx_api`, the 
 
 ## Open Beta (no new level)
 
+- **`stop_pickup_pos` is no longer produced.** The pickup position check is gone, so `screen.error` never has `type` `stop_pickup_pos` now. The value stays part of the API: a screen that handles it needs no change, and one written now need not. The pickup's `onset_mm` stays in the support log, not in the API.
+- **A seat check stop pauses less often.** `stop_seat` still comes from a seat check that stops; the hold after the peel no longer pauses a print on its own, so fewer prints pause with it.
 - **`load`'s `confirmed` command refuses a tool with a material recorded.** `LOAD_FILAMENT TOOL={tool} TYPE={type}` now stops before anything moves when the tool's `material` in `tools` is set: a load is for an empty tool. `cmd` (`INDX_LOAD`) asks INDX's own question instead (unload first, or load anyway). A screen that asks its user that question itself appends ` RELOAD=1` to the confirmed line. `allowed` stays true for such a tool.
 - **`INDX_STOP` ends a running filament load** when it comes through Moonraker's `printer.gcode.script`, as a screen sends it: after the pickup, in the heat-up or in the feed. Nothing changes in how it is sent. `printer.indx_load_stop` (`tool`, `phase`, `asked`, `chain`, `feed`, `stopped`) is INDX's own state for it and not part of the extension API.
 
@@ -54,7 +56,7 @@ The codes:
 | `speed_leave_stealth_locked` | Locked while a print runs: leaving stealth changes the motor mode. |
 | `stop` | `screen.error` only: INDX stopped and paused the print. |
 | `stop_seat` | `screen.error` only: a pickup did not seat its tool, the print is paused. |
-| `stop_pickup_pos` | `screen.error` only: X or Y may have lost steps at a pickup, the print is paused. |
+| `stop_pickup_pos` | `screen.error` only: X or Y may have lost steps at a pickup, the print is paused. No longer produced since the open beta (the check is gone). |
 | `stop_dock` | `screen.error` only: a dock sensor check paused the print. |
 | `stop_prime` | `screen.error` only: the print start prime paused the print. |
 

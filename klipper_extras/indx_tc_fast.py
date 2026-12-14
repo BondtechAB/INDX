@@ -170,6 +170,9 @@ import sys
 import threading
 import time
 
+# the old pickup position histories, gone with that check [EL-TC-167]
+POS_HIST_RE = re.compile(r"^t\d+_pos_hist$")
+
 
 def _status_types():
     # the status a template reads at the cost of what it reads
@@ -287,7 +290,6 @@ SETUP_TOOL_KEYS = frozenset((
     "lock_g", "pass_g", "lock_clamp_g", "seat_g", "confirm_g", "seat_weak", "close_peak_g", "cal_out",
     "park_g",              # what the park check learned at that dock
     "latch_stop",          # what the park's latch homing learned at that dock
-    "pos_hist",            # what the pickup position check learned at that dock
     "expansion",           # the tool's measured expansion profile
 ))
 # b: the machine as it is now, the user's choices and history: kept.
@@ -957,7 +959,13 @@ class IndxTcFast:
             disk = parse_vars(raw.decode("utf-8"))
         except Exception as e:
             raise gcmd.error("%s: the variables file %s cannot be read (%s). Nothing changed." % (what, fn, e))
-        if disk != dict(self.save_vars.allVariables):
+        # [EL-PY-042] the old pickup position histories (t<n>_pos_hist) are
+        # dropped from memory at every start (indx_pickup_pos) and leave the
+        # file with the next save; until then the file still holds them, and
+        # a restart drops them again before any save. Left out of the
+        # comparison so that file is not taken for one that differs.
+        if {k: v for k, v in disk.items() if not POS_HIST_RE.match(str(k))} != \
+                {k: v for k, v in self.save_vars.allVariables.items() if not POS_HIST_RE.match(str(k))}:
             raise gcmd.error("%s: the variables file on disk does not hold what INDX has in memory. "
                              "Restart Klipper and try again. Nothing changed." % what)
         return fn, raw, disk
