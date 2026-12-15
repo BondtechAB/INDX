@@ -298,7 +298,7 @@ KEEP_KEYS = frozenset((
     "lock_clear_e", "lock_short", "lock_assumed", "z_home_tool", "latch_rest",
     "tc_mode", "race_history", "race_dropped", "toolchange_count", "global_z_offset", "zero_z_shift", "ref_tool",
     "indx_settings", "indx_tools_db", "indx_archive", "indx_print", "indx_print_s", "indx_health",
-    "indx_telemetry_id", "indx_log_share", "indx_clog_mode", "indx_preflight_mode",
+    "indx_telemetry_id", "indx_clog_mode", "indx_preflight_mode",
     "indx_remap", "indx_spool_join", "indx_suite_notice_off", "indx_park_station",
     "indx_dock_sensor_off",
     "cam_on_bed",          # the camera noted on the bed: where it is now, not a setup result [EL-CAL-023]

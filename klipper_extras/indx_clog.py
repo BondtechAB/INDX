@@ -95,8 +95,8 @@
 # tool per print and the print's end says how many. Memory only.
 #
 # THE INDX LOG (~/printer_data/logs/indx_log.jsonl) is always kept on the
-# printer for troubleshooting and support. Sharing it with Bondtech is opt-in
-# (INDX_SUPPORT_LOG SHARE=1, or Settings in the INDX Suite interface).
+# printer for troubleshooting and support. INDX sends it nowhere: the person
+# downloads it, or a support bundle with it, and hands it over themselves.
 # Per print, gathered in memory and appended as one JSON line when it ends:
 # the part cooling setting; per tool the extrusion force binned by filament
 # speed and nozzle temperature (steady extrusion only), the pickups and their
@@ -128,7 +128,7 @@
 # parts are condensed into one log again. indx_log.state.json beside it
 # keeps each part's size and line counts for the next start. [EL-DATA-009]
 #
-#   INDX_SUPPORT_LOG [SHARE=0|1] [CLEAR=1]     (INDX_TELEMETRY ENABLE=/DELETE= too)
+#   INDX_SUPPORT_LOG [CLEAR=1]     (INDX_TELEMETRY DELETE= too)
 #   INDX_SUPPORT_LOG HEALTH=1 SINCE_TC= SINCE_H= SINCE_D= EVERY_TC= EVERY_H=
 #       EVERY_D= DUE=tc|h|d|new|none   (a health check marked done in the interface)
 #   INDX_SUPPORT_LOG TROUBLE=1 SYM= TOOL= TRIED= FIXED= RESULT=solved|open|ticket
@@ -318,9 +318,13 @@ DROP_FIND_HEAD = 3
 DROP_FIND_TAIL = 3
 # a print's tool change rows, kept as tuples in this order until the print line
 CHANGE_KEYS = ("from", "to", "total_s", "park_s", "pick_s", "lock_force", "lock_g", "seat_g", "seat_ok", "short")
-# Sharing the log is opt-in. indx_log_share is not consent to an automatic
-# upload: that needs a new opt-in under a new variable [EL-CLOG-006]
-SHARE_DEFAULT_ON = False
+# [EL-CLOG-029] The Share the log with Bondtech setting is gone: it changed
+# nothing in the log or the bundle while nothing is uploaded, and a log a
+# person hands over by hand needs no switch. A saved indx_log_share leaves
+# the variables file once (_connect drops it, the next save writes the file
+# without it); SHARE=/ENABLE= only say so. An automatic upload, if one comes,
+# needs its own opt-in under a new variable [EL-CLOG-006]
+SHARE_VAR_GONE = "indx_log_share"
 LOG_FULL_PRINTS = 100      # the newest prints keep every detail
 LOG_STEPS_OK = 300         # setup steps without errors kept
 LOG_EVENTS = 300           # info and warning events kept
@@ -519,7 +523,8 @@ INDX_MACROS = re.compile(r"^gcode_macro (_?indx|tool_positions|load_filament|_?p
 _DROP = object()
 # archived tools and docks the settings snapshot lists (a count, no names)
 ARCHIVE_KEEP = 50
-# saved variables that are personal or kept elsewhere
+# saved variables that are personal or kept elsewhere (indx_log_share: the
+# setting that is gone, dropped at start-up [EL-CLOG-029])
 SKIP_VARS = re.compile(r"^(t\d+_name|t\d+_spool|indx_tools_db|indx_archive|indx_telemetry_id|indx_telemetry|indx_log_share)$")
 
 from klippy import chelper
@@ -1075,7 +1080,6 @@ class IndxClog:
         self._compact_queued = False
         self._compact_backoff = False
         self._compact_wait = 0.0
-        self.share = SHARE_DEFAULT_ON
         self.event_said = {}
         self.t_cmds = set()             # the T<n> commands this module registered
         self.last_settings = None
@@ -1119,9 +1123,9 @@ class IndxClog:
         gcode.register_command("INDX_TIP_VERDICT", self.cmd_INDX_TIP_VERDICT,
                                desc="Inner: judge the final pull of a tip forming from the load cell samples and record it (the tip shaping)")
         gcode.register_command("INDX_SUPPORT_LOG", self.cmd_INDX_LOG,
-                               desc="The INDX log on the printer: SHARE=0|1 (with Bondtech, opt-in), CLEAR=1")
+                               desc="The INDX log on the printer: its size, CLEAR=1 empties it")
         gcode.register_command("INDX_TELEMETRY", self.cmd_INDX_LOG,
-                               desc="Old name of INDX_SUPPORT_LOG (ENABLE= is SHARE=, DELETE= is CLEAR=)")
+                               desc="Old name of INDX_SUPPORT_LOG (DELETE= is CLEAR=)")
         # the bed soak of INDX_PRINT_START: the macro holds the gcode mutex while it
         # soaks, so a typed command waits; the webhooks endpoint runs at once
         self.soak = {"active": False, "skip": False, "until": 0.0}
@@ -1279,7 +1283,7 @@ class IndxClog:
             m = self.save_vars.allVariables.get("indx_clog_mode")
             if m in MODES:
                 self.mode = m
-            self.share = bool(self.save_vars.allVariables.get("indx_log_share", 1 if SHARE_DEFAULT_ON else 0))
+            self._drop_share_var()
         self.printer.lookup_object("gcode").register_output_handler(self._gcode_out)
         # the inductive XY sensor confirms a hand step as 3 taps do
         ta = self.printer.lookup_object("indx_tool_align", None)
@@ -4547,15 +4551,26 @@ class IndxClog:
         logging.info("indx_clog: INDX log condensed to %d bytes", self.log_bytes)
         return self.log_bytes
 
+    def _drop_share_var(self):
+        """[EL-CLOG-029] A saved indx_log_share (the sharing setting that is
+        gone) leaves memory at start-up; the next save of any variable writes
+        the file without it. One look at the saved variables, at start-up
+        only; nothing is written here."""
+        sv = self.save_vars
+        old = getattr(sv, "allVariables", None)
+        if not isinstance(old, dict) or SHARE_VAR_GONE not in old:
+            return
+        # a new dictionary, as every save does: nothing holds the old one
+        # in place [EL-PY-032]
+        sv.allVariables = {k: v for k, v in old.items() if k != SHARE_VAR_GONE}
+        logging.info("indx_clog: dropped %s (the sharing setting is gone); the next save writes the file without it", SHARE_VAR_GONE)
+
     def cmd_INDX_LOG(self, gcmd):
-        gcode = self.printer.lookup_object("gcode")
-        share = gcmd.get_int("SHARE", None, minval=0, maxval=1)
-        if share is None:
-            share = gcmd.get_int("ENABLE", None, minval=0, maxval=1)
-        if share is not None:
-            self.share = bool(share)
-            gcode.run_script_from_command("SAVE_VARIABLE VARIABLE=indx_log_share VALUE=%d" % share)
-            self.log_event("share", "sharing with Bondtech turned " + ("on" if share else "off"), force=True)
+        if gcmd.get("SHARE", None) is not None or gcmd.get("ENABLE", None) is not None:
+            # [EL-CLOG-029] the setting is gone: said, nothing saved, and the
+            # log's size below as without it
+            gcmd.respond_info("INDX_SUPPORT_LOG: there is no sharing setting any more. The log stays on the printer "
+                              "and INDX sends it nowhere: download it or a support bundle and send it where you ask for help.")
         flows = gcmd.get("FLOWS", None)
         if flows is not None:
             # [EL-CLOG-023] INDX_PRINT_START's FLOWS=: the slicer's flow ratio per
@@ -4914,11 +4929,11 @@ class IndxClog:
             i = dict(i, bytes=0, counts={}, parts=[], kept=0)
         c = i["counts"]
         parts = i.get("parts") or []
-        gcmd.respond_info("INDX log: %d print%s, %d setup step%s, %d event%s, %d of %d kB in logs/%s%s. Sharing with Bondtech: %s" % (
+        gcmd.respond_info("INDX log: %d print%s, %d setup step%s, %d event%s, %d of %d kB in logs/%s%s." % (
             c.get("print", 0), "" if c.get("print", 0) == 1 else "s", c.get("step", 0), "" if c.get("step", 0) == 1 else "s",
             c.get("event", 0), "" if c.get("event", 0) == 1 else "s", round(i["bytes"] / 1024.0), i["max"] // 1024,
             i["file"], (" and %s (a long print's log, joined again once the printer is idle)" % ", ".join(parts))
-            if parts else "", "on" if self.share else "off") + (
+            if parts else "") + (
             (" Copies of errors, stops and print starts: %d kB in logs/%s (kept past a long print's rotation, cleared with the log)." % (
                 round(i["kept"] / 1024.0), os.path.basename(self._keep_path()))) if i.get("kept") else ""))
 
@@ -5874,7 +5889,7 @@ STATUS_KEYS = {
     "lc_means": lambda o, st: dict(o.lc_means),
     "tip": lambda o, st: dict(o.tip),
     "findings": lambda o, st: list(o.findings),
-    "log": lambda o, st: dict(o._log_cache, share=o.share),
+    "log": lambda o, st: dict(o._log_cache),
     "wear": lambda o, st: list(o.wear),
     "trends": lambda o, st: o._status_trends(),
     "stalls": lambda o, st: o._status_stalls(),
@@ -5906,7 +5921,7 @@ def _status_whole(o, st):
     cfg = o._cfg_status()
     return {"soak": o._soak_status(), "tap": o._tap_status(), "mode": o.mode, "tools": o._status_tools(),
             "quiet": bool(o.quiet_open), "samples": len(o.ring), "lc_means": dict(o.lc_means), "tip": dict(o.tip),
-            "findings": list(o.findings), "log": dict(o._log_cache, share=o.share), "wear": list(o.wear),
+            "findings": list(o.findings), "log": dict(o._log_cache), "wear": list(o.wear),
             "trends": o._status_trends(), "stalls": o._status_stalls(), "model": o._model(), "feedback": o._fb_status(),
             "race_drop": getattr(o, "race_drop", ""),
             "lc_cpg_only": o._cpg_only(cfg) if cfg is not None else o._cpg_only(),

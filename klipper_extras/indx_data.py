@@ -1071,7 +1071,7 @@ class IndxData:
         self.bundle_gone = threading.Event()
         self.bundle_thread = None
         self.bundle_stop = False   # a print started: set on the reactor, read by the bundle's thread
-        self.bundle_idle_seen = False
+        self.bundle_pos = None     # where the toolhead was commanded at the watch's first look
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._shutdown)
         self.printer.register_event_handler("klippy:disconnect", self._bundle_stop)
@@ -1441,7 +1441,7 @@ class IndxData:
         # never calls into Klipper's objects) and sets a flag the thread reads
         # at its throttle points
         self.bundle_stop = False
-        self.bundle_idle_seen = False
+        self.bundle_pos = None
         timer = self.reactor.register_timer(self._bundle_watch, self.reactor.NOW)
 
         def done(eventtime, res):
@@ -1515,7 +1515,7 @@ class IndxData:
         gcode = self.printer.lookup_object("gcode")
         # stopped like a bundle: a print starts or the printer begins to move
         self.bundle_stop = False
-        self.bundle_idle_seen = False
+        self.bundle_pos = None
         timer = self.reactor.register_timer(self._bundle_watch, self.reactor.NOW)
 
         def done(eventtime, res):
@@ -1570,22 +1570,37 @@ class IndxData:
 
     def _bundle_watch(self, eventtime):
         """While a bundle is made, on the reactor: a print started (print_stats
-        printing or paused) or the printer began to move (idle_timeout
-        "Printing" after it was seen idle: the moves of a command just before
-        the bundle do not count) stops it."""
+        printing or paused) or the printer began to move (the toolhead's
+        commanded position left where it was at the watch's first look: the
+        moves of a command just before the bundle do not count) stops it.
+        Not idle_timeout's "Printing": a heater, fan, LED or output pin
+        command sets that too without a move, and a printer whose own macros
+        send one every second never got a bundle made [EL-DATA-017]."""
         try:
             if not (self.bundle["busy"] or self.report["busy"]) or self.bundle_stop:
                 return self.reactor.NEVER
             state = self._status("print_stats", eventtime).get("state")
-            moving = self._status("idle_timeout", eventtime).get("state") == "Printing"
-            if not moving:
-                self.bundle_idle_seen = True
-            if state in ("printing", "paused") or (moving and self.bundle_idle_seen):
+            pos = self._toolhead_pos()
+            if self.bundle_pos is None:
+                self.bundle_pos = pos
+            moving = pos is not None and pos != self.bundle_pos
+            if state in ("printing", "paused") or moving:
                 self.bundle_stop = True
                 return self.reactor.NEVER
         except Exception:
             logging.exception("indx_data: support bundle watch")
         return eventtime + BUNDLE_WATCH_S
+
+    def _toolhead_pos(self):
+        """The toolhead's commanded position (X, Y, Z, E and any extra axes),
+        rounded to a micron, or None without a toolhead. A queued move,
+        a home or an extrusion changes it; a heater, fan, LED or pin
+        command does not."""
+        th = self._obj("toolhead")
+        try:
+            return tuple(round(float(v), 3) for v in th.get_position()) if th is not None else None
+        except Exception:
+            return None
 
     def get_status(self, eventtime):
         return {"ref": self.ref, "printing": self.cur is not None, "last": dict(self.last), "bundle": dict(self.bundle),

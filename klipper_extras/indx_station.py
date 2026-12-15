@@ -20,10 +20,11 @@
 #   ready_when: bucket_layout=v2   # saved variable (= value) that marks it calibrated
 #   origin: bucket_x, bucket_y     # saved variables the zone is relative to (empty: absolute)
 #   zone: 26, -1.6, 68.5, 12       # x_min, y_min, x_max, y_max the nozzle moves in
-#   orientation_by: _BUCKET.orientation  # optional: gcode_macro variable with normal, turned
-#                                  #   (the zone turned 180 degrees about the origin: X and Y
-#                                  #   negated) or mirrored (X negated); the zone above is the
-#                                  #   normal one [EL-BKT-031]
+#   orientation_by: _BUCKET.orientation  # optional: gcode_macro variable with the body, normal
+#                                  #   or mirrored (X negated); with the docks at +Y (dock_dir 1)
+#                                  #   the zone is also turned 180 degrees about the origin (X and
+#                                  #   Y negated); an old value turned is normal; the zone above is
+#                                  #   the normal one [EL-BKT-031] [EL-BKT-032]
 #   return: clearance              # hands the head back at the dock clearance line
 #   printing_only: True
 #   every: 1                       # only 1 is built (every change)

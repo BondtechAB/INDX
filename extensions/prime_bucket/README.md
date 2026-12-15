@@ -71,20 +71,24 @@ The frame is a no-go zone for the nozzle except the visit's own path: in from 12
 
 ### Orientation
 
-The table above is the station as built here: the bed on its +Y side and the bin at -X of the X V. Two other ways are set with `orientation`, in the Prime bucket card in the Extensions tab or with `INDX_SETTING MACRO=_BUCKET VAR=orientation VALUE=<normal, turned or mirrored>`:
+The table above is the station as built here: the bed on its +Y side and the bin at -X of the X V. Its entry always faces the bed, away from the docks, so which way it faces follows the dock side (`dock_dir` in `indx.cfg`) by itself: with the docks at +Y (`dock_dir: 1`) the station runs turned 180 degrees. The one choice left is the body, set with `orientation` in the Prime bucket card in the Extensions tab or with `INDX_SETTING MACRO=_BUCKET VAR=orientation VALUE=<normal or mirrored>`:
 
-| `orientation` | The station | The bin | The entry faces |
-|---|---|---|---|
-| `normal` (default) | as built here | -X of the X V | +Y |
-| `turned` | the same body turned 180 degrees, for a printer whose bed lies at -Y of the dock rail | +X of the X V | -Y |
-| `mirrored` | a mirror image of the body (mirror the STL in the slicer) | +X of the X V | +Y |
+| `orientation` | Docks at | The station | The bin | The entry faces |
+|---|---|---|---|---|
+| `normal` (default) | -Y (`dock_dir: -1`) | as built here | -X of the X V | +Y |
+| `normal` (default) | +Y (`dock_dir: 1`) | the same body turned 180 degrees | +X of the X V | -Y |
+| `mirrored` | -Y (`dock_dir: -1`) | a mirror image of the body (mirror the STL in the slicer) | +X of the X V | +Y |
+| `mirrored` | +Y (`dock_dir: 1`) | the mirror image turned 180 degrees | -X of the X V | -Y |
 
-The distances in the table stay the same, measured from the X V into the station. The visit, the zone check, the lane guard, the calibration moves and the setup dialogs all follow the setting, and the travel rules stay: out to the dock clearance line first, then along it, then in through the entry lane.
+The distances in the table stay the same, measured from the X V into the station. The visit, the zone check, the lane guard, the calibration moves and the setup dialogs all follow the body and the dock side, and the travel rules stay: out to the dock clearance line first, then along it, then in through the entry lane.
 
-- The calibration keeps the orientation it was taken in. After a change, the station does not run, and a print with the station ready stops at its start before anything heats, until both Vs are calibrated again (PRIME_BUCKET_SETUP).
-- A station calibrated before this setting existed is `normal` and keeps working as it was, with nothing to calibrate again.
-- The `side` variable is gone. A `[gcode_macro _BUCKET]` of your own that still sets `variable_side` to anything but 1 stops the station and the print start with a message that names `orientation`: set the orientation as the station is mounted, remove `variable_side`, restart and calibrate both Vs again.
-- A turned station is calibrated with `INDX_DOCK_MEASURE` only. `COREXY_MOTOR_HOME` (`[xy_dual_stall]`) always backs out along +Y, which is into a turned station, so PRIME_BUCKET_CALIBRATE refuses it there.
+- The calibration keeps the orientation it was taken in (the body and the dock side). After a change of either, the station does not run, and a print with the station ready stops at its start before anything heats, until both Vs are calibrated again (PRIME_BUCKET_SETUP). <!-- EL-BKT-032 -->
+- A station calibrated before this setting existed counts as `normal` and keeps working as it was, with nothing to calibrate again, as long as the docks are at -Y.
+- `turned` was a setting of its own before. A station set and calibrated `turned` with the docks at +Y keeps running as it was, with nothing to calibrate again: `turned` is still taken and runs as the normal body, turned by the dock side. The card shows it as no longer offered; choose `normal` there when you next save. <!-- EL-BKT-032 -->
+- A setting that did not match the dock side (`normal` or `mirrored` with the docks at +Y, `turned` with the docks at -Y) now runs as the dock side says. A station calibrated that way stops with a message that its direction now follows the dock side: calibrate both Vs again.
+- The `side` variable is gone. A `[gcode_macro _BUCKET]` of your own that still sets `variable_side` to anything but 1 stops the station and the print start with a message that names `orientation`: set the body, remove `variable_side`, restart and calibrate both Vs again.
+- With `dock_dir` neither -1 nor 1 the station's direction is not known: the setup step, the calibration, the station and a print start with the station ready stop before anything moves or heats, with a message that names `dock_dir`.
+- A station turned by the dock side is calibrated with `INDX_DOCK_MEASURE` only. `COREXY_MOTOR_HOME` (`[xy_dual_stall]`) always backs out along +Y, which is into a turned station, so PRIME_BUCKET_CALIBRATE refuses it there.
 - Whether Prusa's silicone parts fit a mirrored body has not been checked.
 
 ## Build It
@@ -152,7 +156,7 @@ The places in INDX's own flow where INDX calls the station. INDX checks the stat
 | `ready_when` | `bucket_layout=v3` | the saved value that says it is calibrated |
 | `origin` | `bucket_x, bucket_y` | the saved origin the zone is relative to |
 | `zone` | `-41.4, -3.6, -3.3, 14.0` | x_min, y_min, x_max, y_max from the origin: where the nozzle may go |
-| `orientation_by` | `_BUCKET.orientation` | the zone above is the normal station's; turned, INDX turns it 180 degrees about the origin, mirrored, it mirrors it in X ([Orientation](#orientation)) |
+| `orientation_by` | `_BUCKET.orientation` | the zone above is the normal station's; mirrored, INDX mirrors it in X, and with the docks at +Y it turns it 180 degrees about the origin ([Orientation](#orientation)) |
 | `return` | `clearance` | the head comes back at the clearance line, at the station's own X |
 | `printing_only`, `every` | `True`, `1` | every tool change of a print |
 | `load_enter`, `load_leave` | `_BUCKET_LOAD_ENTER`, `_BUCKET_LOAD_LEAVE` | `INDX_LOAD` primes at the purge point between the two (without the station enabled and calibrated, each tool's load purges in front of its own dock: [Where the Load Purges](../../docs/using-indx.md#where-the-load-purges)) |
@@ -258,7 +262,7 @@ The setup step finds the station's origin from its two calibration Vs, where you
 
 - The printer switches X and Y off. The head moves freely. Z and the latch stay powered, and the tool stays locked.
 - The dialog "Bucket: X Calibration V" opens.
-- Move the head by hand so that the nozzle comes in from the bed side into the X calibration V, in the side wall that faces the bed, at the station's +X end (turned or mirrored: the -X end; the dialog says which).
+- Move the head by hand so that the nozzle comes in from the bed side into the X calibration V, in the side wall that faces the bed, at the station's end away from the bin (+X as built here, -X with the bin at +X; the dialog says which).
 - The nozzle must sit at the bottom of the V. Do not force it.
 - Let go of the head and take your hands out of the printer. The nozzle stays in the V by itself.
 - Press "It sits in the V, hands out: measure".
@@ -268,15 +272,17 @@ The setup step finds the station's origin from its two calibration Vs, where you
 
 ### 3. The Y Calibration V
 
-- The printer moves the head along the dock clearance line to just outside the station's +X end (turned or mirrored: the -X end) and switches X and Y off again.
+- The printer moves the head to the dock clearance line just outside the station's end away from the bin and switches X and Y off again. When the X homing left the head on the bin's side of the station (the bin at -X on a printer that homes X at -X, or the bin at +X on one that homes X at +X), it goes around the station on the bed side first: across at the Y where the homing left it, or, when that is nearer the station, first straight out to 12 mm in front of the X V (or to the clearance line, when that lies further out), then straight in to the clearance line outside the end. Its way never passes over the station, wherever the clearance line runs. <!-- EL-BKT-032 -->
+- Without an X V measured since Klipper started (`PRIME_BUCKET_SETUP STEP=y` typed after a restart), or with the station's end too close to the axis limit to wait outside it, the head stays where it is and the console says why: move it to the Y V by hand.
 - The dialog "Bucket: Y Calibration V" opens.
-- Move the head by hand so that the nozzle comes in from the +X side (turned or mirrored: the -X side) into the Y calibration V, in the station's end wall.
+- Move the head by hand so that the nozzle comes in from outside the station's end away from the bin (the +X side as built here, the -X side with the bin at +X) into the Y calibration V, in the station's end wall.
 - The nozzle must sit at the bottom of the V. Do not force it.
 - Let go of the head and take your hands out of the printer.
 - Press "It sits in the V, hands out: measure".
 - X and Y switch on with a click.
 - 3 s later the printer backs the nozzle 5 mm out of the V away from the station, then 12 mm toward the bed outside the station, and homes X and Y, which measures Y and saves it.
 - INDX then checks the station's zone from the new origin against the docks and the axis limits. If the zone reaches a dock or leaves the axis limits, the step stops here and says why: move the station along the rail ([Build It](#build-it), step 3) and start again.
+- When the dock clearance line runs through the station's footprint (closer to the dock rail than the station's bed side face), the console warns and gives the Y to set the clearance line beyond (`INDX_SET_CLEARANCE Y=<mm>`): INDX travels along that line, starts the way into the station from it and, with park cooling at the station, cools tools on it in front of the station. A warning only: the step goes on.
 
 ### 4. The Height
 

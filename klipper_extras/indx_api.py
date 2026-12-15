@@ -497,7 +497,8 @@ def _setting_rule(s):
         return ["int", s["min"], s["max"]]
     if t == "bool":
         return ["bool"]
-    return ["choice", list(s.get("choices") or [])]
+    # old values (~value in the setting line) are still taken, not offered
+    return ["choice", list(s.get("choices") or []) + list(s.get("legacy") or [])]
 
 
 def pause_state_z(saved_states, z, move=1, name="PAUSE_STATE"):

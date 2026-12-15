@@ -641,24 +641,12 @@
     else if (!$('clog-msg').querySelector('.full-note')) INDX.fullNote($('clog-msg'), 'The clog watch reads the load cell against the extruder all through a print and tells you when a tool skips or pushes far harder than usual, with wear trends for every dock.');
   }
 
-  // The INDX log (indx_clog): always kept on the printer; sharing is opt-in
-  var teleBusy = false;
-  $('tele-on').addEventListener('change', function () {
-    var on = $('tele-on').checked;
-    teleBusy = true;
-    (on ? INDX.confirmDialog('Share the support log with Bondtech?',
-      'The log holds load cell forces, tool changes, setup steps, errors, and the INDX settings and calibration, with a random code instead of anything that identifies you. No file names, tool names, network settings or passwords. Bondtech uses shared logs to set better defaults, smooth out setup, tune tool changes and wear warnings, and fix common errors sooner. The beta uploads nothing. If a later version uploads logs automatically, it asks you to opt in again and to accept its privacy statement first; this setting does not count as that. You can turn it off any time.',
-      'Share the log') : Promise.resolve(true)).then(function (ok) {
-      if (!ok) { $('tele-on').checked = false; teleBusy = false; return; }
-      INDX.run('INDX_SUPPORT_LOG SHARE=' + (on ? 1 : 0)).then(function () { teleBusy = false; }, function () { teleBusy = false; });
-    });
-  });
+  // The INDX log (indx_clog): always kept on the printer, sent nowhere by
+  // INDX; the person downloads it or a support bundle and hands it over
   INDX.confirmClick($('tele-del'), function () { INDX.run('INDX_SUPPORT_LOG CLEAR=1'); });
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
   function tele(state) {
     var c = state.indx_clog, t = c && c.log;
-    $('tele-on').disabled = !t;
-    if (t && !teleBusy) $('tele-on').checked = !!t.share;
     var k = (t && t.counts) || {}, any = t && +t.bytes > 0;
     if (!t) { if (!$('tele-msg').querySelector('.full-note')) INDX.fullNote($('tele-msg'), 'The support log keeps every print, setup step, error and the machine health on the printer, ready to attach to a support ticket.'); }
     else $('tele-msg').textContent = !any ? 'Nothing in the log yet: it fills as the printer starts, prints and runs setup steps.'
@@ -856,7 +844,15 @@
         if (!r.dirty && document.activeElement !== r.ctl) {
           if (it.t === 'bool') r.ctl.value = isOn(val) ? '1' : '0';
           else if (it.t === 'pct') r.ctl.value = val == null ? '' : String(Math.round(+val * 1000) / 10);
-          else r.ctl.value = val == null ? '' : String(val).replace(/^"|"$/g, '');
+          else {
+            var sv = val == null ? '' : String(val).replace(/^"|"$/g, '');
+            // a value the extension no longer offers (an old ~value) shows as itself, never as an empty box
+            if (it.t === 'choice' && sv !== '' && !Array.prototype.some.call(r.ctl.options, function (o) { return o.value === sv; })) {
+              var op = document.createElement('option'); op.value = sv; op.textContent = sv.replace(/_/g, ' ') + ' (no longer offered)';
+              r.ctl.appendChild(op);
+            }
+            r.ctl.value = sv;
+          }
         }
         r.reset.hidden = !ov;
         var range = it.t === 'num' || it.t === 'int' || it.t === 'pct' ? ', range ' + it.min + ' to ' + it.max + (it.t === 'pct' ? ' %' : '') : '';

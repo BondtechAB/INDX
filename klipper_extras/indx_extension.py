@@ -38,7 +38,8 @@
 #                               #   INDX_SETTING MACRO=<settings_macro> VAR=<var> and kept in
 #                               #   indx_settings like INDX's own. type: number, int (min and max
 #                               #   needed), bool, percent (the variable holds 0..1, min and max in %,
-#                               #   default 0 and 100) or choice:a,b,c (min and max empty)
+#                               #   default 0 and 100) or choice:a,b,c (min and max empty; a value
+#                               #   written ~c is an old one, still taken but no longer offered)
 #                               #   Fields after the fifth join the help. No # or ; in a label or
 #                               #   help (Klipper reads them as a comment). The macro's configured
 #                               #   value must fit the type and range; two extensions cannot declare
@@ -127,8 +128,13 @@ def parse_settings(config, name):
         hi = parts[3] if len(parts) > 3 else ""
         help_ = " | ".join(parts[4:]).strip()
         choices = None
+        legacy = []
         if typ.startswith("choice:"):
-            choices = [_choice_value(c) for c in typ[7:].split(",") if c.strip()]
+            # a value written ~value is an old one: still taken (a configured or
+            # kept value, INDX_SETTING) but no longer offered [EL-BKT-032]
+            vals = [c.strip() for c in typ[7:].split(",") if c.strip()]
+            choices = [_choice_value(c) for c in vals if not c.startswith("~")]
+            legacy = [_choice_value(c[1:]) for c in vals if c.startswith("~") and c[1:].strip()]
             if not choices:
                 raise config.error("%s: choice: needs its values (choice:a,b,c)" % what)
             typ = "choice"
@@ -154,7 +160,7 @@ def parse_settings(config, name):
             if not isinstance(default, bool) and default not in (0, 1):
                 bad = "is not True or False"
         elif typ == "choice":
-            if default not in choices:
+            if default not in choices and default not in legacy:
                 bad = "is not one of %s" % ", ".join(str(c) for c in choices)
         else:
             if isinstance(default, bool) or not isinstance(default, (int, float)):
@@ -169,6 +175,8 @@ def parse_settings(config, name):
             raise config.error("%s: the configured variable_%s (%s) %s" % (what, var, str(raw).strip(), bad))
         out.append({"macro": macro, "var": var, "label": label, "type": typ, "min": mn, "max": mx,
                     "choices": choices, "help": help_, "default": default})
+        if legacy:
+            out[-1]["legacy"] = legacy
     return macro, (tab.strip() if tab and tab.strip() else _pretty(name)), out
 
 

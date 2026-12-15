@@ -353,13 +353,13 @@ test('KEEP texts of the interface are still there and visible, not behind a butt
   // a warning, what a button moves, a state, a limit: unchanged in the markup
   ['Pick what you see. Each one walks you through it.', 'Changes wait for Save.', 'Needs 3 or more empty tools. Asks before it applies anything.',
     'Race mode is on: tool changes run without the seat check', 'Load and Unload ask first and say what will move.',
-    'Up to 300 characters, for example what went wrong', 'Builds the firmware for the INDX toolboard', 'Basic: what you change in everyday use.',
-    'Off unless you turn it on.'].forEach(function (t) {
+    'Up to 300 characters, for example what went wrong', 'Builds the firmware for the INDX toolboard', 'Basic: what you change in everyday use.'].forEach(function (t) {
+    // ('Off unless you turn it on.' went with the Share the log setting [EL-CLOG-029])
     var i = h.indexOf(t);
     assert.ok(i > 0, t);
     var before = h.lastIndexOf('<p', i), tagEnd = h.indexOf('</p>', i);
     assert.ok(before >= 0 && !/data-more-text="[^"]*$/.test(h.slice(before, i)), 'inside an attribute: ' + t);
-    if (t !== 'Off unless you turn it on.') assert.ok(!/<button type="button" class="more-btn"/.test(h.slice(before, tagEnd)) || /Settings, Machine/.test(t), 'a button in the paragraph of ' + t);
+    assert.ok(!/<button type="button" class="more-btn"/.test(h.slice(before, tagEnd)) || /Settings, Machine/.test(t), 'a button in the paragraph of ' + t);
   });
   assert.ok(/Each routine asks before it moves/.test(h.slice(h.indexOf('id="more-setup-steps"') - 300, h.indexOf('id="more-setup-steps"'))), 'Setup keeps the asks-before-it-moves sentence visible');
   assert.ok(/Each setting says when a change takes effect\./.test(h.slice(h.indexOf('id="more-set-machine"') - 200, h.indexOf('id="more-set-machine"'))));
