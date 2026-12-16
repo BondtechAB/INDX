@@ -140,5 +140,7 @@ nav:
   - Community and Development:
       - community.md
       - designing.md
+      - extensions.md
+      - api.md
       - extension-api-changes.md
       - credits.md

@@ -152,7 +152,7 @@ Where a safety check needs the full install, INDX Macros takes the safe side ins
 | Klipper's own heater check (it shuts Klipper down on a heater fault) | the heater soft stop (pauses the print first) |
 | the setup asks once where your PAUSE parks | the PAUSE park guard at every PAUSE |
 | | clog watch and `INDX_CLOG_TEST`, nozzle taps, the support log and the feedback questions, wear trends, tool change timings, faster tool changes, errors printed once, the return over the infill after a tool change, skipping a running soak, the extras |
-| | extensions (tool managers, dock sensors, stations) |
+| | extensions (tool managers, dock sensors, stations): [docs/extensions.md](docs/extensions.md) |
 | | the eddy scanner's Z seek, mesh and twist calibration, the inductive XY sensor, sensorless CoreXY homing (their modules) |
 | | nozzle camera XY (its image processing runs in the interface) |
 | | toolhead firmware updates and one-press repairs from the interface |
@@ -518,6 +518,7 @@ For example, with a quad gantry and an eddy scanner: `INDX_PRINT_SETUP LEVEL=qgl
 | `SOAK=<minutes>`, `LEVEL=`, `MESH=` | Replace the setup's value for this print. |
 | `PRIME=0` | No prime for this print, see [Using Your Own Purge Instead](docs/print-start.md#using-your-own-purge-instead). |
 | `GRID_CORNER=<corner>` | The purge lane's corner for this print (instead of `prime_corner`). |
+| `Z_ADJUST=<mm>` | A Z offset for this print only, for every tool (+ is higher, -0.5 to +0.5): a material's or a plate's. Never saved, never applied in another print. See [A Z Offset for One Print](docs/print-start.md#a-z-offset-for-one-print). |
 | `DRY=1` | Lists every step it would run, in order, without running any. Use it after changing the setup. |
 | `MATERIALS=`, `NOZZLES=` | With INDX Macros the slicer passes them so `INDX_PRINT_CHECK` can compare the tools with the file before anything heats. With the full install the preflight module reads the file on every print and `INDX_PRINT_CHECK` steps aside. |
 | `WIPE_TOWER=` | Whether the slicer's wipe tower is on, for a tool change G-code without `TOWER=`. See [The Prime Bucket](docs/print-start.md#the-prime-bucket). |
@@ -562,7 +563,7 @@ Set `variable_prime_enabled: False` (or `INDX_PRINT_START ... PRIME=0` for one p
 
 ### The Prime Bucket
 
-The prime bucket, the first INDX extension, is an example purge station on the dock rail. How it takes the tool changes, its checks and the slicer setting: [The Prime Bucket](docs/print-start.md#the-prime-bucket). What to print and how the station is built, with a drawing, the install, the calibration and everything else about it: the extension's [README](extensions/prime_bucket/README.md).
+The prime bucket, the first INDX extension, is an example purge station on the dock rail. How it takes the tool changes, its checks and the slicer setting: [The Prime Bucket](docs/print-start.md#the-prime-bucket). What to print and how the station is built, with a drawing, the install, the calibration and everything else about it: the extension's [README](extensions/prime_bucket/README.md). To write an extension of your own: [docs/extensions.md](docs/extensions.md).
 
 ### Soak the Bed Before Homing
 
@@ -751,6 +752,8 @@ For those who design their own parts or integrations, and where to find help.
 
 - [docs/designing.md](docs/designing.md): the dock geometry, part cooling against the published interface, and the CAD files and printable parts.
 - [docs/community.md](docs/community.md): the Discord, official support, and what a printer integration needs to be merged.
+- [docs/extensions.md](docs/extensions.md): how to write an extension (a station, event hooks, settings), step by step, with every option.
+- [docs/api.md](docs/api.md): what a touch screen, a tool manager, a Klipper module or a script can read and send, and which of it is stable.
 - [docs/credits.md](docs/credits.md): what INDX is built on, and who helped.
 
 ## About This Documentation

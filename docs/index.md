@@ -90,6 +90,8 @@ In this order, then on to [Getting Started](#getting-started):
 
 - [designing.md](designing.md): How do I design a dock, part cooling or a printer integration, and where are the CAD files?
 - [community.md](community.md): Where do I ask for help, and how do I contribute a printer integration?
+- [extensions.md](extensions.md): How do I write an extension (a station, event hooks, settings), step by step, and what does each option do?
+- [api.md](api.md): What can a touch screen, a tool manager, a Klipper module or a script read from INDX Suite and send to it, and which of it is stable?
 - [extension-api-changes.md](extension-api-changes.md): What changed for a tool manager or another extension in each beta, and what do `api` and `api_minor` mean?
 
 ## Beta

@@ -516,6 +516,38 @@ for l in "$CONFIG_DIR"/indx/ext/*.cfg; do
     esac
   done
 done
+# INDX Macros has no INDX Klipper modules, so Klipper refuses the extension
+# sections ([indx_extension], [indx_station], [indx_dock_sensor]) that
+# indx_includes.cfg would include from ext/. A link to one of INDX's own
+# extensions, or to a file with such a section, is removed (what it pointed at
+# stays, and is named); a file of your own with such a section is renamed to
+# <name>.full-install (or .full-install.2 and on when that name is taken),
+# which ext/*.cfg no longer includes; every other file and link of yours
+# stays as it is.
+ext_sections() { grep -qE '^\[(indx_extension|indx_station|indx_dock_sensor)([[:space:]][^]]*)?\]' "$1" 2>/dev/null; }
+if [ "$MODE" = macros ]; then
+  for l in "$CONFIG_DIR"/indx/ext/*.cfg; do
+    [ -e "$l" ] || [ -L "$l" ] || continue
+    if [ -L "$l" ]; then
+      t="$(readlink "$l")"
+      ours=0
+      case "$t" in "$REPO"/extensions/*|*/extensions/*/"$(basename "$l")") ours=1 ;; esac
+      if [ "$ours" = 1 ] || ext_sections "$l"; then
+        rm "$l"
+        echo "  removed the extension link $l (it pointed at $t, which is left as it is): link it again after going back to the full install"
+      fi
+    elif ext_sections "$l"; then
+      n="$l.full-install"; i=2
+      while [ -e "$n" ] || [ -L "$n" ]; do n="$l.full-install.$i"; i=$((i + 1)); done
+      mv "$l" "$n"
+      if [ "$n" = "$l.full-install" ]; then
+        echo "  renamed your $l to $(basename "$n"): it has extension sections INDX Macros cannot load; rename it back after going back to the full install"
+      else
+        echo "  renamed your $l to $(basename "$n"), since $(basename "$l").full-install is there already and is kept: it has extension sections INDX Macros cannot load; rename it back after going back to the full install"
+      fi
+    fi
+  done
+fi
 for f in "$REPO"/macros/*.cfg; do
   b="$(basename "$f")"
   [ "$b" = "indx.cfg" ] && continue

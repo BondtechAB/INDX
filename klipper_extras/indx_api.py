@@ -26,7 +26,9 @@
 #                    change [EL-API-010]; 2: screen [EL-API-011]; 3: the
 #                    screen's codes, error, running and last_result, the
 #                    set_spool and set_material actions, each tool's spool
-#                    [EL-API-012])
+#                    [EL-API-012]; 4: INDX_RETRACT and INDX_EXT_STOP, a
+#                    station's ready, why and services, an extension's
+#                    stations)
 #   active_tool      dock of the tool on the head, -1 empty, None unknown (before
 #                    INDX has restored its state after a restart, or after a tool
 #                    change that a restart cut off: INDX_SEAT_TOOL_BY_HAND,
@@ -241,7 +243,7 @@ _LOCK_RULE = _lock_rule()
 API = 1
 # Goes up when something is added; API itself only changes when something is
 # removed or changes meaning (docs/extension-api-changes.md) [EL-API-010]
-API_MINOR = 3
+API_MINOR = 4
 EVENTS = ("boot", "before_change", "after_park", "before_pickup", "after_pickup", "before_return",
           "change_done", "stop", "pause", "resume", "tool_state", "dock_state", "heating",
           "filament_state", "notify", "before_prime")
@@ -582,6 +584,8 @@ class IndxApi:
         # Stage 3: the tool manager (None without one: all of it inactive)
         self.manager = None           # the [indx_extension] with role: tool_manager
         self.return_none = False      # INDX_CHANGE_TOOL RETURN=none is running
+        self.tm_busy = None           # the tool manager command running (INDX_CHANGE_TOOL / INDX_PARK_TOOL), any RETURN
+        self.guard_depth = 0          # hooks being delivered inside a tool change or G28 (_guarded)
         self.latch_held = []          # [(name, extruder stepper, its queue)] unsynced for a latch move
         self.latch_depth = 0
         self.sync_note = None         # the Kalico build note of the sync check
@@ -593,6 +597,8 @@ class IndxApi:
         self.tc_spot = {}             # _INDX_TC_SPOT: where the return over the print goes
         self.gcode.register_command("_INDX_EVENT", self.cmd_INDX_EVENT,
                                     desc="Inner - INDX fires an extension event (EVENT=<name> and its parameters): to indx:<name> Python handlers and on_<name> macros")
+        self.gcode.register_command("INDX_EXT_STOP", self.cmd_INDX_EXT_STOP,
+                                    desc="For an extension, not a console command: stop through INDX's stop path (heater off, the stop event, the support log) with EXT=<its [indx_extension] name> MSG=<why> in the message. Moves: nothing")
         self.gcode.register_command("INDX_CHANGE_TOOL", self.cmd_INDX_CHANGE_TOOL,
                                     desc="For a tool manager extension, not a console command: use CHANGE_TOOL. Tool manager API 1: change to TOOL=<n> (park, pickup, lock, seat check), heat to TEMP=, RETURN=print (as CHANGE_TOOL) or none (head left at the clearance line, offsets set without a move). Needs a registered tool manager and X, Y, Z homed")
         self.gcode.register_command("INDX_PARK_TOOL", self.cmd_INDX_PARK_TOOL,
@@ -684,6 +690,16 @@ class IndxApi:
         # the extension settings INDX_SETTING accepts (a tab each in the interface)
         self.settings = {}
         owner = {}
+        # INDX's own settings stay INDX's: an extension that declares one is
+        # refused, so printer.indx_api.settings never shows a rule INDX does
+        # not apply (INDX_SETTING checks INDX's own rule for them)
+        own = self._vars("gcode_macro _INDX_SETTINGS", None).get("allowed") or {}
+        taken = ["%s (%s)" % ("%s.%s" % (s["macro"], s["var"]), ext.name) for ext in self.extensions
+                 for s in getattr(ext, "settings", None) or [] if "%s.%s" % (s["macro"], s["var"]) in own]
+        if taken:
+            raise self.printer.config_error(
+                "INDX: %s %s INDX's own setting%s, which INDX_SETTING changes with INDX's own rule: remove the setting_ line%s from the extension"
+                % (", ".join(taken), "is" if len(taken) == 1 else "are", "" if len(taken) == 1 else "s", "" if len(taken) == 1 else "s"))
         for ext in self.extensions:
             for s in getattr(ext, "settings", None) or []:
                 key = "%s.%s" % (s["macro"], s["var"])
@@ -1794,6 +1810,28 @@ class IndxApi:
                 logging.exception("INDX extension API: %s", script)
         self.reactor.register_callback(run)
 
+    # ---- the stop for extensions ---------------------------------------------
+
+    def cmd_INDX_EXT_STOP(self, gcmd):
+        """An extension stops INDX through INDX's own stop path (_INDX_RAISE):
+        the message names the extension, the stop event's SOURCE too. Never
+        refused: a name that is not registered still stops, and says so."""
+        ext = gcmd.get("EXT", "").strip()
+        msg = gcmd.get("MSG", "").strip() or "stopped"
+        names = [e.name for e in getattr(self, "extensions", [])]
+        text = "Extension %s: %s" % (ext or "(not named)", msg)
+        if ext not in names:
+            text += " (EXT=%s is not a registered [indx_extension])" % (ext or "")
+        raise_macro = self.printer.lookup_object("gcode_macro _INDX_RAISE", None)
+        if raise_macro is not None and not getattr(raise_macro, "in_script", False):
+            self.ext_source = "the extension %s" % (ext or "(not named)")
+            try:
+                self.gcode.run_script_from_command("_INDX_RAISE MSG=%s" % _gval(text))
+            finally:
+                self.ext_source = None
+        # _INDX_RAISE raised already; without it (or inside it) the error alone
+        raise gcmd.error(text)
+
     # ---- events ------------------------------------------------------------
 
     def cmd_INDX_EVENT(self, gcmd):
@@ -1803,7 +1841,9 @@ class IndxApi:
         params = {}
         for k, v in gcmd.get_command_parameters().items():
             if k.upper() != "EVENT":
-                params[k.upper()] = _num(v)
+                # before_prime's DOCKS is a list of docks: always the text
+                # "0" or "0,1,2", never a number for one dock
+                params[k.upper()] = str(v).strip() if (ev == "before_prime" and k.upper() == "DOCKS") else _num(v)
         try:
             self.fire(ev, params)
         except self.gcode.error:
@@ -1991,6 +2031,8 @@ class IndxApi:
             self.in_stop = True
         stops = self.stop_seq
         self.nesting += 1
+        if guard:
+            self.guard_depth += 1
         state = "_indx_event%d" % self.nesting
         who, err = None, None
         try:
@@ -2028,6 +2070,8 @@ class IndxApi:
                     logging.exception("INDX extension API: gcode state after %s", e)
         finally:
             self.nesting -= 1
+            if guard:
+                self.guard_depth -= 1
             if stop:
                 self.in_stop = False
         if err is None:
@@ -2248,8 +2292,12 @@ class IndxApi:
         tcv = self._vars("gcode_macro _TOOLCHANGE_VARS", None)
         if int(_num(tcv.get("homing_busy", 0)) or 0):
             raise gcmd.error("%s: G28 is running. Nothing moved." % name)
-        if self.return_none:
-            raise gcmd.error("%s: an INDX_CHANGE_TOOL is still running (a hook may not change tools). Nothing moved." % name)
+        # A tool change inside another, from a hook: refused up front, for
+        # every RETURN (a hook inside a change or G28 may not move at all)
+        if self.tm_busy or self.return_none:
+            raise gcmd.error("%s: %s is still running (a hook may not change tools). Nothing moved." % (name, self.tm_busy or "an INDX_CHANGE_TOOL"))
+        if self.guard_depth > 0:
+            raise gcmd.error("%s: called from an extension hook inside a tool change or G28 (a hook may not change tools). Nothing moved." % name)
 
     def _set_outer(self, cmd):
         # what RESUME redoes after a failed pickup in a print (_PICKUP_SEAT_FAIL)
@@ -2318,12 +2366,16 @@ class IndxApi:
         # (no Z drop) and _PICKUP_FINISH sets the offsets with MOVE=0; both
         # read printer.indx_api.return_none
         self.return_none = ret == "none"
+        self.tm_busy = what
         try:
             self.gcode.run_script_from_command("_INDX_CHANGE_TOOL TOOL=%d%s" % (tool, tp))
         except Exception as e:
             self.return_none = False
+            self.tm_busy = None
             self._set_outer("")
             self._fail(gcmd, what, e)
+        finally:
+            self.tm_busy = None
         self.return_none = False
         if self._held():
             # _PICKUP_SEAT_FAIL or the pickup position check paused the print through INDX's stop path
@@ -2339,12 +2391,16 @@ class IndxApi:
         self.tm_stop0 = self.stop_seq
         zhop = _num(self._vars("gcode_macro TOOL_POSITIONS", None).get("z_hop", 0.0))
         zhop = float(zhop) if isinstance(zhop, (int, float)) else 0.0
+        self.tm_busy = "INDX_PARK_TOOL"
         try:
             # Z clears first, as in a change: the travel to the dock never
             # drags over the print
             self.gcode.run_script_from_command("PARK_TOOL ZHOP=%.3f" % zhop)
         except Exception as e:
+            self.tm_busy = None
             self._fail(gcmd, "INDX_PARK_TOOL", e)
+        finally:
+            self.tm_busy = None
         act = self._active()
         if act != -1:
             self._fail(gcmd, "INDX_PARK_TOOL", "INDX has T%d on the head afterwards, not an empty head" % act)

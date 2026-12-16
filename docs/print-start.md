@@ -1,6 +1,6 @@
 # Print Start: Priming, the Purge Lane, the Prime Bucket and the Order
 
-What the print start does beyond its settings: priming the tools, the purge lane, using your own purge, the prime bucket and why the print start runs in this order. The settings and the holds are in the [README](../README.md#print-start).
+What the print start does beyond its settings: priming the tools, the purge lane, using your own purge, the prime bucket, a Z offset for one print and why the print start runs in this order. The settings and the holds are in the [README](../README.md#print-start).
 
 ## Contents
 
@@ -10,6 +10,7 @@ What the print start does beyond its settings: priming the tools, the purge lane
 - [Where the Purge Goes](#where-the-purge-goes)
 - [Using Your Own Purge Instead](#using-your-own-purge-instead)
 - [The Prime Bucket](#the-prime-bucket)
+- [A Z Offset for One Print](#a-z-offset-for-one-print)
 - [Why This Order](#why-this-order)
 
 ## Priming the Tools
@@ -124,6 +125,47 @@ Enabled and calibrated, the bucket takes every tool change of a print, the first
 **Hardware, install and calibration** are in the extension's README: [The Hardware](../extensions/prime_bucket/README.md#the-hardware), [Build It](../extensions/prime_bucket/README.md#build-it), [Install](../extensions/prime_bucket/README.md#install-on-a-printer) and [Calibrate](../extensions/prime_bucket/README.md#calibrate). Its settings are under Settings, Extensions, Prime bucket in the INDX Suite interface.
 
 The design and the sequences follow Prusa Research's CORE One INDX nozzle cleaner, used with Prusa's agreement: [Credits](credits.md#credits).
+
+## A Z Offset for One Print
+
+<!-- EL-TC-171 -->
+For a first layer that needs to sit a little higher or lower with one material or one plate, add `Z_ADJUST=<mm>` to the `INDX_PRINT_START` line (+ is higher, from -0.5 to +0.5 mm).
+
+- It applies to every tool of that print, from the print start's `G28` on: each pickup, a `G28` in the print, the print start re-zero, the trim commands and a redo after `RESUME`.
+- It is never saved, and it belongs to the print it was set in. `INDX_PRINT_END`, a cancel through `_INDX_CANCEL_HOOK` and the next `INDX_PRINT_START` take it out of the live offset; a restart forgets it. A print that ends any other way (an error, a cancel without the hook, a print end of your own without the line below) leaves it in the live offset until INDX next applies one, never saved, and it never applies in another print: the next print's first Z offset leaves it out and one console line says so.
+- It survives a pause and `RESUME`, on the full install and on INDX Macros.
+- Your babysteps during the print still work as before: the next tool change carries them into the first-layer trim (`global_z_offset`) and saves them. The print's own offset is never part of that.
+- Outside -0.5 to +0.5 mm, or not a number, the print start stops before anything heats or moves and says why. An empty value counts as 0.
+
+**PrusaSlicer, per material** (Printer settings, Custom G-code, Start G-code), at the end of the `INDX_PRINT_START` line:
+
+```gcode
+ Z_ADJUST={if filament_type[initial_tool]=="PETG"}0.03{else}0{endif}
+```
+
+**OrcaSlicer, per plate** (Printer settings, Machine G-code, Machine start G-code), at the end of the `INDX_PRINT_START` line:
+
+```gcode
+ Z_ADJUST={if curr_bed_type=="Textured PEI Plate"}-0.04{else}0{endif}
+```
+
+The material and plate names must match your slicer's exactly. Neither line has been sliced and printed on an INDX printer yet: check the first print's start line in the G-code file.
+
+**From G-code that runs after the print start**: `INDX_PRINT_Z_ADJUST Z_ADJUST=<mm>`. It replaces the print's own offset (it does not add to it), applies at once to the tool on the head, and is accepted only during a print. On INDX Macros it is refused while the print is paused (`RESUME` would put the old offset back): send it after `RESUME`.
+
+**Per material, in a filament's start G-code.** PrusaSlicer and OrcaSlicer put a filament's start G-code (Filament settings, Custom G-code, Start G-code) after every tool change, not once per print. So `INDX_PRINT_Z_ADJUST` there works per material: each change picks up the next tool with the offset the last material set, and the line right after it sets the one for the material now on the head, at once. Give every filament a line, `INDX_PRINT_Z_ADJUST Z_ADJUST=0` for the ones without an offset, or a material that needs none keeps the last one's. Your babysteps are still carried and saved at each change; the per-material offsets never are.
+
+```gcode
+INDX_PRINT_Z_ADJUST Z_ADJUST=0.03
+```
+
+**A print end of your own.** `INDX_PRINT_END` ends the offset. A print end or cancel macro that does not call it sends `INDX_PRINT_Z_ADJUST CLEAR=1`, as the [Voron example](../examples/voron-2.4/print_start_end.cfg) does. Anywhere in the macro works, inside a `SAVE_GCODE_STATE` and `RESTORE_GCODE_STATE` pair too, and so do those lines on separate lines of the slicer's end G-code: the offset ends at once, stays in the live offset (never saved) until the print has ended, and comes out within a few seconds after that, so no restore in the print end can bring it back. `CLEAR=1` is for the print's end; to drop the offset in the middle of a print, send `INDX_PRINT_Z_ADJUST Z_ADJUST=0`. Only a `RESTORE_GCODE_STATE` of a state saved during the print, sent later as its own command, puts that print's offsets back; the next tool change then takes the difference for a babystep and saves it.
+
+**A file continued with `M24` after an error** counts as a new print (Klipper starts the print's clock again): its first Z offset leaves the print's own offset out, with one console line. Send `INDX_PRINT_Z_ADJUST` again if the rest of that file needs it.
+
+While a print's own offset is active, change the Z offset with babysteps (the interface's buttons) or INDX's commands, not with an absolute `SET_GCODE_OFFSET Z=`: INDX cannot tell how much of that value is the print's own, and a following `SYNC_GLOBAL_Z` saves a wrong trim.
+
+**Do not** put `SET_GCODE_OFFSET Z_ADJUST=` in the start G-code. INDX cannot tell it from a babystep, so the next tool change saves it into the first-layer trim, and the next print adds it again. The console line that reports a carried babystep says so.
 
 ## Why This Order
 

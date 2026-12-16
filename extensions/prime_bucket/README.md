@@ -6,6 +6,8 @@ A purge station on the dock rail, built like Prusa's cleaner (same silicone V gr
 
 It is the first INDX extension and a worked example of one: everything it does goes through the extension API (`macros/indx_ext.cfg`, `klipper_extras/indx_extension.py` and `indx_station.py`). INDX's core never names the bucket, and INDX behaves exactly as before without it.
 
+To write an extension of your own, start with the extension guide, [docs/extensions.md](../../docs/extensions.md). It builds a small station from nothing and lists every option used below. The prime bucket also uses some of INDX's inner macros and variables, which the guide lists in [The Prime Bucket's Inner Names](../../docs/extensions.md#the-prime-buckets-inner-names): do not copy those into an extension of your own. Its retraction and its stops go through the public `INDX_RETRACT` and `INDX_EXT_STOP`.
+
 ## Contents
 
 - [The Hardware](#the-hardware)
@@ -131,13 +133,15 @@ The distances in the table stay the same, measured from the X V into the station
 
 ## How It Plugs Into INDX
 
+Every option below is explained in the extension guide: [`[indx_extension]`](../../docs/extensions.md#reference-indx_extension-name) and [`[indx_station]`](../../docs/extensions.md#reference-indx_station-name).
+
 ### The Registration: `[indx_extension prime_bucket]`
 
 Names the extension (`version`, `api: 1`, `description`). INDX lists it in `INDX_STATUS` (Extensions row) and records it in the support log at every Klipper start.
 
 - `setup_key`, `setup_label`, `setup_cmd`, `setup_needs`, `setup_moves`, `setup_time`, `setup_hand`, `setup_done`, `setup_todo`: its optional setup step (`PRIME_BUCKET_SETUP`, key `bucket`). It shows in `INDX_SETUP`, `INDX_STATUS` and the Setup tab, is never counted and is never the next step on its own. `setup_done: bucket_layout=v3` is the saved value that marks it done.
 - `saved`: the saved variables it owns (below).
-- `settings_macro: _BUCKET`, `settings_tab`, `settings_note` and one `setting_<var>` line per setting: its card in the Extensions tab of the INDX Suite interface's Settings (see "Settings tab" in `internal/extension-api.md`). Each setting goes through `INDX_SETTING MACRO=_BUCKET VAR=<name>` and is kept across restarts like INDX's own settings.
+- `settings_macro: _BUCKET`, `settings_tab`, `settings_note` and one `setting_<var>` line per setting: its card in the Extensions tab of the INDX Suite interface's Settings (see [Settings Options](../../docs/extensions.md#settings-options) in the extension guide). Each setting goes through `INDX_SETTING MACRO=_BUCKET VAR=<name>` and is kept across restarts like INDX's own settings.
 
 ### The Station: `[indx_station prime_bucket]`
 
@@ -158,7 +162,6 @@ The places in INDX's own flow where INDX calls the station. INDX checks the stat
 | `zone` | `-41.4, -3.6, -3.3, 14.0` | x_min, y_min, x_max, y_max from the origin: where the nozzle may go |
 | `orientation_by` | `_BUCKET.orientation` | the zone above is the normal station's; mirrored, INDX mirrors it in X, and with the docks at +Y it turns it 180 degrees about the origin ([Orientation](#orientation)) |
 | `return` | `clearance` | the head comes back at the clearance line, at the station's own X |
-| `printing_only`, `every` | `True`, `1` | every tool change of a print |
 | `load_enter`, `load_leave` | `_BUCKET_LOAD_ENTER`, `_BUCKET_LOAD_LEAVE` | `INDX_LOAD` primes at the purge point between the two (without the station enabled and calibrated, each tool's load purges in front of its own dock: [Where the Load Purges](../../docs/using-indx.md#where-the-load-purges)) |
 | `guard` | `_BUCKET_LANE_GUARD` | `_INDX_TO_LANE` calls it on every travel that may start behind the clearance line: inside the station anywhere but the entry lane or the X calibration V it stops instead of moving straight out in Y |
 | `print_start` | `_BUCKET_PRINT_START` | at the print start, before anything heats: the wipe tower check and the fill precheck |
@@ -225,7 +228,7 @@ The bucket leaves the tool retracted by the slicer's tool change retraction (`RE
 
 ## Slicer
 
-The wipe tower must be off. Recommended, so INDX can check it: add `WIPE_TOWER={if wipe_tower}1{else}0{endif}` to the `INDX_PRINT_START` line; with it on, the print start stops before anything heats.
+The wipe tower must be off. Recommended, so INDX can check it: add `WIPE_TOWER={if wipe_tower}1{else}0{endif}` to the `INDX_PRINT_START` line; with it on, the print start stops before anything heats. This holds while the station is ready (switched on, calibrated and its origin saved, the readiness INDX goes by). When it is not, the print start says once that the prime bucket is not used in this print and why, asks nothing of the slicer, and tool changes purge as without the station.
 
 The INDX slicer profile passes `MAXVOL=` (the filament's max volumetric speed) and `FLEX=` (1 for flexible filament) on the `PRINT_TOOLCHANGE` line, so the purge runs at Prusa's speeds for that filament (fast 0.6 and slow 0.3 of it, 1.5 to 6 and 1.5 to 3 mm/s of filament). Without `MAXVOL=`, or 0 (no limit in the slicer), `maxvol_default` (12 mm3/s, Prusa's PLA and PETG on its 0.4 mm INDX tools). <!-- EL-BKT-028 --> Optional: `PURGE=` (minimal purge volume, mm3). Without it PRIME_BUCKET purges the length the filament presets give the tool's material (`change_purge`, mm of filament: PLA 1.7, TPU 7.8, the other materials 3.9 by default; set it with `INDX_FILAMENT_PRESET NAME=<material> CHANGE_PURGE=<mm>` or the INDX Suite interface's filament preset editor). A tool with no material recorded, or a material without a preset, gets the PLA value.
 

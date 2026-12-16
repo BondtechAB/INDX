@@ -421,7 +421,7 @@
     'gcode_macro _INDX_STEPS': null,
     'gcode_macro _INDX_STEP_GROUPS': null,
     'gcode_macro _INDX_PENDING': null,
-    'gcode_macro _TOOLCHANGE_VARS': ['toolhead_state', 'mode', 'init_done'],
+    'gcode_macro _TOOLCHANGE_VARS': ['toolhead_state', 'mode', 'init_done', 'applied_print_z'],
     'gcode_macro TOOL_POSITIONS': null,
     'gcode_macro INDX_UNLOAD': ['unload_length', 'unload_speed', 'purge'],
     // the settings and commands the macros refuse in a print (js/printlock.js reads them)
@@ -1021,7 +1021,14 @@
 
     // first layer
     var trim = (+v.global_z_offset || 0) - (+v.zero_z_shift || 0);
-    setText('trim-text', 'Saved trim ' + sgn(trim) + ' mm (+ is higher). Print start re-zero ' + (+v.zero_z_shift || 0).toFixed(3) + ' mm.');
+    // this print's own Z offset (INDX_PRINT_START Z_ADJUST=): in the live
+    // offset for this print only, never saved. Shown while a print runs or
+    // is paused: after an error end it is still recorded until INDX next
+    // applies a Z offset, and it belongs to no print then [EL-TC-171]
+    var pss = state.print_stats && state.print_stats.state;
+    var ppz = (pss === 'printing' || pss === 'paused') ? (+macro('_TOOLCHANGE_VARS').applied_print_z || 0) : 0;
+    setText('trim-text', 'Saved trim ' + sgn(trim) + ' mm (+ is higher). Print start re-zero ' + (+v.zero_z_shift || 0).toFixed(3) + ' mm.'
+      + (ppz ? ' This print only: Z_ADJUST ' + sgn(ppz) + ' mm on top, not saved.' : ''));
     var pt = macro('_INDX_PENDING').trim;
     var tp = $('trim-pending');
     if (pt == null) { tp.hidden = true; }

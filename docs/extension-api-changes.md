@@ -11,6 +11,21 @@ What a tool manager or another extension sees change in `printer.indx_api`, the 
 
 `api_minor` came with 1.1. Its absence means 1.0.
 
+## 1.4
+
+Comes after open beta update 7. `api` stays 1: what was taken away was marked May change or never did anything, and a config that started before still starts, with a line at start saying what to change.
+
+- **`INDX_RETRACT`.** A station retracts the tool on the head through INDX's latch guard and records how far it is left retracted: `INDX_RETRACT E=<mm> [F=] [TOTAL=] [BASE=] [DONE=1]`. INDX pushes the record back after a purge station. A station no longer writes `t<n>_retracted` itself, though a `SAVE_VARIABLE` of it still works.
+- **`INDX_EXT_STOP`.** An extension stops through INDX's stop path: `INDX_EXT_STOP EXT=<name> MSG=<why>`. The message reads `Extension <name>: <why>`, and `stop.source` is `the extension <name>`.
+- **A station's readiness in its status.** `printer["indx_station <name>"]` has `ready` and `why`: one rule for every call (`enabled_by` on, `ready_when` holding, both `origin` values saved). A station whose origin is not saved is now skipped from the start of a print instead of stopping it at the first tool change. The prime bucket's print start reads `ready` too: not ready, it says once why it is not used and asks nothing of the print. It also has `services`, what INDX calls it for.
+- **An extension's stations.** `printer["indx_extension <name>"]` has `stations`, and the support log's `extension` line has `ext_stations`. `INDX_STATUS` lists each station with its services, and says when one is not ready.
+- **Station options.** A station without `extension:`, or naming an `[indx_extension]` that is not there, still starts and runs, listed without an extension, with a line at start saying what to add. `printing_only`, `every` and `z_min` do nothing and leave `printer["indx_station <name>"]`: nothing ever acted on them. A section that sets one still starts, with a line at start saying the line can be removed. Two stations that both offer the tool change purge, the G28 unfreeze or the load spot are refused, naming both.
+- **`before_prime`'s `DOCKS` is always text.** `0` or `0,1,2`, also for one dock. A macro hook sees no difference; a Python handler used to get a number for one dock.
+- **No tool change inside another.** `INDX_CHANGE_TOOL` and `INDX_PARK_TOOL` refuse, with nothing moved, while either of them runs (whatever its `RETURN`), and when called from a hook inside a tool change or G28. Such a call used to move and then stop INDX through the hook's move check. This includes the `stop` event: a tool manager's `stop` hook that parked with `INDX_PARK_TOOL` is now refused (a stop must not move the head).
+- **Settings.** An extension that declares one of INDX's own settings is refused at start, so `printer.indx_api.settings` only carries rules INDX applies. Kept values of an extension's settings are checked at start against the kind, range and choices it declares now: one that no longer fits goes back to its default, with a console line.
+- **INDX Macros.** `install.sh --macros-only` takes the extensions out of `indx/ext/`: links to an extension removed, files of your own with extension sections renamed to `<name>.full-install` (a free name when that one is taken), other files and links kept.
+- **`api_minor`** in the status, 4.
+
 ## Open Beta (no new level)
 
 - **`stop_pickup_pos` is no longer produced.** The pickup position check is gone, so `screen.error` never has `type` `stop_pickup_pos` now. The value stays part of the API: a screen that handles it needs no change, and one written now need not. The pickup's `onset_mm` stays in the support log, not in the API.

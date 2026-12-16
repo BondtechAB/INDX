@@ -192,7 +192,9 @@
       ['SOAK=<minutes>', 'How long the bed soaks at temperature before homing, for this print. Without it INDX uses the Print start setting. SOAK=0 only when the bed is already soaked.', ''],
       ['LEVEL=<choice>, MESH=<choice>', 'Another leveling or mesh choice for this print (the same choices as in Print start).'],
       ['PRIME=0', 'No INDX purge for this print (use your own). INDX then also skips the per-tool Z check.'],
-      ['GRID_CORNER=<corner>', 'Purge in another corner for this print: front_left, front_right, back_left or back_right.']
+      ['GRID_CORNER=<corner>', 'Purge in another corner for this print: front_left, front_right, back_left or back_right.'],
+      // a per-material or per-plate Z offset, never saved [EL-TC-171]
+      ['Z_ADJUST=<mm>', 'A Z offset for this print only, for every tool, + is higher (-0.5 to +0.5). For a material or a plate, for example Z_ADJUST={if filament_type[initial_tool]=="PETG"}0.03{else}0{endif}. Never saved, and never applied in another print. Do not use SET_GCODE_OFFSET Z_ADJUST= in the start G-code: INDX takes that for a babystep and saves it, so the next print adds it again.', 'A Z offset for this print only (a material or a plate), for every tool, never saved.']
     ],
     // The macros the blocks call; slicer.js checks each on the printer
     macros: [

@@ -44,6 +44,7 @@ Compared with the current public INDX release (INDX main).
 - **Nozzle photos** with the camera, kept with the tool's record, to compare wear.
 - **INDX updates itself.** `install.sh` links a git checkout into place and adds it to Moonraker's update manager; Settings shows the version and the changes waiting, Update INDX runs the update and links any new file, and a notification says when one is available. printer.cfg includes `indx/indx_includes.cfg`, so new macro files arrive with updates.
 - **Telemetry** now has every tool change's park, pickup and total time with the latch lock force and the seat reading.
+- **Extensions and stations** *(checked off the printer only)*. Projects outside INDX register with `[indx_extension]` and add a station with `[indx_station]` (the prime bucket is one), without editing INDX's files. Klipper checks the station options at start (one station per service; a line at start for a station that names no extension and for an option that does nothing), every station visit is bracketed by INDX's zone check and return check, a station is ready by one rule, and stations retract and stop through INDX's own commands (`INDX_RETRACT`, `INDX_EXT_STOP`). A tool change cannot be started from inside another. `INDX_STATUS` lists each extension with its stations. INDX Macros (`install.sh --macros-only`) leaves extensions out. See `docs/extensions.md` and `docs/api.md`.
 
 ## Safety
 
@@ -133,6 +134,8 @@ Everything INDX Suite adds to keep the machine, the tools and the docks from har
 | `TOOL_Z_MEASURE [MODE=check\|zero]` | Taps the Z homing spot with the active tool and judges it against its saved Z offset. |
 | `ZERO_Z_ACTIVE_TOOL` | Re-zeroes Z with the active tool by folding the error into the INDX global Z offset. No `SET_KINEMATIC_POSITION`, no `[force_move]`. |
 | `ZERO_Z_CLEAR` | Takes the re-zero back out before the next G28 (PRINT_START and PRINT_END), leaving any user trim alone. |
+| `INDX_PRINT_START ... Z_ADJUST=<mm>` | A Z offset for this print only (a material's or a plate's), for every tool, -0.5 to +0.5 mm. Never saved, kept through a pause, and tied to its print: the print end, a cancel and the next print start take it out, and a print that ends any other way leaves it out of the next print's Z offsets. Out of range, the print start stops before anything heats or moves. *(untested on a printer)* |
+| `INDX_PRINT_Z_ADJUST Z_ADJUST=<mm>` | The same from G-code that runs after the print start: replaces the print's own offset and applies it at once to the tool on the head. Only in a print. In a filament's start G-code it acts per material: PrusaSlicer and OrcaSlicer send it again after every tool change. `CLEAR=1` ends it, for a print end or cancel macro of your own that does not call `INDX_PRINT_END`. *(untested on a printer)* |
 
 **Purge lane.** All print start purging happens in 80 x 3 mm slots along one edge of the bed, one slot per tool of the print, laid out automatically from your `[stepper_x]` / `[stepper_y]` limits. A one-tool print uses one slot in the corner; four tools on a 350 mm bed fit in a single 3 mm row at the bed edge (the front 6 mm of the bed, including a spare). Slots in the scanner's path during tool pickups are skipped. The console reports how much of the bed edge to keep free. *(tested without a print; not yet used in a real print)*
 

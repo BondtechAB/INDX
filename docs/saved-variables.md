@@ -51,7 +51,7 @@ INDX keeps its calibration results and state in Klipper's `variables.cfg` (`[sav
 | `tc_mode` | you | Tool change speed: `normal`, `stealth`, `sport` or `race` (`MODE_NORMAL`, `MODE_STEALTH`, `MODE_SPORT`, `MODE_RACE`), see [Tool change speed modes](machine-and-host.md#tool-change-speed-modes). |
 | `toolchange_count` | INDX | Tool changes so far. `TC_RESET_COUNT` sets it to 0. |
 | `ref_tool` | INDX | The reference tool: Z homes on it and every offset is relative to it (`INDX_SET_REFERENCE`). Missing = T0. |
-| `global_z_offset` | you | First-layer height trim for every tool, mm, + = higher, plus `zero_z_shift`. Change it with `INDX_FIRST_LAYER`. |
+| `global_z_offset` | you | First-layer height trim for every tool, mm, + = higher, plus `zero_z_shift`. Change it with `INDX_FIRST_LAYER`. A babystep in a print is added here at the next tool change; a slicer's offset for one print (`INDX_PRINT_START Z_ADJUST=`) is never saved here. |
 | `zero_z_shift` | INDX | The part of `global_z_offset` set by the print start Z re-zero, mm. `ZERO_Z_CLEAR` (and every G28) removes it. |
 | `z_home_tool` | INDX | Tool that set Z at the last G28 (normally the reference tool). |
 | `t<n>_offset_x`, `t<n>_offset_y` | calibration | Tool n's nozzle position relative to the reference tool, mm (`INDX_CAL_XY`, the camera, or `INDX_ALIGN_APPLY`). |

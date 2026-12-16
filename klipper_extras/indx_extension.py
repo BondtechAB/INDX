@@ -43,7 +43,8 @@
 #                               #   Fields after the fifth join the help. No # or ; in a label or
 #                               #   help (Klipper reads them as a comment). The macro's configured
 #                               #   value must fit the type and range; two extensions cannot declare
-#                               #   the same setting, and INDX's own settings keep INDX's range
+#                               #   the same setting, and none may declare one of INDX's own
+#                               #   settings (both refused at start, indx_api.py)
 #
 # Events go out two ways from one place in INDX (klipper_extras/indx_api.py),
 # in order and synchronously: Klipper printer events "indx:<event>" with a
@@ -207,6 +208,8 @@ class IndxExtension:
         if self.setup and not all(k in self.setup for k in ("key", "label", "cmd")):
             raise config.error("[indx_extension %s]: a setup step needs setup_key, setup_label and setup_cmd" % self.name)
         self.saved = [s.strip() for s in config.get("saved", "").split(",") if s.strip()]
+        # its [indx_station] sections, filled by indx_station.py at klippy:connect
+        self.stations = []
         # on_<event>: the event hooks (proposal section 3), called by indx_api
         self.hooks = {}
         for opt in config.get_prefix_options("on_"):
@@ -228,11 +231,14 @@ class IndxExtension:
 
     def _ready(self):
         text = "%s %s (API %d%s)" % (self.name, self.version, self.api, ", older than INDX's %d" % API if self.old_api else "")
+        if self.stations:
+            text += ", station%s %s" % ("s" if len(self.stations) > 1 else "", ", ".join(self.stations))
         logging.info("INDX extension: %s", text)
         clog = self.printer.lookup_object("indx_clog", None)
         if clog is not None and hasattr(clog, "log_event"):
             try:
-                clog.log_event("extension", text, force=True, ext=self.name, ext_version=self.version, ext_api=self.api)
+                clog.log_event("extension", text, force=True, ext=self.name, ext_version=self.version, ext_api=self.api,
+                               ext_stations=list(self.stations))
             except Exception:
                 logging.exception("INDX extension: support log entry")
         if self.role not in ("extension", "tool_manager"):
@@ -251,7 +257,7 @@ class IndxExtension:
                 "hooks": dict(self.hooks), "owns_tool_commands": self.owns_tool_commands,
                 "owns_temp_commands": self.owns_temp_commands, "spoolman_link": self.spoolman_link,
                 "settings_tab": self.settings_tab, "settings_note": self.settings_note,
-                "settings": [dict(x) for x in self.settings]}
+                "settings": [dict(x) for x in self.settings], "stations": list(self.stations)}
 
 
 def load_config_prefix(config):

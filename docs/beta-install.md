@@ -121,7 +121,7 @@ Or, instead, **INDX Macros**:
 bash ~/INDX-Suite/install.sh --macros-only
 ```
 
-If a full install is already there, `--macros-only` stops and changes nothing. It says what going down would remove, and the sections in `printer.cfg` that would then stop Klipper. Going down on purpose takes `bash ~/INDX-Suite/install.sh --macros-only --downgrade`, and you then remove those sections yourself before Klipper starts.
+If a full install is already there, `--macros-only` stops and changes nothing. It says what going down would remove, and the sections in `printer.cfg` that would then stop Klipper. Going down on purpose takes `bash ~/INDX-Suite/install.sh --macros-only --downgrade`, and you then remove those sections yourself before Klipper starts. The extensions in `indx/ext/` are taken out of the way for you: each link to an extension is removed, each file of your own with an extension section gets `.full-install` added to its name, and your other files and links stay ([extensions.md](extensions.md#installing-and-removing)).
 
 The installer detects your Klipper or Kalico folder from the running service or the common installation names (`~/klipper`, `~/kalico`, `~/kalico-*`). If it finds more than one, it stops and asks. Set `KLIPPER_DIR` before the command to point it at the right one, for example `KLIPPER_DIR=~/kalico bash ~/INDX-Suite/install.sh`.
 
