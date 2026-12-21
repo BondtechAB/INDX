@@ -142,6 +142,8 @@ The induction coil, the IR temperature sensor and the heatsink fan are all insid
 
 The included **Link Board** is the bridge between your host computer and the Smart Head. The host connects to the Link Board by USB (cable not included; see [Link Board](hardware-specs.md#link-board) for the requirements), the Link Board connects to the Smart Head with the INDX Link Cable, and the Link Board gets 24V from the PSU through the included AWG18 cables. That is the entire wiring run on Kalico and Klipper.
 
+The Link Board's 4A fuse is packed separately in the box. Fit it in the fuse holder on the Link Board before you connect the 24V. Without it neither the Link Board nor the Smart Head gets power.
+
 On RepRapFirmware the Duet board connects to the Link Board by CAN instead, and no USB cable is used: see [rrf.md](rrf.md#hardware-and-wiring) and the [Duet INDX Toolboard documentation](https://docs.duet3d.com/en/Duet3D_hardware/Duet_3_family/INDX_Toolboard). The rest of the wiring is the same.
 
 ### Connections

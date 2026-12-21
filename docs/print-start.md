@@ -22,7 +22,7 @@ Print by layer. By object is not supported with more than one tool: its tool cha
 | Tool | By default | With **Clean and Z check every tool at print start** on |
 |---|---|---|
 | The reference tool | Primed, cleaned (`PRIME_CLEAN`) and tapped at the Z homing spot against its saved Z offset. Its tap re-zeroes Z (`ZERO_Z_ACTIVE_TOOL`). | The same; the first tool's tap re-zeroes Z. |
-| Every other tool | Only primed: one tap in its slot for plastic on the tip or an old line, then its retraction is pushed back and the flow check line runs at the tapped height. No clean, no Z check. | Primed, cleaned and tapped. The print start pauses with a message if it still touches more than 0.15 mm away after an extra clean. |
+| Every other tool | Only primed: one tap in its slot for plastic on the tip, an old line or a bed that sits high, then its retraction is pushed back and the flow check line runs at the tapped height. No clean, no Z check. | Primed, cleaned and tapped. The print start pauses with a message if it still touches more than 0.15 mm away after an extra clean (a tap that touches lower gets a second tap without a clean: plastic on the tip touches higher, so a clean cannot fix it). |
 
 The setting is in the INDX Suite interface (Settings, Machine, Purge lane and print start), or `INDX_SETTING MACRO=_PRIME_SETTINGS VAR=bed_z_check VALUE=1`. It is off by default.
 
@@ -69,11 +69,11 @@ Each slot holds, left to right: the flow check line (12 mm, the prime), the clea
 
 ### An Old Line Under a Slot
 
-A print started again over a cancelled one's lines, or a strip not cleared, leaves a line where the prime wants to go, and the first height tap in a slot reads high. A tap 0.15 mm or more above the bed (`occupied_mm` in `_PRIME_SETTINGS`), but below what counts as plastic stuck to the nozzle, means an occupied slot, not a dirty tip: INDX moves on to the next slot this print has not used and taps again, at most twice. Still high there, the tip is dirty and the usual cleaning applies. A slot is only skipped while an unused slot stays for every tool still to prime.
+A print started again over a cancelled one's lines, or a strip not cleared, leaves a line where the prime wants to go, and the first height tap in a slot reads high. A tap 0.15 mm or more above the bed (`occupied_mm` in `_PRIME_SETTINGS`), but below what counts as plastic stuck to the nozzle, means an occupied slot, not a dirty tip: INDX moves on to the next slot this print has not used and taps again, at most twice. Still high there, the tip is dirty and the usual cleaning applies. A spot that reads higher than that is compared with the next unused slot: a lump on the bed is skipped, plastic on the nozzle or a bed that sits high holds the print start. See [A Spot That Reads High Hot and Cold](tool-change-checks.md#a-spot-that-reads-high-hot-and-cold). A slot is only skipped while an unused slot stays for every tool still to prime.
 
 ### Tool Changes Across a Front Lane
 
-On the first layers, tool changes keep the nozzle at `clear_z` (in `_PRIME_SETTINGS`, 1.7 mm: the cold blob height plus 0.5 mm) or higher while it crosses a front lane. <!-- EL-DOC-004 --> Dropping to print height at the clearance line in front of the bed, as INDX normally does, would let the slicer's next travel cross the lane's blobs at layer height; `PRINT_TOOLCHANGE` instead moves straight back past the lane before dropping. Each tool gets its first-layer re-prime once, at its first pickup.
+On the first layers, tool changes keep the nozzle at `clear_z` (in `_PRIME_SETTINGS`, 1.7 mm: the cold blob height plus 0.5 mm) or higher while it crosses a front lane. After a prime that went on from a lump on the bed, they cross at least 0.5 mm over that lump for the rest of the print. <!-- EL-DOC-004 --> Dropping to print height at the clearance line in front of the bed, as INDX normally does, would let the slicer's next travel cross the lane's blobs at layer height; `PRINT_TOOLCHANGE` instead moves straight back past the lane before dropping. Each tool gets its first-layer re-prime once, at its first pickup.
 
 ### Purge Lane Settings
 

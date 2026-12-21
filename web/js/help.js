@@ -76,8 +76,10 @@
 
   var HELD = {
     seat: 'The tool did not seat. The pickup may have pulled it partly out of its dock: check its dock and the head, and leave the tool in its dock.',
+    clamp: 'The tool is not in its dock or not engaged: the latch closed without gripping it. The head stands in the dock: check that the tool is not caught in the latch, then jog the head straight out in Y before you reach in. Put the tool back in its dock, and check that the head is empty and the latch is free.',
     bed: 'Something is on the bed where the tool tapped. Remove it.',
     residue: 'Plastic is stuck to the nozzle: its height tap touched above the bed. Clean the nozzle.',
+    high: 'The height tap read high: the bed sits high there, or something is on it or on the nozzle. The message in the Console gives the spots and what to do.',
     flow: 'The tool is not extruding. Is filament loaded? Is the nozzle blocked (see Little or nothing comes out of the nozzle)?',
     dirty: 'The tool touches the bed off its saved Z offset even after an extra clean, and its taps disagree: plastic is probably stuck to the nozzle. Clean it.',
     offset: 'The tool touches the bed consistently off its saved Z offset. Look for plastic or damage on the nozzle. If tools were moved between docks, cancel and measure Z again.',
@@ -213,7 +215,7 @@
     ] },
     { id: 'held', title: 'The print start held at a tool', signs: 'The print paused during its start with a message about one tool.', keys: 'print start held prime paused resume', steps: [
       { t: 'What it found', hand: true, d: function () { var g = INDX.macro('PRIME_GRID'); return +g.held ? 'T' + g.held_tool + ': ' + (HELD[g.held_why] || HELD.slot) : 'Nothing is held now. The message in the Console says which tool and why.'; } },
-      { t: 'Deal with it by hand', hand: true, d: 'The tool is held warm (or off, for a seat problem) with the head raised. Careful: the nozzle may be hot.' },
+      { t: 'Deal with it by hand', hand: true, d: 'The tool is held warm (or off, for a seat problem or a tool not in its dock) with the head raised (a tool not in its dock: the head stays in the dock). Careful: the nozzle may be hot.' },
       { t: 'Resume', cmd: 'RESUME', pause: true, fix: true, moves: 'The prime starts over from that tool in a free slot, then the print continues', d: 'When it is dealt with.' },
       { t: 'Or cancel the print', cmd: 'CANCEL_PRINT', stop: true, pause: true, moves: 'The print ends', d: 'If it needs more than a quick fix (measuring Z again, a new nozzle).' }
     ] },

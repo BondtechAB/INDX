@@ -205,7 +205,7 @@
   });
 
   // ---- backup and restore ----
-  var KEEP = /^(t\d+_(offset_[xyz]|dock_[xy]|dock_y_meas|nozzle|cht|lock_g|pass_g|lock_clamp_g|seat_g|confirm_g|close_peak_g|seat_weak|abrasive|material|temp|color|name|spool|fil_density|fil_hc)|indx_cal|indx_src|indx_setup_rev|indx_settings|indx_tools_db|indx_archive|ref_tool|lc_trigger_offset|global_z_offset|cam_pos_[xyz]|indx_clearance|indx_soak\w*|indx_homing_check|indx_probe_check|indx_clog_mode|indx_preflight_mode)$/;
+  var KEEP = /^(t\d+_(offset_[xyz]|dock_[xy]|dock_y_meas|nozzle|cht|lock_g|pass_g|lock_clamp_g|seat_g|confirm_g|close_peak_g|seat_weak|abrasive|material|temp|color|name|spool|fil_density|fil_hc)|indx_cal|indx_src|indx_setup_rev|indx_settings|indx_tools_db|indx_archive|ref_tool|lc_trigger_offset|global_z_offset|cam_pos_[xyz]|cam_clear_z|indx_clearance|indx_soak\w*|indx_homing_check|indx_probe_check|indx_clog_mode|indx_preflight_mode)$/;
   $('bk-save').addEventListener('click', function () {
     var sv = INDX.sv(), out = {}, ok = 0;
     Object.keys(sv).forEach(function (k) { if (KEEP.test(k)) { out[k] = sv[k]; ok++; } });

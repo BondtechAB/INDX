@@ -32,6 +32,7 @@ If Klipper reports a timeout or cannot connect to `indxmcu`, the most common cau
 - **Firmware from another Klipper version:** after a Kalico or Klipper update the toolboard needs firmware built from the same version ([The Firmware Must Match Klipper](flashing.md#the-firmware-must-match-klipper)).
 - **Wrong `serial` path:** run `ls /dev/serial/by-id/` over SSH again and check that the path matches the one in `[mcu indxmcu]` ([Finding Your Serial Path](printer-cfg.md#finding-your-serial-path)).
 - **Communication mode switch** not set right: the switch on the INDX MCU PCB and the one on the Link Board must both be on USB for Kalico and Klipper ([Switch Configuration](hardware-install.md#switch-configuration)).
+- **Link Board fuse** not fitted: the fuse is packed separately in the box ([Wiring](hardware-install.md#3-wiring)).
 - **INDX Link Cable** not fully seated at either end.
 
 Once `indxmcu` shows as connected, go on. If Mainsail or Fluidd shows a temperature for the INDX MCU, it reads about 100 °C: a known conversion error in Kalico, not overheating and not a fault ([Firmware Notes](machine-and-host.md#firmware-notes)).

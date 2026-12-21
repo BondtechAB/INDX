@@ -26,7 +26,7 @@ Built when a key is read: subscribe to the keys you need, not the whole object. 
 |---|---|---|
 | `api` | Stable | The extension API level, 1. |
 | `api_minor` | Stable | Additions within the level, 4 now. Missing means 0. |
-| `active_tool` | Stable | The tool on the head, -1 empty, null unknown (before INDX has restored its state after a restart, or after a tool change a restart cut off). |
+| `active_tool` | Stable | The tool on the head, -1 empty, null unknown (before INDX has restored its state after a restart, or after a tool change a restart or an error in its motion cut off). |
 | `changing` | Stable | True while a tool change runs. |
 | `tool_count` | Stable | The number of docks. |
 | `no_heat_tools` | Stable | The tools INDX never heats. |

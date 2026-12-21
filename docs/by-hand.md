@@ -19,7 +19,18 @@ The question `INDX_RELEASE_TOOL_BY_HAND` asks (Take the Tool Off by Hand) lists 
 
 After [the latch at rest](tool-change-checks.md#the-latch-at-rest-full-install) has closed the empty latch, `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1` does not move it: it asks (Open the Latch by Hand) with the magnet step, and its button runs `INDX_RELEASE_TOOL_BY_HAND CONFIRM=1 MAGNET=1`. That opens the latch and homes it. Only when the homing finds the stop is the latch recorded open; otherwise it stays recorded closed and the question comes again (`INDX > The latch did not open ...`): keep the magnet on the button through the open and the homing. Measuring a dock, the load cell calibration and the latch homing calibration, which open the latch first, ask the same.
 
-The stop must also come where a full open from a closed latch leaves it: at least 1.20 mm into the search (half of what the open leaves from a latch past the release; any stop when the latch was held in mesh, as after a pickup that stopped out of the dock with no load cell reading). The console gives the distance either way. A shorter stop proves nothing (the latch may not have followed the open), and the latch stays recorded closed: with the head empty INDX says `The open was not proven ...` and that the next pickup opens the latch itself at the dock; with a tool on the head the question comes again. It never stops anything. <!-- EL-TC-144 -->
+The stop must also come where a full open from a closed latch leaves it: at least 1.20 mm into the search (half of what the open leaves from a latch past the release). The console gives the distance either way. <!-- EL-TC-144 EL-TC-172 -->
+
+Any stop is enough in two cases, as long as the extruder has not moved since:
+
+- The latch was held in mesh: after a pickup that stopped out of the dock with no load cell reading, or when the check after a park clamped the tool again.
+- A park stopped and showed that the latch opened: the load cell saw the clamp let go or, with no load cell verdict, its first homing found its stop within 2.0 mm.
+
+In every other case the tool may still be locked on, and the 1.20 mm holds: the load cell saw no release at the park, or there was no reading and the first homing found no stop (also when a second try found one) or one past 2.0 mm. It also holds after a restart, and after a press that found no stop on a tool held in mesh.
+
+A shorter stop proves nothing (the latch may not have followed the open), and the latch record stays as it was. With the head empty INDX says `The open was not proven ...` and that the next pickup opens the latch itself at the dock. With a tool recorded on the head the question comes again. It never stops anything.
+
+**The tool is already in its dock, but INDX still has it on the head.** After a park that stopped, the tool can be in its dock while the release by hand cannot prove the open. Look first: the head is empty, and the tool sits in its dock. Only then run `INDX_FORGET_TOOL` (Head: by hand, The head is empty, but INDX says a tool is on it). It moves nothing and goes by what you say, so with the tool still on the head the next tool change drives it into a dock. It asks before it records anything and shows the load cell reading. Answer **Head is empty, latch closed** when you are not sure that the latch is open: the next pickup then opens it at the dock first. Then `G28 X Y`.
 
 **Nothing moves while your hands are at the head.** When a routine opened the latch to go on (measuring a dock, the load cell calibration, the latch homing calibration), it does not go on by itself once the latch is open: the Hands Away From the Head dialog says to take the tool (or the magnet) off and to keep your hands away from the head, and only its Go on button goes on. Close stops there; the console shows the command that goes on. <!-- EL-SET-066 -->
 

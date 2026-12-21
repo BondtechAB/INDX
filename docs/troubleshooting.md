@@ -28,6 +28,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [A Tool on the Head Is Not Confirmed](#a-tool-on-the-head-is-not-confirmed)
 - [G28 with a Frozen Reference Tool](#g28-with-a-frozen-reference-tool)
 - [Camera On The Bed?](#camera-on-the-bed)
+- [The Camera Was Moved](#the-camera-was-moved)
 - [The Load Cell Calibration Finds Almost No Force](#the-load-cell-calibration-finds-almost-no-force)
 - [A Macro of Your Own Has an INDX Macro's Name](#a-macro-of-your-own-has-an-indx-macros-name)
 - [A Load Was Stopped or Refused](#a-load-was-stopped-or-refused)
@@ -116,6 +117,7 @@ The interlock (`seat_suspect`) holds the printer until someone has looked at the
 | `The latch homing needs <mm/s> mm/s, but [extruder] allows only <mm/s> mm/s for moves of the extruder alone` (at the start), or `The latch homing did not run` | The latch homing reads StallGuard only at 80 % of its speed or more. Klipper takes the limits for moves of the extruder alone from `nozzle_diameter` under `[extruder]` when `max_extrude_only_velocity` and `max_extrude_only_accel` are not set. Check `nozzle_diameter` (0.04 where 0.4 was meant holds the latch under 1 mm/s), or set the two limits, then restart. |
 | `INDX_CAL_LATCH: the latch is not at its open position (its homing found no stop)` | A latch that is closed opens and homes only with a magnet on the activation button, which a dock gives. With the head out of a dock: pick up a tool and run `INDX_CAL_LATCH` again (it parks that tool first, and the park homes the latch in the dock), or hold a magnet, or another tool's magnets, on the button while it homes. |
 | `its homing found a stop <mm> mm into its search, not trusted` | The stop came outside the band where the opening stop is expected. Something else stopped the latch: look at the latch and the tool in the dock. |
+| `INDX ! T<n> dock: the latch stop came late in <n> of its last <n> parks` or `The latch stop came late in many of the last parks at <n> docks` | A warning, nothing is stopped. The stop is one point in the head, the same for every dock; late is 1.2 mm or more into the search, or no stop on the first try. At one dock it points at that dock's magnet or its tool: look at both when the printer is free. At three docks or more it points at the head: look at its activation gear. INDX_STATUS shows it too. See [A Late Latch Stop](tool-change-checks.md#a-late-latch-stop). |
 | A park or pickup in a dock finds no stop, with the limits in order | Run `INDX_CAL_LATCH` so the homing gets a threshold of its own. If it still finds none, send a support bundle. |
 | `Latch homing in the dock found no stop (StallGuard <a> to <b>, ...). Backing off ... and homing once more.` | A park's homing found no stop and tries once more. Found the second time, the head is probed for a tool after the exit and the park goes on when it is empty. `second try: stop <mm> mm into its search. ... the unlock ran about <mm> mm short` means the unlock moved the latch little or not at all and the two homings opened it instead: the park goes on the same way, but if it comes again and again, send a support bundle. A stop that follows (`found no stop (...), and a second homing after a back-off ...`) carries both homings' StallGuard values: send a support bundle with it. <!-- EL-TC-143 EL-TC-148 --> |
 
@@ -132,23 +134,25 @@ A pickup that touched the tool without clamping it can pull it partly out of its
 
 ## A Tool Left Hanging on the Head
 
-A park that missed its dock (the head off in X or Y: lost steps, a wrong X/Y home) can open the latch with the tool still on the head, hanging unclamped. <!-- EL-TC-075, EL-TC-097, EL-TC-098 --> The park check cannot see that, since such a tool reads like an empty head, but the latch homing can: a good park finds the stop at once, while an open that ran against a hanging tool lost steps and the stop comes further in.
+A park that missed its dock (the head off in X or Y: lost steps, a wrong X/Y home) can open the latch with the tool still on the head, hanging unclamped. <!-- EL-TC-075, EL-TC-097, EL-TC-098 --> The park check cannot see that, since such a tool reads like an empty head, but the latch homing can: a good park finds the stop within about a millimetre, while an open that ran against a hanging tool lost steps and the stop comes further in. The band is the same for every dock: no dock learns a wider one of its own.
 
-**When it stops.** A park's latch homing that finds its stop outside the band, or finds no stop once `INDX_CAL_LATCH` has set its threshold, stops right after the exit, before the head goes anywhere else: heater off, the tool still recorded on the head, the [half-seated interlock](#the-half-seated-interlock) set, and `T<n> may still hang on the head: the park's latch homing, in the dock before the exit, found its opening stop <mm> mm into its search ...`. Look at the head:
+**When it stops.** A park's latch homing that finds its stop outside the band, or finds no stop once `INDX_CAL_LATCH` has set its threshold, stops right after the exit, before the head goes anywhere else: heater off, the tool still recorded on the head, the [half-seated interlock](#the-half-seated-interlock) set, and `T<n> may still hang on the head: the park's latch homing, in the dock before the exit, found its opening stop <mm> mm into its search ...`. The text says what the load cell saw at this park: that it saw the clamp let go of the tool (which does not tell whether the tool left the head, as a tool hanging unclamped reads like an empty head), or that it could not tell whether the tool was released. It lists the possible causes: the activation gear in the head engaged late, the latch motor lost steps, or the park missed the dock. Look at the head:
 
 | You see | Do this |
 |---|---|
 | A tool hanging on the head | Hold it and run `INDX_RELEASE_TOOL_BY_HAND`, then put it in its dock by hand. |
-| The tool in its dock and the head empty | `INDX_FORGET_TOOL`. |
+| The tool in its dock and the head empty | `INDX_FORGET_TOOL`, only after you have looked: it moves nothing and goes by what you say. It asks how the latch is: not sure, answer closed. |
 
-Then `G28 X Y` before the next tool change.
+Then `G28 X Y` before the next tool change. When `INDX_RELEASE_TOOL_BY_HAND` says the open is not proven, the tool may still be locked on: [Taking a Tool Off by Hand](by-hand.md#taking-a-tool-off-by-hand) has what counts as proof and the way on.
 
-**When the homing made the lost steps up** (the stop later than the band but inside the latch travel), the latch is open and homed, but a park that missed its dock looks the same. So INDX first checks the head for a tool, in about two seconds and only after lost steps: out of the dock it closes the latch with the load cell watching, the way a pickup senses the clamp.
+**When the homing made the lost steps up** (the stop later than the band but inside the latch travel), the latch is open and homed, but a park that missed its dock looks the same. So INDX first checks the head for a tool, in about two seconds, at every park whose stop came past 2.0 mm into its search, at every dock alike (except a park from a hard lock or one run with its check off): out of the dock it closes the latch with the load cell watching, the way a pickup senses the clamp.
 
 | Result | What happens |
 |---|---|
 | Nothing clamps up to the lock limit | The head is empty. The latch goes back open and the park goes on, with a console line that counts how often this tool's unlock has run short (`T<n> park: nothing clamped ... the head is empty`). If it keeps happening, look at that dock and at the tool's latch. |
 | A clamp | INDX holds the tool there (latch in mesh, not locked) and stops with `T<n> is still on the head ...`. Hold the tool, `INDX_RELEASE_TOOL_BY_HAND`, put it in its dock by hand, then `G28 X Y`. |
+
+A stop of 1.8 to 2.7 mm into the search is marked in the support log, and in the console line about the unlock that ran short when it is past 2.0 mm: it looks as if the first moves of the park turned nothing. That is a mark, not a diagnosis, and not harmless: a park that missed its dock can stop there too. That the load cell saw the release does not prove that the tool left the head.
 
 Without a load cell reading, or when the homing found no stop, INDX stops as above without this check.
 
@@ -172,9 +176,9 @@ When the reading is far below the target instead (a tool that heats up slower th
 ## A Tool Touches the Bed Lower Than Its Saved Z Offset
 
 <!-- [EL-PRI-063] -->
-**What you see.** A print start is held, or a Z check outside a print stops, with `T<n> still touches the bed <mm> mm lower than its saved Z offset after an extra clean, and its taps do not agree` or `T<n> consistently touches the bed <mm> mm lower than its saved Z offset`.
+**What you see.** A print start is held, or a Z check outside a print stops, with `T<n> still touches the bed <mm> mm lower than its saved Z offset on a second tap, and its taps do not agree` or `T<n> consistently touches the bed <mm> mm lower than its saved Z offset`.
 
-**Why.** Plastic on a nozzle makes it touch the bed higher, never lower, so cleaning that nozzle is not the fix. Lower points at one of these:
+**Why.** Plastic on a nozzle makes it touch the bed higher, never lower, so cleaning that nozzle is not the fix, and a tap that touches lower is tapped once more without a clean. <!-- [EL-PRI-073] --> Lower points at one of these:
 
 | It points to | What to check |
 |---|---|
@@ -245,15 +249,35 @@ For a frozen, dirty reference tool:
 ## Camera On The Bed?
 
 <!-- [EL-CAL-023] -->
-**What you see.** A `G28` with Z, the soak measurement, the probe accuracy check or the Z offsets (`CAL_Z`) stops before anything moves with the dialog "Camera On The Bed?" and `<step> comes down on the bed at X<mm> Y<mm>, <mm> mm from where the camera stood at the last camera step`.
+**What you see.** A step stops before anything moves with the dialog "Camera On The Bed?" and one of these:
 
-**Why.** The nozzle camera stands on the bed, and a Z home or a Z tap that comes down on it breaks it. INDX notes the camera as on the bed when the head goes to it (a camera view, a camera calibration, saving the camera position) and keeps that note through restarts until you say the camera is off. While it is noted, anything that would come down within 40 mm of where the camera stood stops first.
+- `<step> comes down on the bed at X<mm> Y<mm>, <mm> mm from where the camera stood at the last camera step`: a `G28` with Z, the soak measurement, the probe accuracy check or the Z offsets (`CAL_Z`). <!-- EL-CAL-025 -->
+- `<step> works low over the bed, lower than the camera on it, and can hit the camera wherever it stands`: a clean or a prime (`PRIME_CLEAN`, `PRIME_LINE`, `PRIME_GRID`, `INDX_PRIME_TEST`, `INDX_HOT_CLEAN`), a Z check (`TOOL_Z_MEASURE`, `ZERO_Z_ACTIVE_TOOL`), a load, an unload, tip shaping, a cold pull or a clog test, a scanner mesh, and the setup steps that clean, prime or tap on the bed (the Z offsets, the probe accuracy check and the soak measurement among them). <!-- EL-CAL-033 -->
+- `<step> crosses the bed with the nozzle at Z <mm> (<setting>), lower than the camera on the bed: the nozzle passes over it at Z <mm>`: a gantry level (`QUAD_GANTRY_LEVEL`, `Z_TILT_ADJUST`), a `G28` with Z, or a print start, before it heats.
+- `<step> crosses the bed with the nozzle at Z <mm> (<setting>), and INDX does not know the height of the camera on the bed yet`: the same steps, before the camera reference is saved.
 
-**What to do.** Take the camera off the bed, press "The camera is off the bed" (or run `INDX_CAM_OFF_BED`), and run the step again. If the camera was off already, the button is all it takes.
+**Why.** The nozzle camera stands on the bed, and a Z home or a Z tap that comes down on it breaks it. INDX notes the camera as on the bed when you say so (`INDX_CAM_ON_BED`, "The camera is on the bed") or when the head goes to it (a camera view, a camera calibration, saving the camera position) and keeps that note through restarts until you say the camera is off. While it is noted, anything that would come down within 40 mm of where the camera stood stops first. A gantry level and the way to the Z homing spot cross the bed too, usually at about 10 mm (`horizontal_move_z`, `probe_z_clearance`), and most cameras are taller than that, so those stop wherever the camera stands. Cleans, primes, loads and Z taps work at a few millimeters over the bed and cross it there, so they stop wherever the camera stands too, homed or not. With no camera position saved, every Z home and Z tap stops: INDX does not know where the camera is.
 
-A camera that stands more than 40 mm from the Z homing spot stops nothing, so that is the place for it.
+**What to do.** Take the camera off the bed, press "The camera is off the bed" (or run `INDX_CAM_OFF_BED`), and run the step again. If the camera was off already, the button is all it takes. In a camera step the button reads "The camera is off the bed: go on": INDX then homes and levels, asks you to put the camera back on, and goes on where it was.
 
-**Not covered.** A Z move by hand, a bed mesh, the gantry levelling's probe points, and a camera on the bed that INDX has never been sent to.
+Keep the camera more than 40 mm from the Z homing spot. `cam_keepout_mm: 0` turns that distance check off, not the others.
+
+**Not covered.** A Z move by hand, Klipper's own `BED_MESH_CALIBRATE` and `PROBE`, a tool change, anything a running or paused print does, and a camera on the bed that INDX has not been told about. Take the camera off before you print: the print start checks only its Z home and its gantry level. With INDX Macros, a `QUAD_GANTRY_LEVEL` or `Z_TILT_ADJUST` you type yourself is not checked either; the ones INDX runs are.
+
+## The Camera Was Moved
+
+<!-- [EL-CAL-028] -->
+**What you see.** T0 goes to the camera and the nozzle is not in the image, or `INDX_CAM_SET_REF` refuses with "this spot is ... from the saved camera reference. Was the camera moved?".
+
+**Why.** INDX goes to the place where the camera stood last. The tool offsets are differences from the reference tool, so they do not change when the camera moves.
+
+**What to do.** On the Camera tab press "Camera moved" and follow the steps ([Camera Moved](web-page.md#camera-moved)). If the camera stands more than 12 mm from its old spot, choose "Move T0 by hand" there. If it is another camera, choose "Another one, or not sure" in step 3: it may be taller than the old one.
+
+**"The camera image stands still."** The camera sends the same image again and again, so INDX does not lower the tool: what you see is not what is under the nozzle now. Restart the camera's stream (or its service), close other views of it, and press the button again. A snapshot address in the camera settings is the surest source. <!-- [EL-UI-054] -->
+
+**The focus is not found.** "The image is about as sharp at every height" means that the nozzle is still far from the focus: lower or raise it until its tip gets clearly sharper. "What looks like a nozzle is somewhere else in every image" means that the image is too dark or too blurred: more light, and a clean lens.
+
+**The steps show a countdown.** "Klipper was held up" means that the printer's computer did not answer for some seconds. Nothing moves until the clocks of the boards have settled, up to 5 minutes. Wait and press "Go on", or restart the firmware: then the camera comes off the bed and the printer homes again.
 
 ## The Load Cell Calibration Finds Almost No Force
 

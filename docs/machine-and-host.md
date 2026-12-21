@@ -48,7 +48,7 @@ A stuck reading is a shift of several tens of grams that stays for many tool cha
 
 - The fixed levels of the seat check, the park check, the latch moves and the taps leave hundreds of grams of room for it. The loose level and G28's empty-head band carry a fixed 80 g for it (`lc_stick_seat_g` in `_INDX_CONSTANTS`), which `lc_stick_g` does not change.
 - The check against a learned history (the wear trends) allows `lc_stick_g` (`indx.cfg`, 140 g; Settings, Machine, Load cell) on top of their measured spread. 140 g is the median of the 99th percentile shift measured at parks on 7 printers, beta 10 to 13 (70 to 341 g each). <!-- EL-TC-134 -->
-- The support log measures it from readings the checks take anyway (no extra wait). A pickup record has the empty-head reading it weighed against (`empty_g`, against the load cell calibration; `relax_g` when it took its own, the shift from the last good park's). A park record has the empty head after the park (`empty_g`) and its shift from the one the same tool's pickup weighed against (`stick_g`, `stick_s` seconds apart).
+- The support log measures it from readings the checks take anyway (no extra wait). A pickup record has the empty-head reading it weighed against (`empty_g`, against the load cell calibration; `relax_g` when it took its own, the shift from the last good park's). A park record has the empty head after the park (`empty_g`) and its shift from the one the same tool's pickup weighed against (`stick_g`, `stick_s` seconds apart, from the pickup's seat check). How long the tool had been on the head is `head_s`, from its lock; it is absent after a restart and for a tool recorded on the head by hand as already locked.
 
 ### Tool Change Speed Modes
 
@@ -92,7 +92,7 @@ Every tool change follows the mode, including print tool changes, `INDX_CYCLE_TO
 - **`[angle indx]`** (an AS5047D extruder encoder on the INDX PCB) is an optional addon, not part of a standard setup, and the INDX Suite does not use it. Its bus is `sercom5`, not the load cell's `sercom1`: [Part Fan, LEDs, Endstop, Accelerometer and Encoder](printer-cfg.md#part-fan-leds-endstop-accelerometer-and-encoder).
 - **Temperature graph scale.** Mainsail scales the temperature graph to the highest `max_temp` of any sensor. Keep custom sensors (thermal model, pressure advance) at the extruder's `max_temp`: lower risks a shutdown if one ever reads above its limit.
 - **`CANCEL_PRINT` wrappers** must call the renamed base command by its exact name (`rename_existing:`). A mismatch makes Cancel do nothing.
-- **Z offset and tool changes.** A tool change carries only your babystep (the live Z offset minus what INDX applied) into the global Z offset. On the full install a first-layer trim saved while the print is paused is kept through RESUME; on INDX Macros set it again after RESUME. <!-- [EL-TC-123] --> A live offset that moved more than 0.5 mm, or was reset to exactly 0, is reported and not saved. Use `INDX_FIRST_LAYER` for the first layer rather than setting the gcode Z offset by hand.
+- **Z offset and tool changes.** A tool change carries only your babystep (the live Z offset minus what INDX applied) into the global Z offset. On the full install a first-layer trim saved while the print is paused is kept through RESUME; on INDX Macros set it again after RESUME. <!-- [EL-TC-123] --> A live offset that moved more than 0.5 mm, or was reset to exactly 0, is reported and not saved. After a Klipper restart the live offset starts at 0 with the tool still on the head, until a tool change or a print start applies the tool's offset: until then only what you added since the restart counts as a babystep, in `INDX_FIRST_LAYER`, `SYNC_GLOBAL_Z` and the next tool change alike. <!-- [EL-TC-175] --> Use `INDX_FIRST_LAYER` for the first layer rather than setting the gcode Z offset by hand.
 - **A slicer's Z offset for one print.** A babystep is saved, so a `SET_GCODE_OFFSET Z_ADJUST=` in the slicer's start G-code is saved at the next tool change and the next print adds it again. Give a per-material or per-plate offset on the print start line instead: `INDX_PRINT_START ... Z_ADJUST=-0.05`. It applies to every tool for that print only, is never saved, and never applies in another print, whatever ended this one. In a filament's start G-code, `INDX_PRINT_Z_ADJUST Z_ADJUST=<mm>` sets it per material at each tool change. See [Print Start](print-start.md#a-z-offset-for-one-print). <!-- [EL-TC-171] -->
 - **Python modules.** A plain `RESTART` does not reload them. After changing a module, restart the Klipper service.
 
@@ -124,6 +124,17 @@ Nothing that grows with print length or tool changes:
 
 When Klipper's main loop is held up for 1.5 s or more (`stall_late_s` in `[indx_clog]`), INDX notes when, how long, and the host's available memory, swap and Klipper's own memory then: one line in klippy.log and the support log, the last 20 in `INDX_MEM`, a count in the print's support log line. At print start, a host with less than 150 MB available (`stall_mem_min_mb`) or more than 80 % of its swap used (`stall_swap_max`) gives one warning in the console and as a notification, with the [advice above](#recommendations-for-a-1-gb-host). `INDX_MEM TYPES=1` also counts Python's objects by type; it pauses Klipper for a moment, so it is refused during a print.
 
+### After a Long Stall, Nothing Moves for a While (Full Install)
+
+Klipper asks each board for its clock about once a second and works out from the answers when a move has to start. When Klipper's main loop was held up for longer than a board's clock takes to wrap around (10.7 s on a 400 MHz main board, 8.3 s at 520 MHz), it loses count. Its idea of that clock is then wrong for about 5 minutes, and a move in that time can stop the printer with `Timer too close`, also long after the stall: the worst moment is about a minute after it.
+
+So after a stall of 5 s or more, INDX refuses the commands you start by hand that move the head in the setup, the calibrations, the camera steps, `INDX_JOG` and the tool tests. The console shows `Klipper was held up 10.2 s (12 s ago), and the machine's clocks need to settle before anything moves. Wait 288 s more, or run FIRMWARE_RESTART. Nothing moved.` The wait is 60 s, and 300 s when the stall was long enough for a clock to wrap. `FIRMWARE_RESTART` reads the clocks anew, so it ends the wait at once; home again after it.
+
+- Nothing is refused while a print runs or is paused, and never a tool change, a park, `G28`, a load or unload, a heater command or `INDX_STOP`. After a long stall outside a print, run `FIRMWARE_RESTART` before you use those too.
+- A routine that is already running is not stopped half way by this.
+- In the first minute after a start, only a stall long enough for a clock to wrap counts. Reading the configuration at a start does not: the boards' clocks are read after it.
+- `hold_stall_s` (5), `hold_s` (60) and `hold_wrap_s` (300) under `[indx_clog]` in printer.cfg change the times. Restart Klipper after changing them.
+
 ### The Configuration Web Pages Read (Full Install)
 
 Klipper keeps the whole configuration in its status twice, and Mainsail asks for it; every time another page connects, Moonraker asks for it again. Klipper writes that answer out in its main loop, and a long one in a homing or probing move ends in `Timer too close`. At start the full install leaves the G-code text of INDX's hidden macros (descriptions starting `Inner - `) out of that status, which halves it: each reads `# In INDX's macro files, left out of Klipper's status`, with its description and variables kept. klippy.log says how many macros and KB. The macros run and `SAVE_CONFIG` writes as before; your own macros and INDX's public ones keep their text, except a copy of an INDX hidden macro that kept its `Inner - ` description, whose text is left out too (it runs as written). `trim_macro_text: False` under `[indx_api]` in printer.cfg keeps it all; restart Klipper after changing it. INDX Macros has no INDX Python and keeps the full size.
@@ -136,6 +147,7 @@ Change macros between prints and reload or restart then. Kalico's `RELOAD_GCODE_
 
 - INDX (full install) refuses `RELOAD_GCODE_MACROS` while a print runs or is paused, and with a heater on unless `FORCE=1`. While printing it is refused whatever `FORCE` says. Outside a print the refusal is an error, so a script sees the reload did not happen.
 - A command sent from the console during a tool change runs when the change is done, so a reload typed mid-print would hit at the next tool change.
+- A move right after a reload can end in `Timer too close`, outside a print too: the reload holds Klipper long enough to lose count of a board's clock ([above](#after-a-long-stall-nothing-moves-for-a-while-full-install)). When a reload held Klipper for 5 s or more, INDX says so once it is done. Run `FIRMWARE_RESTART` before anything moves. It reads the changed macros as well, so outside a print you can run it instead of the reload. An add-on that sends `RELOAD_GCODE_MACROS` by itself holds Klipper up the same way.
 
 If a macro change cannot wait for the end of the print, reload it in a pause with every heater off, so nothing can trip a heater check while Klipper stands:
 
@@ -143,7 +155,7 @@ If a macro change cannot wait for the end of the print, reload it in a pause wit
 2. `M140 S0` (and `M104 S0` if the pause left the nozzle heating; also any generic heater, such as a chamber).
 3. Wait until every heater's target reads 0 (the temperatures need not have dropped).
 4. `RELOAD_GCODE_MACROS FORCE=1`. INDX warns that Klipper stalls about 20 s and that the resume reheats; the console is silent meanwhile. Paused with any heater target above 0 it is refused, `FORCE=1` or not.
-5. Reheat the bed: `M190 S<bed temperature>`.
+5. Reheat the bed: `M190 S<bed temperature>`, and wait 5 minutes from the reload before anything moves. `FIRMWARE_RESTART` would end the print here.
 6. `RESUME`. The resume reheats the nozzle; if you turned it off by hand with `M104 S0` and your RESUME does not heat it, run `M109 S<print temperature>` first.
 
 ### Garbage Collector and Logging

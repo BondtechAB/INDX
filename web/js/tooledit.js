@@ -53,7 +53,7 @@
   var FIELDS = [
     { key: 'name', label: 'Name', type: 'text' },
     { key: 'note', label: 'Note', type: 'text', hint: 'Up to 60 characters. It follows the tool into the library and back.' },
-    { key: 'stopper', label: 'Ooze stopper', type: 'bool', hint: 'A silicone ooze stopper in the dock. It stays with the dock: no park cooling for it, and its park check learns the dock\'s own normal.' },
+    { key: 'stopper', label: 'Ooze stopper', type: 'bool', hint: 'A silicone ooze stopper in the dock. It stays with the dock: no park cooling for it. Its park check uses the same limit as every other dock.' },
     { key: 'dockx', label: 'Dock X', type: 'number', unit: 'mm' },
     { key: 'docky', label: 'Dock Y', type: 'number', unit: 'mm' },
     { key: 'heated', label: 'Kind', type: 'select' },

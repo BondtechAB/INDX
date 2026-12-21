@@ -112,7 +112,7 @@
   };
   FW.stopper = function (r, i, cu) {
     // an ooze stopper in the dock (INDX_DOCK_STOPPER, waits for Save): no
-    // park cooling for it, and its park check learns the dock's own normal
+    // park cooling for it; its park check has every other dock's limit
     var e = boolField(r, 'stopper', i, cu, 'tm-stop-' + i, 'Ooze stopper in the dock of T' + i), sl = el('label', 'tm-stop');
     sl.htmlFor = e.id;
     sl.append(e, ' ooze stopper');

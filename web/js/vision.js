@@ -650,8 +650,28 @@
     return meas.map(function (m) { var r = refAt(refs, m.at); return { x: m.x - r.x, y: m.y - r.y }; });
   }
 
+  // The results of several frames of one view that show the same spot: those
+  // within 2 % of the image's height of the middle one. In a plain, noisy
+  // image the search finds a dark patch somewhere else in every frame: fewer
+  // than two agree, and it is no nozzle [EL-UI-051]
+  function agree(rs, h) {
+    if (rs.length < 2) return [];
+    var tol = Math.max(3, 0.02 * h);
+    function near(a) { return rs.filter(function (b) { return Math.hypot(a.x - b.x, a.y - b.y) <= tol; }); }
+    var best = rs.map(near).sort(function (a, b) { return b.length - a.length; })[0];
+    return best.length >= 2 ? best : [];
+  }
+
+  // The same image, every pixel: a camera that runs never gives it twice (the
+  // noise of its sensor), a stream that stands still does [EL-UI-054]
+  function sameImage(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
   var api = {
-    refAt: refAt, driftOffsets: driftOffsets,
+    agree: agree, sameImage: sameImage, refAt: refAt, driftOffsets: driftOffsets,
     toGray: toGray, otsu: otsu, blobs: blobs, fitCircle: fitCircle,
     findNozzle: findNozzle, faceEdge: faceEdge, sharpness: sharpness, focusPeak: focusPeak,
     polyfit2: polyfit2, inv2: inv2, mul2v: mul2v, calibMatrix: calibMatrix,

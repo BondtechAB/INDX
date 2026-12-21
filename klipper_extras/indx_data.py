@@ -195,28 +195,116 @@ RX_HASFILE = re.compile(_FEXT, re.I)
 # names that are fine to leave in (the files and services a log names)
 KEEP_NAMES = ("printer.cfg", "moonraker.conf", "klippy.log", "moonraker.log")
 
+# [EL-DATA-006] TOOL NAMES AND INDX'S OWN WORDS. People name a tool "PLA", "0.4"
+# or "print" as well as "Anna's Blue". In a line of JSON the name goes from every
+# string that can hold one, but not from INDX's own keys, numbers and fixed
+# values: there the word is INDX's, it tells nothing of the tool's name, and
+# replacing it broke the line ("nozzle":T3) or its meaning ("type":"T3"). What
+# is INDX's own is told by the place in the line and by the words in it (the
+# tables below), and anything else is searched for names: a new or unknown field
+# is hidden, not shown. A value of a fixed field counts as fixed only when every
+# word in it is one that field can have.
+_NUM = r"\d+(?:[eE]\d*)?|[eE]|[Tt]rue|[Ff]alse|[Nn]one|null"
+_MAT = (r"(?i:pla|petg?|pctg|abs|asa|pa\d{0,4}|ppa|pc|tpu|tpe|pp|pva|pvb|bvoh|hips|pom|pps|pei|peek|pekk|"
+        r"cf|gf|hf|hs|plus|pro|silk|matte|custom)\d{0,3}")
+_LOW = r"[A-Z]|[a-z0-9]+"           # INDX's words for a kind, a state, a result
+_FIXED = {
+    "low": re.compile(_LOW), "num": re.compile(_NUM), "mat": re.compile(_MAT + "|" + _NUM), "hex": re.compile(r"[0-9a-f]+"),
+    "ver": re.compile(r"v?\d+|b\d+|g?[0-9a-f]{6,40}|alpha|beta|rc|suite|dirty|dev|unknown"),
+    # the setup steps' titles (STEP= of _INDX_PROGRESS and the guide's running=)
+    "step": re.compile(r"T?\d+|(?i:accuracy|and|bucket|cal|calibration|camera|cell|change|check|checks|clean|cold|"
+                       r"curve|cycling|dock|endstop|expansion|fan|find|first|force|heater|home|hot|load|loaded|lock|"
+                       r"machine|offset|part|per|prime|print|probe|pull|refinement|shaping|soak|start|tap|term|test|"
+                       r"the|tip|tool|tools|trigger|unload|[cxyz])"),
+    "spot": re.compile(r"no|infill|for|this|tool|before|its|the|next|change|layer|within|look|ahead"),
+    # why a sensed latch move stopped (tmc_sg_log), what ran in a host hold
+    "why": re.compile(r"\d+|tool|change|printing|no|load|cell|force|mcu|g|sg\d*|result"),
+}
+_FIELD = {"material": "mat", "fil_plan": "mat", "nozzle": "num", "step": "step", "ver": "ver", "klipper": "ver", "indx": "ver",
+          "sensed": "why", "top": "why", "id": "hex", "hash": "hex", "file_hash": "hex"}
+for _k in ("type kind level state print_state result outcome area sign choice route rule verdict how src mat_src fil_src mode "
+           "tc_mode park_cool_mode cooling kinematics load_cell sensor_type where end due trouble homed v ref print_ref setup "
+           "res tried keys change_keys visit_keys drop_keys visits visits_head reused").split():
+    _FIELD[_k] = "low"
+# fields with words of a person or of a message: a name goes also when the whole value is a number
+RX_FREE = re.compile(r"(?:^|_)(?:text|note|notes|why|stop|label|names?|errors?|msg|message|title|ext|reason|desc\w*)$")
+RX_MATKEY = re.compile(r"(?:^|_)material$")
+# a key as INDX and Klipper write it, or a page override's (<MACRO>.<variable>)
+RX_OWNKEY = re.compile(r"_?[a-z][a-z0-9_]{0,47}|T\d+|_?[A-Z][A-Z0-9_]{0,40}\.[a-z0-9_]{1,40}")
+# saved variables INDX writes; those of other macros are searched for names
+RX_SAVED = re.compile(r"(?:t\d+|indx|cam|scanner|lc|tc|v2z|xy|calxy|heater_models|heat_cycles|race|lock|latch)_[a-z0-9_]+|"
+                      r"active_tool|seat_suspect|tool_unverified|toolhead_state|toolchange_count|ref_tool|tool_count|"
+                      r"global_z_offset|zero_z_shift|z_home_tool|heater_models|tools_usage|archive")
+# what the keys of an object in a log line are, by the key it stands under: own
+# (INDX's own words, all the way down), tools (tool numbers), steps, spot, or
+# the settings snapshot and its parts. Under any other key: free (a name goes)
+_UNDER = {"change_stats": "own", "host": "own", "holds": "own", "stall": "own", "scanner": "own", "setup": "own", "steps": "steps",
+          "visit_stats": "own", "modes": "own", "results": "own", "log_cut": "own", "remap": "own", "findings": "own",
+          "changes": "own", "changes_head": "own", "lc_mcu": "own", "tools": "tools", "spot_why": "spot",
+          "data": "settings", "settings": "settings"}
+_SETTINGS = {"printer_cfg": "sections", "indx_macros": "macros", "saved": "saved", "load_cell": "own", "indx_files": "files"}
+_INSIDE = {"tools": "own", "steps": "steps", "sections": "own", "macros": "vars", "vars": "var", "var": "own",
+           "files": "files", "presets": "own"}
+# objects whose keys are words of the user: the filament presets' names, and the
+# tool library and archive (which the snapshot leaves out, indx_clog SKIP_VARS)
+RX_PRESETS = re.compile(r"(?:^|[._])filament_presets$")
+NAMED = ("indx_tools_db", "indx_archive")
+# names that are one of INDX's or Klipper's own words, or a number: they go as
+# whole words only ("print" not from print_stats, "0.4" not from 10.45). Any
+# other name goes wherever its letters are, also inside a longer word
+_WORDS = frozenset((
+    "abrasive active at bed blob bucket camera cancelled change changes cht clean clear clog cold complete config count "
+    "counts dock docks done drops end error event extruder fan feedback filament force gcode grip head heat heater home "
+    "homing host hot idle info infill is kept kind latch late layer level limit load lock low macro material max mcu mesh min "
+    "mode name nan none normal notify nozzle null ok park pause paused pickup pos prime print printer printing probe "
+    "purge race ready reason result retract saved seat seats sensor settings setup shutdown skip slot soak speed stall "
+    "standby start state stats step steps stop summary temp temperature text tip tool toolhead tools total tries trigger true "
+    "false type unload value variable ver version visits warn warning wear when").split())
+RX_NUMNAME = re.compile(r"\d+(?:[.,]\d+)*")
+RX_TNAME = re.compile(r"T\d+")
+
+
+def _name_rx(form, name):
+    """The pattern for one written form of a tool's name, and its level (3 for
+    a common word or a number, 2 for a name that tells something)."""
+    rx = re.escape(form)
+    if RX_NUMNAME.fullmatch(name):
+        return r"(?<!\d)(?<!\d[.,])" + rx + r"(?![.,]?\d)", 3
+    if name.lower() in _WORDS or re.fullmatch(_MAT, name):
+        return r"(?<!\w)" + rx + r"(?!\w)", 3
+    return rx, 2
+
 
 class Redactor:
-    """Takes the network, account and personal values out of a line."""
+    """Takes the network, account and personal values out of a line: line()
+    for text, json_line() for a line of JSON, tree() for parsed JSON."""
 
     def __init__(self, host=None, user=None, extra_names=None, salt=""):
         self.salt = salt or ""
+        self.memo = {}
+        # (what to look for first, the pattern, its replacement, level): level 0
+        # goes everywhere (a secret), 1 the host and login names, 2 tool names, 3
+        # tool names that are a common word or a number (_name_rx)
         self.subs = []
         for name, what in ((host, "<host>"), (user, "<user>")):
             name = (name or "").strip()
             if len(name) >= 4 and name.lower() not in ("root", "localhost", "home"):
                 for form in self._forms(name):
-                    self.subs.append((re.compile(r"(?<![\w-])" + re.escape(form) + r"(?![\w-])", re.I), what))
+                    self.subs.append(("", re.compile(r"(?<![\w-])" + re.escape(form) + r"(?![\w-])", re.I), what, 1))
         if user:
             for form in self._forms(user):
-                self.subs.append((re.compile(r"\b" + re.escape(form) + r"@"), "<user>@"))
+                self.subs.append(("@", re.compile(r"\b" + re.escape(form) + r"@"), "<user>@", 1))
         for name, what in (extra_names or {}).items():
             if isinstance(name, str) and len(name) > 2:
+                own = re.match(r"^(?:T\d+$|<lib:)", str(what)) is not None
+                if own and RX_TNAME.fullmatch(name):
+                    continue            # a tool named "T10": INDX's own word for a dock, in every message
                 # a tool's name becomes its T<n>; INDX writes "T1 <name>", which
                 # would read "T1 T1": the number before the name goes with it
                 lead = (r"(?:\b" + re.escape(what) + " )?") if re.match(r"^T\d+$", str(what)) else ""
                 for form in self._forms(name):
-                    self.subs.append((re.compile(lead + re.escape(form)), what))
+                    rx, lvl = _name_rx(form, name) if own else (re.escape(form), 0)
+                    self.subs.append((form, re.compile(lead + rx), what, lvl))
 
     @staticmethod
     def _forms(name):
@@ -230,10 +318,17 @@ class Redactor:
                 out.append(f)
         return out
 
-    def line(self, s):
+    def line(self, s, level=3, value=False):
+        """s as it may leave the printer. level: which of the names go (see
+        subs). value: s is one whole JSON string, without its quotes."""
         s = RX_HOME.sub("~", s)
         if RX_HASFILE.search(s):
-            s = RX_FILE.sub(self._file, s)
+            if value:
+                # as it stands in the file, between quotes and on one line: a
+                # name that is the whole string goes whole, spaces included
+                s = RX_FILE.sub(self._file, '"' + s.replace("\n", "\x01") + '"')[1:-1].replace("\x01", "\n")
+            else:
+                s = RX_FILE.sub(self._file, s)
         if "://" in s:
             s = RX_URL.sub("<url>", s)
         if "@" in s:
@@ -250,9 +345,106 @@ class Redactor:
         s = RX_IPV6.sub(lambda m: m.group(0) if m.group(0) in ("::", "") else "<ip>", s)
         s = RX_HEX32.sub("<key>", s)
         s = RX_HOST.sub(lambda m: m.group(0) if m.group(0).lower() in KEEP_NAMES else "<host>", s)
-        for rx, what in self.subs:
-            s = rx.sub(what, s)
+        for first, rx, what, lvl in self.subs:
+            if lvl <= level and first in s:
+                s = rx.sub(what, s)
         return s
+
+    def json_line(self, s):
+        """[EL-DATA-006] A line of INDX's own JSON files: it stays valid JSON,
+        with INDX's own keys, numbers and fixed values as they were. A line
+        with nothing to hide goes as it is; one that is not a JSON object is
+        treated as text."""
+        out = self.line(s)
+        # (with a backslash in it, line() may not see what a string says: \u00E5, or JSON inside a text)
+        if not s.startswith("{") or (out == s and "\\" not in s):
+            return out
+        try:
+            was = json.loads(s)
+            now = self.tree(was, "log")
+            if out == s and now == was:
+                return s
+            new = json.dumps(now, separators=(", ", ": ") if RX_SPACED.match(s) else (",", ":"))
+        except (ValueError, RecursionError):
+            return out
+        return new + ("\n" if s.endswith("\n") else "")
+
+    def version(self, v):
+        """A version line of README.txt and the report: a tool named "beta" leaves it whole."""
+        return self._value(str(v or ""), "log", "ver")
+
+    def tree(self, v, under="own", key=""):
+        """Parsed JSON, redacted. under: what v's keys are (see _UNDER; "log": v
+        is a whole log line), key: the key it stands under (a list's items: the
+        list's)."""
+        if isinstance(v, str):
+            k = (under, key, v)
+            out = self.memo.get(k)
+            if out is None:
+                out = self._value(v, under, key)
+                if len(v) <= 120:
+                    if len(self.memo) >= MEMO_MAX:
+                        self.memo.clear()
+                    self.memo[k] = out
+            return out
+        if isinstance(v, list):
+            return [self.tree(x, under, key) for x in v]
+        if isinstance(v, dict):
+            out = {}
+            for k, x in v.items():
+                new, sub, secret = self._key(k, under)
+                while new in out:
+                    new += "_"          # two names that became one word: neither is lost
+                out[new] = _blank(x) if secret else self.tree(x, sub, k)
+            return out
+        return v
+
+    def _key(self, k, under):
+        """A key as it may leave the printer, what the keys of an object under
+        it are, and whether its value is a secret."""
+        at = (under, k)
+        got = self.memo.get(at)
+        if got is None:
+            if under == "spot":
+                own = _fixed(k, "spot")
+            elif under == "saved":
+                own = RX_SAVED.fullmatch(k) is not None
+            else:
+                own = under not in ("free", "files", "tools", "presets") and RX_OWNKEY.fullmatch(k) is not None
+            # a table's bins and tool numbers, a table by material
+            own = own or _fixed(k, "mat")
+            if RX_PRESETS.search(k):
+                sub = "presets"
+            elif k in NAMED:
+                sub = "free"
+            elif under == "settings":
+                sub = _SETTINGS.get(k, "free")
+            elif under == "log":
+                sub = _UNDER.get(k, "free")
+            elif under in ("own", "saved"):
+                sub = "steps" if k == "steps" else "own" if own else "free"
+            else:
+                sub = _INSIDE.get(under, "free")
+            got = (self.line(k, 0 if own else 3, True), sub, RX_SECRET.search(k) is not None)
+            if len(self.memo) >= MEMO_MAX:
+                self.memo.clear()
+            self.memo[at] = got
+        return got
+
+    def _value(self, v, under, key):
+        if RX_CANKEY.search(key):
+            v = RX_CANVAL.sub("<uuid>", v)
+        what = {"files": "hex", "steps": "low"}.get(under) or _FIELD.get(key) or (
+            "mat" if RX_MATKEY.search(key) else "num")
+        if RX_FREE.search(key):
+            level = 3
+        elif _fixed(v, what) or _fixed(v, "num"):
+            level = 1
+        else:
+            # a macro's variable as indx's config files have it: a table of
+            # materials, temperatures and words ('{"PLA": {"temp": 210}}')
+            level = 2 if under in ("var", "presets") else 3
+        return self.line(v, level, True)
 
     def _file(self, m):
         q = m.group("q1") or m.group("q2") or ""
@@ -261,6 +453,34 @@ class Redactor:
         code = "<file:%s>" % hashlib.sha1(("%s:%s" % (self.salt, name)).encode("utf-8")).hexdigest()[:12]
         # the word that told it was a name (file, printing, ...) stays
         return (m.group("pre") or m.group("pre2") or "") + q + code + q
+
+
+MEMO_MAX = 8192                     # strings and keys the redaction remembers (the same few come in every line)
+RX_SPACED = re.compile(r'\{"[^"]*": ')
+RX_SECRET = re.compile(r"(?i)\b" + _KEYS + r"\b[\"']?$")
+RX_CANKEY = re.compile(r"(?i)canbus_uuid$")
+RX_CANVAL = re.compile(r"(?i)^[0-9a-f]{6,}")
+RX_SPLIT = re.compile(r"[^A-Za-z0-9]+")
+RX_ONE = re.compile(r"[\w.,:/|+\"'-]*\Z", re.A)     # one word, or codes ("8/8", "1:pass,2:pass"): no spaces
+RX_ASCII = re.compile(r"[\x00-\x7f]*\Z")
+
+
+def _fixed(v, what):
+    """Whether every word of v is one that kind of field has (_FIXED)."""
+    if not (RX_ONE if what == "low" else RX_ASCII).match(v):
+        return False
+    words = [w for w in RX_SPLIT.split(v) if w]
+    rx = _FIXED[what]
+    return bool(words) and all(rx.fullmatch(w) for w in words)
+
+
+def _blank(v):
+    """A secret's value, whatever it is: no part of it stays."""
+    if isinstance(v, dict):
+        return {"<redacted>": len(v)}
+    if isinstance(v, list):
+        return ["<redacted>"] if v else []
+    return "<redacted>"
 
 
 # [EL-DATA-009] the INDX log's files, oldest first, as indx_clog keeps them
@@ -1386,9 +1606,13 @@ class IndxData:
 
     # ---- the support bundle ----
     def _names(self):
-        """Tool names (personal) to T<n> in the bundle's text."""
+        """Tool names (personal) to T<n> in the bundle's text, and the upload
+        token to a word: it is secret wherever a log line has it."""
         sv = self._sv()
         names = {}
+        opt = sv.get("indx_upload_optin")
+        if isinstance(opt, dict) and isinstance(opt.get("token"), str):
+            names[opt["token"]] = "<token>"
         for k, v in sv.items():
             m = re.match(r"^t(\d+)_name$", k)
             if m and isinstance(v, str) and len(v) > 2:
@@ -1399,6 +1623,22 @@ class IndxData:
                 if isinstance(k, str) and len(k) > 2 and k not in names:
                     names[k] = "<lib:%d>" % i
         return dict(sorted(names.items(), key=lambda kv: -len(kv[0])))
+
+    def _bundle_parts(self):
+        """What a bundle needs from Klipper's objects, read on the reactor
+        before its thread starts."""
+        clog = self._obj("indx_clog")
+        settings = {}
+        if clog is not None and hasattr(clog, "_settings"):
+            try:
+                settings = clog._settings()
+            except Exception:
+                logging.exception("indx_data: settings snapshot")
+        args = self.printer.get_start_args() if hasattr(self.printer, "get_start_args") else {}
+        info = {"klipper": args.get("software_version", ""),
+                "indx": clog._indx_version() if clog is not None and hasattr(clog, "_indx_version") else "",
+                "id": self._sv().get("indx_telemetry_id", "")}
+        return settings, self._names(), info, args.get("log_file") or os.path.join(self.logs, "klippy.log")
 
     def cmd_INDX_SUPPORT_BUNDLE(self, gcmd):
         st = self._status("print_stats").get("state")
@@ -1420,19 +1660,7 @@ class IndxData:
             self.report["busy"] = False
         kb_k = gcmd.get_int("KLIPPY_KB", self.klippy_kb, minval=64, maxval=16384)
         kb_m = gcmd.get_int("MOONRAKER_KB", self.moonraker_kb, minval=64, maxval=16384)
-        clog = self._obj("indx_clog")
-        settings = {}
-        if clog is not None and hasattr(clog, "_settings"):
-            try:
-                settings = clog._settings()
-            except Exception:
-                logging.exception("indx_data: settings snapshot")
-        names = self._names()
-        args = self.printer.get_start_args() if hasattr(self.printer, "get_start_args") else {}
-        info = {"klipper": args.get("software_version", ""),
-                "indx": clog._indx_version() if clog is not None and hasattr(clog, "_indx_version") else "",
-                "id": self._sv().get("indx_telemetry_id", "")}
-        klippy_log = args.get("log_file") or os.path.join(self.logs, "klippy.log")
+        settings, names, info, klippy_log = self._bundle_parts()
         self.bundle.update(busy=True, error="")
         gcode = self.printer.lookup_object("gcode")
         gcmd.respond_info("INDX > Making the support bundle (a few seconds; nothing is uploaded)...")
@@ -1628,9 +1856,11 @@ def host_memory():
     return out
 
 
-README = """INDX support bundle, made {when} on the printer by INDX_SUPPORT_BUNDLE.
+# README.txt's first lines
+INTRO = """INDX support bundle, made {when} on the printer by INDX_SUPPORT_BUNDLE.
 Nothing in it was sent anywhere: you decide where it goes (a support ticket,
-the Bondtech Discord).
+the Bondtech Discord)."""
+README = """{intro}
 
 Klipper: {klipper}
 INDX: {indx}
@@ -1707,17 +1937,6 @@ def _rename_tools(tools, names):
     return out
 
 
-def _scrub(v, red):
-    """[EL-DATA-006] The redaction on every string in a parsed structure, keys and values."""
-    if isinstance(v, str):
-        return red.line(v)
-    if isinstance(v, list):
-        return [_scrub(x, red) for x in v]
-    if isinstance(v, dict):
-        return {(red.line(k) if isinstance(k, str) else k): _scrub(x, red) for k, x in v.items()}
-    return v
-
-
 # a restart waits at most this long (s) for a bundle being made to stop
 BUNDLE_JOIN_S = 2.0
 
@@ -1731,7 +1950,7 @@ def make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonraker
     try:
         return _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonraker_bytes, keep, now,
                             host, user, stop)
-    except BundleStopped:
+    except Exception:
         try:
             os.remove(os.path.join(logs, _bundle_name(now) + ".part"))
         except OSError:
@@ -1764,11 +1983,11 @@ def make_report_data(logs, names, info, now=None, host=None, user=None, stop=Non
             n += 1
             if n % REPORT_PAUSE_LINES == 0:
                 _pause(stop)
-            rep.log_line(red.line(ln), kept=kept)
+            rep.log_line(red.json_line(ln), kept=kept)
     if stop is not None and stop():
         raise BundleStopped()
-    rep.set_info(when=time.strftime("%Y-%m-%d %H:%M", time.localtime(now)), klipper=red.line(str(info.get("klipper", ""))),
-                 indx=red.line(str(info.get("indx", ""))), install_id=info.get("id", ""))
+    rep.set_info(when=time.strftime("%Y-%m-%d %H:%M", time.localtime(now)), klipper=red.version(info.get("klipper")),
+                 indx=red.version(info.get("indx")), install_id=info.get("id", ""))
     rep.offset = getattr(time.localtime(now), "tm_gmtoff", None)
     data = rep.data()
     data["made"] = int(now)             # never ahead of the clock: QUIET=1 reads its age
@@ -1835,13 +2054,13 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
                     rep = None
         return feed
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
-        def add_lines(arcname, lines, feed=None):
+        def add_lines(arcname, lines, feed=None, clean=red.line):
             n = 0
             with zf.open(arcname, "w") as out:
                 for ln in lines:
                     if stop is not None and stop():
                         raise BundleStopped()
-                    ln = red.line(ln)
+                    ln = clean(ln)
                     out.write(ln.encode("utf-8"))
                     if feed is not None:
                         feed(ln)
@@ -1852,14 +2071,15 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
         # is rotated until the printer is idle again), as one file
         parts = indx_log_files(logs)
         if parts:
-            add_lines("indx_log.jsonl", indx_log_lines(parts, LOG_MAX_KB * 1024), see(lambda r, ln: r.log_line(ln)))
+            add_lines("indx_log.jsonl", indx_log_lines(parts, LOG_MAX_KB * 1024), see(lambda r, ln: r.log_line(ln)), red.json_line)
         else:
             missing.append("indx_log.jsonl")
         # [EL-DATA-010] the kept copies: a file of its own, the same
         # redaction (the lines also in indx_log.jsonl are there twice)
         kept = indx_kept_files(logs)
         if kept:
-            add_lines("indx_log_kept.jsonl", indx_log_lines(kept, KEPT_BUDGET), see(lambda r, ln: r.log_line(ln, kept=True)))
+            add_lines("indx_log_kept.jsonl", indx_log_lines(kept, KEPT_BUDGET), see(lambda r, ln: r.log_line(ln, kept=True)),
+                      red.json_line)
         for arc, src, cap in (("klippy.log", klippy_log, klippy_bytes),
                               ("moonraker.log", os.path.join(logs, "moonraker.log"), moonraker_bytes)):
             if stop is not None and stop():
@@ -1877,24 +2097,26 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
                 trends = json.load(fh)
             # [EL-DATA-006] the file is {"v": n, "tools": {<tool name>: {...}}}: the names are the keys one
             # level down, not the file's own keys; "v" and the rest stay
-            if isinstance(trends, dict) and isinstance(trends.get("tools"), dict):
-                trends["tools"] = _rename_tools(trends["tools"], names)
-            trends = _scrub(trends, red)
-            add_lines("indx_trends.json", [json.dumps(trends, indent=1, sort_keys=True, ensure_ascii=False)])
+            tools = trends.pop("tools", None) if isinstance(trends, dict) else None
+            trends = red.tree(trends)
+            if isinstance(tools, dict):
+                trends["tools"] = {k: red.tree(v) for k, v in _rename_tools(tools, names).items()}
+            elif tools is not None:
+                trends["tools"] = red.tree(tools, "free")
+            add_lines("indx_trends.json", [json.dumps(trends, indent=1, sort_keys=True)], clean=str)
         except (OSError, ValueError):
             missing.append("indx_trends.json")
         if settings:
-            # [EL-DATA-006] ensure_ascii=False: the redaction sees the real letters (the file is written as UTF-8)
-            # the report reads the settings as the zip has them, like the logs
-            sent = []
-            add_lines("settings.json", (ln + "\n" for ln in json.dumps(settings, indent=1, sort_keys=True, default=str,
-                                                                         ensure_ascii=False).split("\n")), sent.append)
+            # [EL-DATA-006] redacted as a whole, then written: each line of the file is only a part of its JSON.
+            # The report reads the settings as the zip has them, like the logs
+            settings = red.tree(json.loads(json.dumps(settings, sort_keys=True, default=str)), "settings")
+            add_lines("settings.json", (ln + "\n" for ln in json.dumps(settings, indent=1, sort_keys=True,
+                                                                       ensure_ascii=False).split("\n")), clean=str)
             if rep is not None:
                 try:
-                    rep.set_settings(json.loads("".join(sent)))
+                    rep.set_settings(settings)
                 except Exception:
                     logging.exception("indx_data: the support report's settings")
-            del sent
         else:
             missing.append("settings.json")
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(now))
@@ -1902,8 +2124,8 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
         text = None
         if rep is not None:
             try:
-                rep.set_info(when=when, klipper=red.line(str(info.get("klipper", ""))),
-                             indx=red.line(str(info.get("indx", ""))), install_id=info.get("id", ""))
+                rep.set_info(when=when, klipper=red.version(info.get("klipper")),
+                             indx=red.version(info.get("indx")), install_id=info.get("id", ""))
                 rep.offset = clock
                 text = rep.render()
             except Exception:
@@ -1919,8 +2141,9 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
         else:
             missing.append("REPORT.md")
         zf.writestr("README.txt", README.format(
-            when=when, klipper=red.line(str(info.get("klipper", ""))),
-            indx=red.line(str(info.get("indx", ""))), id=info.get("id", ""), clock=_utc(clock), kk=klippy_bytes // 1024,
+            intro=INTRO.format(when=when), klipper=red.version(info.get("klipper")),
+            indx=red.version(info.get("indx")), id=info.get("id", ""),
+            clock=_utc(clock), kk=klippy_bytes // 1024,
             mk=moonraker_bytes // 1024,
             missing=("\nNot found on this printer: %s\n" % ", ".join(missing)) if missing else ""))
     os.replace(tmp, path)

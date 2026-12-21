@@ -169,6 +169,7 @@
     extRot: window.IndxExtRot.track(),   // the drive gear's angle, for the status line's check mark (js/extrot.js)
     extensions: [],   // printer.indx_api.extensions, read at each connection
     seatGrams: function () { return seatGrams(); },
+    headUncertain: function () { return headUncertain(); },
     lcText: function () { return ($('lc-word').textContent + ' ' + $('lc-why').textContent).trim(); },
     fullNote: function (el, what, more) { return fullNote(el, what, more); },
     lcShort: function () { return $('lc-rating').getAttribute('data-rated') === '0' ? 'Load cell: not rated yet.' : ($('lc-word').textContent + ' ' + $('lc-why').textContent).trim(); }
@@ -406,7 +407,7 @@
   // ---- connection ----
   var SUBSCRIBE = {
     toolhead: ['position', 'homed_axes', 'axis_minimum', 'axis_maximum', 'max_velocity', 'max_accel'],
-    gcode_move: ['homing_origin', 'gcode_position'],
+    gcode_move: ['homing_origin', 'gcode_position', 'position'],
     save_variables: null,
     print_stats: ['state', 'print_duration'],
     virtual_sdcard: ['progress'],
@@ -450,7 +451,9 @@
     'gcode_macro _INDX_Y_AXIS': ['plan'],
     // Printing while Klipper runs commands: tells after a reconnect whether
     // a routine whose answer was lost still runs
-    idle_timeout: ['state']
+    idle_timeout: ['state'],
+    // whether the gantry is level: the camera steps (js/camwiz.js)
+    quad_gantry_level: ['applied'], z_tilt: ['applied'], z_tilt_ng: ['applied']
   };
 
   // A macro variable another script of the interface shows: watched with the next
@@ -1474,6 +1477,10 @@
 
   function showPrompt(p) {
     var d = $('prompt');
+    // the camera steps on the Camera tab do what this dialog asks: no dialog
+    // over them [EL-UI-051]
+    var ck = INDX.camDialog ? camKind(p) : '';
+    if (ck && INDX.camDialog.take && INDX.camDialog.take(ck)) { progReset(); closePrompt(); return; }
     // a routine that ran from here hands over to this prompt (an error
     // stays on top of it, so it is never lost)
     var errText = prog && prog.state === 'error' ? $('prog-err').textContent : '';
@@ -1515,7 +1522,6 @@
     if (/latch direction/i.test(p.title || '')) body.insertBefore(latchWave(), body.children[1] || null);
     // a camera dialog: the view, the automatic run and a jog pad replace
     // the macro's rows of nudge buttons (Mainsail and KlipperScreen keep them)
-    var ck = INDX.camDialog ? camKind(p) : '';
     camUp = !!ck;
     $('prompt-cam').hidden = !ck;
     if (ck) INDX.camDialog.show($('prompt-cam'), ck);

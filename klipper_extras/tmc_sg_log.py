@@ -114,7 +114,39 @@ POS_TOL_STEPS = 2
 LIVE_STOP_PAST_MM = 0.05
 
 
-def _resync_gcode_e(gcode_move, actual):
+# The toolhead's E may move this far to the E the move transforms compute
+# from the G-code E (float rounding, a few ulps); further means a transform
+# shifts E in a way _transformed_e does not know
+E_SNAP_MM = 1e-6
+
+
+def _transformed_e(gcode_move, lp, seen=None):
+    """The E the move transform chain hands the toolhead for a move to the
+    G-code position LP, in the chain's own arithmetic; None when the chain
+    cannot be read. Of Kalico's transforms only exclude_object shifts E (it
+    sends newpos[3] - offset[3]); bed_mesh, bed_tilt, skew_correction,
+    z_thermal_adjust, firmware_retraction, tuning_tower, mixing_extruder and
+    INDX's retraction guard (settled) pass E on as it is. SEEN, a list, gets
+    each transform with the E it receives. [EL-TC-177]"""
+    try:
+        e = lp[3]
+        t = getattr(gcode_move, "move_transform", None)
+        for _ in range(32):
+            if t is None:
+                break
+            if seen is not None:
+                seen.append((t, e))
+            offsets = getattr(t, "_get_extrusion_offsets", None)
+            if callable(offsets):
+                e = e - offsets(len(lp))[3]
+            nxt = getattr(t, "next_transform", None)
+            t = nxt if nxt is not None else getattr(t, "normal_transform", None)
+        return e if isinstance(e, float) else float(e)
+    except Exception:
+        return None
+
+
+def _resync_gcode_e(gcode_move, actual, e0, set_e):
     """After a latch stop, the gcode position follows the extruder only.
 
     gcode_move.reset_last_position() recomputes X, Y and Z too, through the
@@ -123,12 +155,86 @@ def _resync_gcode_e(gcode_move, actual):
     about 0.001 mm, which Kalico refuses with Z not homed ("Must home axis
     first") and which is a needless micro move with Z homed. The latch move
     moved the extruder only, so only the E coordinate is set. A gcode_move
-    without last_position falls back to the full reset. [EL-TC-083]"""
+    without last_position falls back to the full reset. [EL-TC-083]
+
+    The gcode E moves by what the extruder moved (actual - e0, e0 the
+    extruder's position when the move started), not to the extruder's
+    position: gcode E and the extruder's differ by what a move transform
+    holds, and exclude_object holds every mm of extrusion it left out of
+    an excluded object. Set to the extruder's position, the next G1 E would
+    ask for that difference too (a latch move of thousands of mm, refused as
+    an extrude-only move too long), and so would the first one after every
+    later latch homing. [EL-TC-176]
+
+    The latch move is no filament of the print: base_position E moves with
+    last_position E, so the print's E coordinate stays what it was (as a
+    G1 E inside SAVE_GCODE_STATE and RESTORE_GCODE_STATE leaves it). Moved
+    alone, last_position E shifts the print's E by the latch move, and the
+    next absolute E line of an M82 print extrudes that much less.
+
+    SET_E(e) sets the toolhead and the extruder to E. That E is the one the
+    transform chain computes from the new gcode E, bit for bit: the next
+    move without E (a peel G1 Y) then has an E delta of exactly 0.0. With
+    the toolhead at ACTUAL instead, (actual - e0) added to the gcode E and
+    the exclude_object offset taken off again round to a value a few ulps
+    from ACTUAL, and Kalico checks the extruder on any E delta that is not
+    0.0: with a cold nozzle that move is refused (Extrude below minimum
+    temp). The two differ by float rounding only (under E_SNAP_MM, about
+    1e-14 mm), far below a step, and nothing moves or waits for it. The
+    transforms that keep a last position take their E too (_sync_chain_e).
+    A chain that shifts E otherwise keeps the toolhead at ACTUAL and the
+    transforms as they are. [EL-TC-177]"""
     lp = getattr(gcode_move, "last_position", None)
     if isinstance(lp, list) and len(lp) >= 4:
-        lp[3] = actual
+        bp = getattr(gcode_move, "base_position", None)
+        if isinstance(bp, list) and len(bp) >= 4:
+            bp[3] += actual - e0
+        lp[3] += actual - e0
+        seen = []
+        e = _transformed_e(gcode_move, lp, seen)
+        if e is not None and abs(e - actual) < E_SNAP_MM:
+            set_e(e)
+            _sync_chain_e(seen)
+        else:
+            set_e(actual)
     else:
+        set_e(actual)
         gcode_move.reset_last_position()
+
+
+def _sync_chain_e(seen):
+    """Every transform in the chain that keeps the position of its last move
+    (bed_mesh, exclude_object, z_thermal_adjust, firmware_retraction,
+    tuning_tower) takes the E it now receives; X, Y and Z stay. bed_mesh
+    starts its next move from that position: a move it splits (over its
+    move_check_distance with a mesh Z change of split_delta_z or more) gets
+    middle segments whose E lies between the E before the latch homing and
+    the new one, a latch move refused with a cold nozzle and one back and
+    forth with a hot one. Its own get_position would set it, but also X, Y
+    and Z through the iterative inverse of the mesh [EL-TC-083], so only E
+    is set. The toolhead (commanded_pos) is set by the resync itself.
+    [EL-TC-177]"""
+    for t, e in seen:
+        try:
+            if hasattr(t, "commanded_pos"):
+                continue
+            tlp = getattr(t, "last_position", None)
+            if isinstance(tlp, list) and len(tlp) >= 4:
+                tlp[3] = e
+        except Exception:
+            pass
+
+
+def _set_extruder_e(toolhead, ext, stepper, e):
+    """The extruder's position after a move made past gcode_move, as Kalico's
+    homing sets it: the extruder, its stepper, its trapq and the toolhead.
+    Call with the step generation flushed."""
+    from klippy import chelper
+    ext.last_position = e
+    stepper.set_position([e, 0.0, 0.0])
+    ffi_main, ffi_lib = chelper.get_ffi()
+    ffi_lib.trapq_set_position(ext.get_trapq(), toolhead.print_time, e, 0.0, 0.0)
+    toolhead.set_extruder(ext, e)
 
 
 def _max_gap_ms(pts):
@@ -446,7 +552,6 @@ class TmcSgLog:
 
     def _sg_home_e(self, gcmd, lc_on):
         from klippy.toolhead import Move
-        from klippy import chelper
         dist = gcmd.get_float("DIST")
         speed = gcmd.get_float("SPEED", 2.0, above=0.0)
         # SPEED_LIVE: the speed when the MCU stops this move (LC_MCU live and
@@ -904,12 +1009,8 @@ class TmcSgLog:
                     elif abs(d) > POS_TOL_STEPS:
                         state["pos_post_why"] = "latch position: the host is %+d steps from the MCU's after the stop" % d
             actual = e0 + (stepper.get_mcu_position() - start_mcu) * step_dist
-            ext.last_position = actual
-            stepper.set_position([actual, 0.0, 0.0])
-            ffi_main, ffi_lib = chelper.get_ffi()
-            ffi_lib.trapq_set_position(ext.get_trapq(), toolhead.print_time, actual, 0.0, 0.0)
-            toolhead.set_extruder(ext, actual)
-            _resync_gcode_e(self.printer.lookup_object("gcode_move"), actual)
+            _resync_gcode_e(self.printer.lookup_object("gcode_move"), actual, e0,
+                            lambda e: _set_extruder_e(toolhead, ext, stepper, e))
             if ready_pt is not None:
                 # run current and spreadCycle back where the queue ends, and
                 # the next latch move 40 ms after that

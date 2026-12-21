@@ -85,11 +85,18 @@ WRAP = 100
 READ_MAX = 64 * 1024 * 1024  # characters read of one file of an existing bundle
 SETTINGS_MAX = 16 * 1024 * 1024
 
-# time on the head before a park (stick_s of the park record), in seconds
+# time on the head before a park (head_s of the park record, from the tool's
+# lock; stick_s, from its seat check, in older logs), in seconds
 STAY_BINS = ((0, 300, "under 5 min"), (300, 900, "5 to 15 min"), (900, 1800, "15 to 30 min"),
              (1800, 2700, "30 to 45 min"), (2700, 3600, "45 to 60 min"), (3600, 7200, "1 to 2 h"),
              (7200, None, "over 2 h"))
 LONG_STAY_S = 1800
+# a dock's last parks with a late latch stop (saved t<n>_latch_late): when the
+# report names them, the counts of _INDX_CONSTANTS latch_late_warn_n,
+# latch_late_head_n and latch_late_head_docks [EL-TC-172]
+LATE_WARN_N = 5
+LATE_HEAD_N = 3
+LATE_HEAD_DOCKS = 3
 # a homing that found no stop belongs to the park record of the same tool
 # written at most this long after it (the record is written after the exit:
 # within 10 s in every case of 59 bundles, the next nearest 300 s later)
@@ -120,9 +127,11 @@ EARLIER_LOG = "----- INDX bundle: the lines up to the next such line are from "
 BUNDLE_NOTES = ("----- INDX bundle:", "(INDX bundle:", "[INDX bundle:")     # lines the bundle writes into klippy.log
 
 # the numbers shown with a line in "Around the Last Stop": field, label, unit
+# (unit None: a flag, named only when it is set)
 DETAIL = {
-    "park": (("change_g", "load cell change", "g"), ("limit_g", "limit", "g"), ("stick_s", "on the head", "s"),
-             ("latch_stop", "latch stop", "mm"), ("drv_c", "latch driver", "C")),
+    "park": (("change_g", "load cell change", "g"), ("limit_g", "limit", "g"), ("head_s", "on the head", "s"),
+             ("latch_stop", "latch stop", "mm"), ("late", "late", None),
+             ("mark", "as if the first moves turned nothing", None), ("drv_c", "latch driver", "C")),
     "pickup": (("lock_pos", "latch ended at", "mm"), ("lock_g", "lock", "g"), ("seat_g", "seat", "g")),
     "latch_nostop": (("moved_mm", "searched", "mm"), ("band_min", "StallGuard lowest", ""),
                      ("band_max", "highest", ""), ("thresh", "stop under", "")),
@@ -292,7 +301,8 @@ class Report(object):
         self.errors = _Groups()
         self.shutdowns = []             # (at, state, text)
         self.shutdown_n = 0
-        self.parks = []                 # (at, tool, ok, change_g, limit_g, stick_s, latch_stop)
+        self.parks = []                 # (at, tool, ok (None: not checked), change_g, limit_g, time on the head, latch_stop, late)
+        self.park_stops = 0            # parks the hanging tool check or its probe stopped
         self.pickups = []               # (at, tool, ok, short)
         self.records_cut = 0
         self.nostop = []                # [at, tool, sure]: sure 1 when the log says it was a park's homing
@@ -454,7 +464,7 @@ class Report(object):
             self.shutdowns.append((at, str(r.get("state") or ""), text))
             if len(self.shutdowns) > 4 * SHOW_SHUTDOWNS:
                 self.shutdowns = sorted(self.shutdowns, key=lambda s: s[0] or 0)[-SHOW_SHUTDOWNS:]
-        elif level == "error" and kind not in ("park", "pickup"):
+        elif level == "error" and kind not in ("park", "pickup", "park_stop"):
             self.errors.add(text, at, tool, "" if kind == "error" else kind)
         if kept:
             return
@@ -469,10 +479,14 @@ class Report(object):
             self._prime_flow(tool, r)
         elif kind == "park":
             if len(self.parks) < MAX_RECORDS:
-                self.parks.append((at, tool, 1 if _flag(r.get("ok")) else 0, _num(r.get("change_g")),
-                                   _num(r.get("limit_g")), _num(r.get("stick_s")), _num(r.get("latch_stop"))))
+                stay = _num(r.get("head_s"))
+                self.parks.append((at, tool, (1 if _flag(r["ok"]) else 0) if "ok" in r else None, _num(r.get("change_g")),
+                                   _num(r.get("limit_g")), _num(r.get("stick_s")) if stay is None else stay,
+                                   _num(r.get("latch_stop")), 1 if _flag(r.get("late")) else 0))
             else:
                 self.records_cut += 1
+        elif kind == "park_stop":
+            self.park_stops += 1
         elif kind == "pickup":
             if len(self.pickups) < MAX_RECORDS:
                 self.pickups.append((at, tool, 1 if _flag(r.get("ok")) else 0, 1 if _flag(r.get("short")) else 0))
@@ -523,7 +537,12 @@ class Report(object):
         out = []
         for field, label, unit in DETAIL.get(kind, ()):
             v = _num(r.get(field))
-            if v is not None:
+            if field == "head_s" and v is None:
+                v = _num(r.get("stick_s"))      # older logs
+            if unit is None:
+                if v:
+                    out.append(label)
+            elif v is not None:
                 out.append(("%s %s %s" % (label, _g(v), unit)).strip())
         return ", ".join(out)
 
@@ -750,7 +769,7 @@ class Report(object):
                 flag[lst[j][1]] = 1
             else:
                 loose.append((at, tool, sure))
-        ok_at = [p[0] for p in self.parks if p[2] and p[0] is not None] + \
+        ok_at = [p[0] for p in self.parks if p[2] != 0 and p[0] is not None] + \
                 [p[0] for p in self.pickups if p[2] and p[0] is not None]
         w0 = min(ok_at) if ok_at else None
 
@@ -764,6 +783,22 @@ class Report(object):
                 "old_pickups": [p for p in self.pickups if not inside(p[0])],
                 "loose": [e for e in loose if inside(e[0])],
                 "old_loose": [e for e in loose if not inside(e[0])]}
+
+    def _late_docks(self):
+        """[EL-TC-172] The docks whose last parks found the latch stop late,
+        from the saved variables (t<n>_latch_late: k what the record belongs
+        to, h one character per park, 1 late): (tool, late, parks). A record
+        of another latch calibration or dock position is left out; the tool
+        name in k is not compared, the bundle does not name tools."""
+        saved, rows = self._saved(), []
+        for t in range(_int(saved.get("tool_count"), SHOW_TOOLS) or 0):
+            rec = saved.get("t%d_latch_late" % t)
+            if not isinstance(rec, dict) or not isinstance(rec.get("h"), str):
+                continue
+            k = str(rec.get("k")).rsplit("|", 3)[1:]
+            if k == [str(saved.get(x)) for x in ("latch_sg_stop", "t%d_dock_x" % t, "t%d_dock_y" % t)]:
+                rows.append((t, rec["h"].count("1"), len(rec["h"])))
+        return rows
 
     def _saved(self):
         s = self.settings.get("saved") if isinstance(self.settings, dict) else None
@@ -871,7 +906,7 @@ class Report(object):
         the latch stop's median, smallest and largest (mm)."""
         ls = [p[6] for p, f in sel if p[6] is not None]
         r2 = (lambda x: None if x is None else round(x, 2))
-        return [len(sel), sum(f for p, f in sel), sum(1 for p, f in sel if not p[2]), len(ls),
+        return [len(sel), sum(f for p, f in sel), sum(1 for p, f in sel if p[2] == 0), len(ls),
                 r2(_median(ls)), r2(min(ls)) if ls else None, r2(max(ls)) if ls else None]
 
     def _data_parks(self, v):
@@ -1088,10 +1123,22 @@ class Report(object):
                            "Time on the Head)." % (len(loose), "more " if n_flag else "",
                                                    "" if len(loose) == 1 else "s", "it" if len(loose) == 1 else "them"))
             items.append(" ".join(txt))
-        bad_park = sum(1 for p, f in parks if not p[2])
+        bad_park = sum(1 for p, f in parks if p[2] == 0)
         if bad_park:
             items.append("%d of the %d park%s counted ended with the tool not confirmed released." % (
                 bad_park, len(parks), "" if len(parks) == 1 else "s"))
+        if self.park_stops:
+            items.append("%d park%s stopped by the check after it (the tool may have hung on the head, or the latch "
+                         "clamped one again)." % (self.park_stops, " was" if self.park_stops == 1 else "s were"))
+        late = self._late_docks()
+        some = [r for r in late if r[1] >= LATE_HEAD_N]
+        many = [r for r in late if r[1] >= LATE_WARN_N]
+        if many:
+            items.append("The latch stop came late in many of the last parks: %s. The stop is one point in the head, the "
+                         "same for every dock: %s." % (
+                             ", ".join("T%d %d of %d" % r for r in (some if len(some) >= LATE_HEAD_DOCKS else many)[:SHOW_TOOLS]),
+                             "late at %d docks points at the head" % len(some) if len(some) >= LATE_HEAD_DOCKS
+                             else "late at one dock points at that dock's magnet or its tool"))
         bad_pick = sum(1 for p in v["pickups"] if not p[2])
         if bad_pick:
             items.append("%d of the %d pickup%s counted did not seat the tool." % (
@@ -1210,10 +1257,12 @@ class Report(object):
                                 len(v["old_loose"]), "" if len(v["old_loose"]) == 1 else "s"))
             return
         self._para(out, "One row per park record from %s on, by how long the tool had been on the head "
-                        "(stick_s). That is the oldest ordinary park or pickup record the log still has: it "
+                        "(from its lock; from its seat check in older logs). That is the oldest ordinary park or pickup record the log still has: it "
                         "keeps failures longer than the ordinary records of their days, so older ones are "
                         "counted apart below. No stop: the park's latch homing in the dock found no stop. "
-                        "Not released: the park check could not confirm the tool left the head (ok 0). Stop "
+                        "Not released: the park check could not confirm the tool left the head (ok 0). Late: "
+                        "the stop was late for the one band every dock shares, or not found on the first try (not "
+                        "in older logs). Stop "
                         "found: the parks whose record has a latch stop, then how far into its search the "
                         "homing found it (the median, and the smallest and largest)." % self._when(v["w0"]))
         # [EL-TC-150] the current every latch move runs at, once: the
@@ -1234,8 +1283,8 @@ class Report(object):
                 continue
             rows.append(self._park_row(name, sel))
         rows.append(self._park_row("all", parks))
-        self._block(out, table(("Time on the head", "Parks", "No stop", "Not released", "Stop found", "Median mm", "Range mm"),
-                               rows, right=(1, 2, 3, 4, 5)))
+        self._block(out, table(("Time on the head", "Parks", "No stop", "Not released", "Stop found", "Median mm", "Range mm", "Late"),
+                               rows, right=(1, 2, 3, 4, 5, 7)))
         if any(not sure for at, tool, sure in self.nostop):
             self._para(out, "For some of these homings the log has only the console line, not a "
                             "latch_nostop event (INDX versions from before that event write no other mark). "
@@ -1266,8 +1315,9 @@ class Report(object):
     @staticmethod
     def _park_row(name, sel):
         ls = [p[6] for p, f in sel if p[6] is not None]
-        return (name, len(sel), sum(f for p, f in sel), sum(1 for p, f in sel if not p[2]), len(ls),
-                _f(_median(ls)), ("%s to %s" % (_f(min(ls)), _f(max(ls)))) if ls else "")
+        return (name, len(sel), sum(f for p, f in sel), sum(1 for p, f in sel if p[2] == 0), len(ls),
+                _f(_median(ls)), ("%s to %s" % (_f(min(ls)), _f(max(ls)))) if ls else "",
+                sum(p[7] for p, f in sel))
 
     def _tools(self, out, v, saved):
         parks, pickups = v["parks"], v["pickups"]
@@ -1289,10 +1339,10 @@ class Report(object):
             noz = saved.get("t%d_nozzle" % t)
             rows.append((row[0], _text(saved.get("t%d_material" % t) or "", 14),
                          _text(_g(noz) if _num(noz) is not None else (noz or ""), 12),
-                         row[1], row[2], row[3], row[5], row[6],
+                         row[1], row[2], row[3], row[5], row[6], row[7],
                          len(pu), sum(1 for p in pu if not p[2]), sum(1 for p in pu if p[3])))
         self._block(out, table(("Tool", "Material", "Nozzle", "Parks", "No stop", "Not released", "Median mm", "Range mm",
-                                "Pickups", "Not seated", "Lock short"), rows, right=(3, 4, 5, 6, 8, 9, 10)))
+                                "Late", "Pickups", "Not seated", "Lock short"), rows, right=(3, 4, 5, 6, 8, 9, 10, 11)))
 
     def _held(self, out):
         rows = [("T%d" % t, h[0], h[1], _g(round(h[2])) if h[1] else "")
@@ -1505,8 +1555,8 @@ class Report(object):
             "also come from a homing that was not a park's: without a park record it is listed apart." % (NOSTOP_TEXT, NOSTOP_JOIN_S),
             "What Stands Out lists, when there is one: the last print's end when it did not complete, a "
             "stop that came more than once, parks with no latch stop on either side of %d minutes on "
-            "the head (a fixed line to count by, not a finding), parks not confirmed released, pickups "
-            "not seated, Klipper shutdowns, setup steps to do again, a change of INDX version inside the "
+            "the head (a fixed line to count by, not a finding), parks not confirmed released, "
+            "parks the check after them stopped, docks with many late latch stops in their last parks, pickups not seated, Klipper shutdowns, setup steps to do again, a change of INDX version inside the "
             "log, and Klipper stalls. Nothing else is looked for." % (LONG_STAY_S // 60),
             "It is made from the bundle's files after their redaction, which takes out file names, tool "
             "names and addresses (README.txt has the list), and it reads no feedback note.",

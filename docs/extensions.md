@@ -524,7 +524,7 @@ The prime bucket came before this interface, and it still reaches into INDX wher
 
 The names below are **Internal**. They change without a note, and another extension must not call, read or set them. Use `printer.indx_api` and the commands on this page and in [api.md](api.md) instead.
 
-- Macros it calls: `_INDX_TO_LANE`, `_INDX_STATION_CHECK`, `_PRINT_TOOLCHANGE_PUSH`, `_INDX_PAUSE_PARK`, `_INDX_PROMPT`, `_INDX_PROMPT_END`, `_INDX_PROGRESS`, `_INDX_LATER`, `_INDX_GUIDE_LATER`, `_INDX_RUNNING`, `_INDX_GATE`, `_INDX_MODE_LIMITS`, `_INDX_PA_SET`, `_INDX_BUILD_TOOLS`.
+- Macros it calls: `_INDX_TO_LANE`, `_INDX_STATION_CHECK`, `_PRINT_TOOLCHANGE_PUSH`, `_INDX_PAUSE_PARK`, `_INDX_PROMPT`, `_INDX_PROMPT_END`, `_INDX_PROGRESS`, `_INDX_LATER`, `_INDX_GUIDE_LATER`, `_INDX_RUNNING`, `_INDX_GATE`, `_INDX_MODE_LIMITS`, `_INDX_PA_SET`, `_INDX_BUILD_TOOLS`, `_INDX_HOLD_E` and `_INDX_HAND_BACK` (the print's E and M82/M83 at its hold, given back at its resume).
 - Macro variables it reads or sets: `TOOL_POSITIONS`, `_INDX_CFG`, `_INDX_CFG_TC`, `_INDX_CFG_HOME`, `_INDX_RESUME_HOOK` (`station_resume`, its own RESUME), `_INDX_PAUSE_STATES`, `_INDX_PROGRESS`, `_PICKUP_SEAT_FAIL`, `PRIME_GRID`, `PRINT_TOOLCHANGE` (`push_keep`), `_PRIME_SETTINGS`, `_TOOLCHANGE_VARS`, `_INDX_LOCK_MARK`, `_INDX_PARK_CHECK`, `_INDX_TC_FEED`, `_INDX_CONSOLE`, `CALIBRATE_LOAD_CELL_APPLY`.
 - INDX's saved variables it reads: `active_tool`, `lock_clear_e`, `lock_short`, `t<n>_retracted`, `t<n>_material`, `t<n>_fil_density`, `t<n>_purge_extra_mm`.
 

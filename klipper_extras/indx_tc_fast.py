@@ -276,7 +276,7 @@ SETUP_KEYS = frozenset((
     "lock_motion_v", "lock_motion_a",      # the speed the lock force was measured at
     "sensor_ref_z",        # the XY sensor Z reference
     "xy_sensor_found",     # the XY sensor position the setup found, until SAVE_CONFIG writes it
-    "cam_pos_x", "cam_pos_y", "cam_pos_z",  # the camera reference
+    "cam_pos_x", "cam_pos_y", "cam_pos_z", "cam_clear_z",  # the camera reference
     # the prime bucket's position (its optional setup step)
     "bucket_x", "bucket_y", "bucket_layout", "bucket_orient", "bucket_line_dy", "bucket_wall_dy",
     "bucket_purge_dx", "bucket_purge_dy",
@@ -289,7 +289,8 @@ SETUP_TOOL_KEYS = frozenset((
     "offset_x", "offset_y", "offset_z", "sensor_dz",
     "lock_g", "pass_g", "lock_clamp_g", "seat_g", "confirm_g", "seat_weak", "close_peak_g", "cal_out",
     "park_g",              # what the park check learned at that dock
-    "latch_stop",          # what the park's latch homing learned at that dock
+    "latch_late",          # its last parks' latch stops, late or not
+    "latch_stop",          # an older version's record of them, read by nothing
     "expansion",           # the tool's measured expansion profile
 ))
 # b: the machine as it is now, the user's choices and history: kept.

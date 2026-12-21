@@ -373,6 +373,40 @@ button.stop:not([disabled])::before { content: "■ "; }
 .cam-more { border: 1px solid var(--border); border-radius: 6px; padding: 0 0.75rem; margin: 0 0 0.75rem; }
 .cam-more > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; }
 .cam-more[open] { padding-bottom: 0.5rem; }
+/* [EL-UI-051] the camera XY offsets step by step: one step with its buttons
+   (js/camera.js), above the camera image */
+.cam-wiz { border: 2px solid var(--border); border-left: 6px solid var(--primary); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0 0 0.75rem; background: var(--surface); min-width: 0; }
+.cam-wiz h2 { margin: 0 0 0.25rem; font-size: 1.15rem; }
+.cam-wiz p { margin: 0.35rem 0; max-width: 46rem; }
+.cam-wiz .row button { min-height: 2.75rem; flex: 0 1 auto; }
+.cw-now { font-size: 1.05rem; margin: 0.25rem 0; }
+.cw-places, .cw-tools { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+.cw-tools li { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.cw-not, .cw-ask { font-weight: 700; }
+.cw-z, .cw-count { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.15rem; }
+.cw-low, .cw-bad { color: var(--redo); font-weight: 600; }
+.cw-err { border-left: 4px solid var(--stop); padding: 0.25rem 0.75rem; font-weight: 600; overflow-wrap: anywhere; }
+.cw-note { border-left: 4px solid var(--border); padding: 0.25rem 0.75rem; overflow-wrap: anywhere; }
+.cw-cmp { font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
+.cw-why { color: var(--muted); font-weight: 600; }
+.cw-say:empty { display: none; }
+.cw-all > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--muted); }
+.cw-steps { padding-left: 0; list-style: none; margin: 0 0 0.5rem; }
+.cw-steps li { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: 0.5rem; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--border); }
+.cw-steps li.is-next { background: var(--bg); border-left: 3px solid var(--brand); }
+/* the tool is at the camera: the image right above the step on a phone, beside it on a wide screen */
+#panel-camera.cam-look:not([hidden]) { display: flex; flex-direction: column; }
+.cam-look .cam-layout { display: contents; }
+.cam-look .cam-view { order: -1; position: sticky; top: 0; z-index: 2; background: var(--bg); margin-bottom: 0.5rem; }
+.cam-look .viewer { max-height: 45vh; }
+@media (min-width: 60rem) {
+  #panel-camera.cam-look:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1rem; grid-auto-flow: dense; align-items: start; }
+  #panel-camera.cam-look > * { grid-column: 1 / -1; }
+  #panel-camera.cam-look > .cam-wiz { grid-column: 1; }
+  #panel-camera.cam-look .cam-view { order: 0; grid-column: 2; grid-row: 1 / span 2; }
+  #panel-camera.cam-look > .cam-single { grid-column: 1; }
+  #panel-camera.cam-look .cam-controls { grid-column: 1 / -1; }
+}
 .cam-status { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.95rem; }
 .result { border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.5rem; }
 /* Setup steps: Enter values fold under a step, source flags */

@@ -128,6 +128,12 @@
 # _INDX_PAUSE_CHECK reports the verdict (start, print start, INDX_STATUS).
 # _INDX_PAUSE_PARK.guard False turns the wrapper's choice off.
 #
+# QUAD_GANTRY_LEVEL and Z_TILT_ADJUST: wrapped the same way [EL-CAL-025].
+# With the nozzle camera noted on the bed (cam_on_bed 1) a levelling whose
+# travel is lower than the camera stops before it moves
+# (_INDX_CAM_BED_CHECK). Anything else runs as it was registered, a macro
+# of the printer's own with rename_existing too.
+#
 # Events: INDX's macros fire them with _INDX_EVENT EVENT=<name> ... at points
 # where INDX is at rest between its own steps (never inside a latch move).
 # Each event goes out in order and synchronously, first as the Klipper printer
@@ -269,6 +275,7 @@ RETURN_MODES = ("print", "none")
 # support log entry; one that fails it refuses the tool manager role
 # [EL-API-002]
 TESTED_KALICO = ("a6796621", "71498bf6")
+RELOAD_SAY_S = 5.0     # a macro reload that held Klipper this long (s) is followed by a warning (indx_clog.py, HOLD_STALL_S)
 MAX_NESTING = 4        # an event a hook fires may fire another; no deeper
 # The load cell checks: their severity is always pause (principle 1:
 # extensions and settings never weaken an INDX check). The dock sensor checks
@@ -593,6 +600,7 @@ class IndxApi:
         self.change_tool = None       # who defines CHANGE_TOOL: indx, other (a tool manager)
         self.pause_prev = None        # the PAUSE INDX wraps (the printer's macro or Klipper's own)
         self.reload_prev = None       # Kalico's RELOAD_GCODE_MACROS, which INDX wraps
+        self.level_prev = {}          # {command: what it ran} of the gantry level commands INDX wraps
         self.pause_park = {"state": "unknown", "ys": [], "why": "", "indx_park": False}
         self.tc_spot = {}             # _INDX_TC_SPOT: where the return over the print goes
         self.gcode.register_command("_INDX_EVENT", self.cmd_INDX_EVENT,
@@ -721,6 +729,7 @@ class IndxApi:
         self._install_change_tool()
         self._wrap_pause()
         self._wrap_reload()
+        self._wrap_level()
         if self.manager is not None:
             self._ready_manager()
         bad = []
@@ -832,6 +841,12 @@ class IndxApi:
                 self._error_state(ch)
         except Exception:
             logging.exception("INDX extension API: after a command error")
+        # a tool change that died in its motion [EL-TC-176]: a variable
+        # write only
+        try:
+            self._change_cut()
+        except Exception:
+            logging.exception("INDX: tool change state after a command error")
         # a long action a screen shows as running ended on this error
         # (screen.last_result) [EL-API-012]: bookkeeping only
         try:
@@ -847,6 +862,34 @@ class IndxApi:
                 self.latch_restore(stop=False)
             except Exception:
                 logging.exception("INDX extension API: latch sync restore after an error")
+
+    def _change_cut(self):
+        """A command error inside a tool change's motion that did not come
+        through INDX's stop path (a Klipper error, such as a latch move
+        Kalico refused): the saved marker (tc_busy) is still set and
+        change_busy too. The next change took that for a change that only
+        left its modes behind (_INDX_CHANGE_START) and went on from the
+        recorded head, which may stand in a dock with its tool still
+        recorded on it. change_busy goes to 0 here, so the next tool change,
+        park and G28 Z refuse until a person records the head
+        (_INDX_CHECK_SUSPECT, which puts the modes back through
+        _INDX_RAISE), as after a restart, and the status reports the change
+        cut off. Not for an error inside an event's hooks (nesting:
+        _deliver turns it into _INDX_RAISE, which needs change_busy as it
+        is to clear tc_busy) nor on the stop path (in_stop). INDX's own
+        stops clear change_busy before they raise (_INDX_RAISE); a change
+        past its motion (the heat wait) has cleared tc_busy. Writes one
+        macro variable in place: no G-code, nothing raised [EL-TC-176]"""
+        if self.nesting > 0 or self.in_stop:
+            return
+        tcv = self._mvars("_TOOLCHANGE_VARS")
+        if tcv is None or not int(_num(tcv.get("change_busy", 0)) or 0):
+            return
+        svv = self._vars("save_variables", self._now())
+        if not int(_num(svv.get("tc_busy", 0)) or 0):
+            return
+        tcv["change_busy"] = 0
+        logging.info("INDX: a command error ended a tool change in its motion: recorded as cut off (tc_busy kept, change_busy 0)")
 
     def _error_state(self, ch):
         """The one tool_state after a change a command error ended: built
@@ -1722,12 +1765,26 @@ class IndxApi:
 
     def cmd_INDX_PARK_LOG(self, gcmd):
         # One "park" event per park check in the INDX log (with [indx_clog]),
-        # data for the park check's limits. One line append, no wait
+        # data for the park check's limits. One line append, no wait.
+        # A park without a verdict (no reading: no G, race mode: RACE=) is
+        # logged without one: no change_g, limit_g, stopper, ok or own_n.
+        # STOPPED=hang or probe: the check after the park stopped it, an
+        # event of its own (park_stop) next to the park's [EL-TC-172]
         clog = self.printer.lookup_object("indx_clog", None)
         if clog is None or not hasattr(clog, "log_event"):
             return
         t = gcmd.get_int("TOOL", -1)
-        g = gcmd.get_float("G", 0.0)
+        stopped = gcmd.get("STOPPED", None)
+        if stopped:
+            try:
+                clog.log_event("park_stop", "T%d park stopped: %s" % (
+                    t, "the latch clamped a tool after it" if stopped == "probe" else "the tool may hang on the head"),
+                    level="error", force=True, tool=t, why=stopped)
+            except Exception:
+                logging.exception("INDX park log")
+            return
+        g = gcmd.get_float("G", None)
+        judged = g is not None or gcmd.get("OK", None) is not None
         ok = gcmd.get_int("OK", 1)
         # the load cell stick indicator [EL-TC-073]: the empty head after the
         # park (empty_g, against the calibration zero) and its shift from the
@@ -1747,7 +1804,27 @@ class IndxApi:
             v = gcmd.get_float(key, -99999.0)
             if v > -99999.0:
                 more[name] = round(v) if name == "med_g" else int(v)
+        # the time on the head (head_s), the latch stop late for the fixed
+        # band or not (late), its mark, and that the park homed twice, opened
+        # from a hard lock or ran in race mode (or without its check, race 0)
+        for key, name in (("HEAD_S", "head_s"), ("LATE", "late"), ("MARK", "mark"), ("AGAIN", "again"), ("HARD", "hard"), ("RACE", "race")):
+            v = gcmd.get_float(key, -99999.0)
+            if v > -99999.0:
+                more[name] = int(round(v))
+        # sg: the latch homing's StallGuard lowest, highest and mean at speed,
+        # the reading at the stop, and its readings under speed, in the
+        # start-up window and alone under the stop level (None: not known)
+        sg = gcmd.get("SG", None)
+        if sg:
+            more["sg"] = [self._sg_num(x) for x in sg.split(",")[:7]]
         more.update(self._latch_driver())
+        if not judged:
+            try:
+                clog.log_event("park", "T%d park, not checked" % t, level="info", force=True, tool=t, **more)
+            except Exception:
+                logging.exception("INDX park log")
+            return
+        g = 0.0 if g is None else g
         try:
             clog.log_event("park", "T%d park %s" % (t, "ok" if ok else "may still be on the head"),
                            level="info" if ok else "error", force=True, tool=t, change_g=round(g, 1),
@@ -1755,6 +1832,13 @@ class IndxApi:
                            ok=ok, own_n=gcmd.get_int("N", 0), **more)
         except Exception:
             logging.exception("INDX park log")
+
+    @staticmethod
+    def _sg_num(x):
+        try:
+            return round(float(x), 1)
+        except ValueError:
+            return None
 
     def _latch_driver(self):
         # [EL-TC-150] the park record's latch driver: its temperature as the
@@ -2418,6 +2502,31 @@ class IndxApi:
         desc = (getattr(self.gcode, "gcode_help", {}) or {}).get("PAUSE") or "Pauses the current print"
         self.gcode.register_command("PAUSE", self.cmd_PAUSE, desc=desc)
 
+    # ---- the gantry level: never into a camera on the bed ----------------------
+
+    def _wrap_level(self):
+        """As _wrap_pause: at klippy:ready each command is Klipper's own or
+        the printer's macro over it. [EL-CAL-025]"""
+        for cmd in ("QUAD_GANTRY_LEVEL", "Z_TILT_ADJUST"):
+            prev = self.gcode.register_command(cmd, None)
+            if prev is None:
+                continue
+            self.level_prev[cmd] = prev
+            desc = (getattr(self.gcode, "gcode_help", {}) or {}).get(cmd) or "Level the gantry"
+            self.gcode.register_command(cmd, lambda gcmd, c=cmd: self._level(gcmd, c), desc=desc)
+
+    def _level(self, gcmd, cmd):
+        if (_num(self._vars("save_variables", None).get("cam_on_bed")) == 1
+                and self.printer.lookup_object("gcode_macro _INDX_CAM_BED_CHECK", None) is not None):
+            sec = "quad_gantry_level"
+            if cmd != "QUAD_GANTRY_LEVEL":
+                sec = "z_tilt_ng" if self.printer.lookup_object("z_tilt_ng", None) is not None else "z_tilt"
+            z = gcmd.get_float("HORIZONTAL_MOVE_Z", None)
+            # its error ends this command before anything moves
+            self.gcode.run_script_from_command('_INDX_CAM_BED_CHECK WHAT="%s" LEVEL=%s SPOT=0%s'
+                                               % (cmd, sec, "" if z is None else " TRAVEL=%.3f" % z))
+        self.level_prev[cmd](gcmd)
+
     # ---- RELOAD_GCODE_MACROS: never during a print ----------------------------
 
     def _wrap_reload(self):
@@ -2431,7 +2540,11 @@ class IndxApi:
         so a script or the console sees the reload did not happen. During a
         print it is a message only: an error raised from the print file
         itself would end the print, and a refusal must never do that.
-        [EL-API-006]"""
+        [EL-API-006]
+        A reload that held Klipper for RELOAD_SAY_S or more can leave the MCU
+        clock estimates off for minutes (indx_clog.py, HOLD_STALL_S), and a
+        move then ends in "Timer too close": said once it is done. Paused it
+        is said before, with the wait: a restart would end the print."""
         prev = self.gcode.register_command("RELOAD_GCODE_MACROS", None)
         if prev is None:
             return
@@ -2480,7 +2593,7 @@ class IndxApi:
             if not force:
                 gcmd.respond_raw("!! INDX: RELOAD_GCODE_MACROS refused during a print (paused). Every heater target is 0: RELOAD_GCODE_MACROS FORCE=1 reloads now; Klipper stalls about 20 s on a small host (Raspberry Pi 3B). Reheat the bed (M190) before RESUME.")
                 return
-            gcmd.respond_raw("!! INDX: RELOAD_GCODE_MACROS FORCE=1 while paused, every heater target 0: Klipper stalls about 20 s on a small host (Raspberry Pi 3B) while the macros compile. Reheat the bed (M190) before RESUME; the RESUME reheats the nozzle.")
+            gcmd.respond_raw("!! INDX: RELOAD_GCODE_MACROS FORCE=1 while paused, every heater target 0: Klipper stalls about 20 s on a small host (Raspberry Pi 3B) while the macros compile. A move right after it can end in 'Timer too close': wait 5 minutes before anything moves (FIRMWARE_RESTART is at once, but ends the print). Reheat the bed (M190) before RESUME; the RESUME reheats the nozzle.")
             self.reload_prev(gcmd)
             self._trim_config()
             self.tools_macro = self.printer.lookup_object("gcode_macro _INDX_TOOLS", None)
@@ -2494,6 +2607,10 @@ class IndxApi:
             raise gcmd.error("INDX: RELOAD_GCODE_MACROS refused with %s heating. It holds Klipper for about 20 s on a small host (Raspberry Pi 3B), the heaters switch off meanwhile and Klipper may stop on a heater error. Turn the heaters off first, or RELOAD_GCODE_MACROS FORCE=1."
                              % ", ".join(hot))
         self.reload_prev(gcmd)
+        took = self._now() - now
+        if took >= RELOAD_SAY_S:
+            gcmd.respond_raw("!! INDX: RELOAD_GCODE_MACROS held Klipper up %.0f s. A move right after it can end in 'Timer too close': run FIRMWARE_RESTART before anything moves."
+                             % took)
         # a reload that built the config status again gets it trimmed again
         self._trim_config()
         self.tools_macro = self.printer.lookup_object("gcode_macro _INDX_TOOLS", None)

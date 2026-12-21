@@ -28,21 +28,29 @@ At every park the latch is homed against its opening stop, in the dock, right af
 |---|---|---|
 | `latch_home_expect_mm` | 0.65 mm | Where the stop should be, into the search. It is normally found within about a millimetre of it. |
 | `latch_home_band_mm` | 1.35 mm | A stop further than this from the expected point is not trusted. |
-| `latch_home_learn_max_mm` | 2.0 mm | The furthest past the usual a dock's own normal may sit. |
+| `latch_normal_mm` | 1.0 mm | A stop up to this far into the search is normal. |
+| `latch_late_mm` | 1.2 mm | A stop from this far into the search is late. Between the two it is neither. |
+| `latch_late_keep` | 8 | How many of a dock's last parks are kept as late or not. |
+| `latch_late_warn_n` | 5 | The number of late parks among them that gives the warning. |
+| `latch_late_head_docks`, `latch_late_head_n` | 3, 3 | The warning names the head when this many docks have at least this many late parks each. |
+| `latch_mark_from_mm`, `latch_mark_to_mm` | 1.8 mm, 2.7 mm | A stop in this range is marked in the park's record. |
 
-The first two are in `_INDX_CONSTANTS` (`indx-tc-macros.cfg`) and are not meant to be tuned per machine.
+These are in `_INDX_CONSTANTS` (`indx-tc-macros.cfg`) and are not meant to be tuned per machine.
 
 A stop that is not trusted (a slipped or broken gear tooth, a false stall, a latch past the release whose gear is out of mesh) gives `Latch homing found a stop <mm> mm into its search ... Not trusted: the latch position is unknown`, and the next pickup homes the latch again in the dock. If that one is off too, the pickup stops in the dock with the tool still in it and the head empty: check the latch and the activation gear, then `INDX_CAL_LATCH` or try again.
 
-A park's homing in the dock that finds no stop, with the latch homing calibrated, backs off by the open position's distance (2.06 mm, the move every homing that finds its stop makes) and homes once more, the same search at the same current, before the hanging tool check decides. Only such parks do it; a park whose homing finds its stop is as before. When the second homing finds the stop where the back-off left it, the latch is open and homed, and the head is probed for a tool after the exit, as after an unlock that ran short: nothing is learned from it. The second homing can also find the stop further in than that: the unlock moved the latch little or not at all, and the first search ended before the stop. When both searches together, less the back-off, fit within the latch travel (and 0.5 mm), the two have made the unlock up: the latch is open and homed, and the head is probed the same way after the exit. No stop twice, a second stop before its place or beyond the latch travel, or no load cell reading to probe with: the stop as before. Every homing in the dock with no stop says the StallGuard band it ran in, on the console and in the support log (`latch_nostop`), and a second homing that finds a stop logs where (`latch_again`). <!-- EL-TC-143 EL-TC-148 -->
+A park's homing in the dock that finds no stop, with the latch homing calibrated, backs off by the open position's distance (2.06 mm, the move every homing that finds its stop makes) and homes once more, the same search at the same current, before the hanging tool check decides. Only such parks do it; a park whose homing finds its stop is as before. When the second homing finds the stop where the back-off left it, the latch is open and homed, and the head is probed for a tool after the exit, as after an unlock that ran short. The second homing can also find the stop further in than that: the unlock moved the latch little or not at all, and the first search ended before the stop. When both searches together, less the back-off, fit within the latch travel (and 0.5 mm), the two have made the unlock up: the latch is open and homed, and the head is probed the same way after the exit. No stop twice, a second stop before its place or beyond the latch travel, or no load cell reading to probe with: the stop as before. Its text says what the load cell saw at this park: either that it saw the clamp let go of the tool (which does not tell whether the tool left the head, as a tool hanging unclamped reads like an empty head), or that it could not tell whether the tool was released. It then lists the possible causes: the activation gear in the head engaged late, the latch motor lost steps, or the park missed its dock. Every homing in the dock with no stop says the StallGuard band it ran in, on the console and in the support log (`latch_nostop`), and a second homing that finds a stop logs where (`latch_again`). <!-- EL-TC-143 EL-TC-148 -->
 
-### A Dock's Own Normal
+### A Late Latch Stop
 
-Some docks always stop a little later after a park, as the unlock there runs short by about the same amount each time (a mechanical tolerance of the dock or its tool). INDX learns each dock's normal from its own good parks (the park check saw the tool leave the head, and the stop was inside its window or the check that follows found the head empty):
+The stop the latch homing runs against is one point in the head, the same for every dock, so one band fits every dock and a dock no longer learns a normal of its own. Where the stop comes varies with the tooth of the motor gear that the activation gear lands on, and one tooth is about 0.8 mm of motor travel. A stop up to 1.0 mm into the search is normal. A stop from 1.2 mm on is late, as when the activation gear in the head meshes a tooth or more late. Between the two it is neither. No stop on the first try counts as late too, whatever the second try found.
 
-- From 10 such parks, the normal is the median of the last 20 and 5.2 times their spread (at its upper 95 % bound), at least 0.5 mm and at most `latch_home_band_mm`. A park at that dock is then judged against it. The usual edge (2.0 mm) is never made stricter, and the lower edge stays.
-- A dock whose normal sits more than `latch_home_learn_max_mm` past the usual keeps the usual check. A dock whose normal is far from the others is said once in the console and shown in `INDX_STATUS`, as information.
-- Nothing is moved or read for it; the record (`t<n>_latch_stop`) is saved after the tool change. It starts over when another tool goes in the dock, the dock is measured again or `INDX_CAL_LATCH` runs.
+- Each dock keeps its last 8 parks as late or not (`t<n>_latch_late`). It counts the parks the band fits: the latch homing calibrated, the full open, not race mode, not an open from a measured lock (a hard lock). Other parks are not counted, nor is a park that the load cell check stopped. The record starts over when another tool goes in the dock, the dock is measured again or `INDX_CAL_LATCH` runs.
+- At 5 late parks of the last 8 (the warning can come from the fifth park a dock has recorded, 5 late of 5), the console says so once until Klipper restarts, and `INDX_STATUS` shows a warning. It is a warning and never a stop. It names that dock's magnet and its tool, because the stop is the same for every dock: late at one dock points at that dock. When three or more docks each have 3 or more late parks by then, it names the head instead and says to look at its activation gear.
+- Nothing is moved or read for it; the record is saved after the tool change.
+- A stop past 2.0 mm into the search (the band above: `latch_home_expect_mm` plus `latch_home_band_mm`) runs the check after the park, which closes the latch with the load cell watching and takes about two seconds. It runs at every such park, whichever the dock, except a park from a hard lock or one run with its check off; without a load cell reading, or with the stop beyond the latch travel, the park stops instead. See [A Tool Left Hanging on the Head](troubleshooting.md#a-tool-left-hanging-on-the-head).
+- A stop from 1.8 to 2.7 mm is marked in the park's record (`mark`): it looks as if the first moves of the park turned nothing. In the console it is said only in the red line about an unlock that ran short, so from just over 2.0 mm. It is a mark and not a diagnosis, and not harmless: a park that missed its dock can stop there too.
+- `t<n>_latch_stop` values from older INDX versions are no longer read and do no harm.
 
 ## The Latch at Rest (Full Install)
 
@@ -103,6 +111,8 @@ With the full install the latch closes in the dock only until the clamp has clea
 
 The hold decides nothing on its own: it goes into the seat check below, and the console gives it with its share of the tool's spring force. Only a pickup with no load cell reading after the peel stops there, out of the dock with the heater off and the latch in mesh, not locked. <!-- EL-TC-141 EL-TC-142 EL-TC-166 -->
 
+A clamp that has not started by the lock limit means the tool is not in its dock or not engaged. The pickup stops there, in the dock, with the latch closed and the head recorded empty. In a print that pauses the print with the heater off, also in the print start's prime, and nothing moves until you press RESUME. Then the head goes straight out in Y first and the tool change runs again. Outside a print and inside G28 it stops as an error.
+
 ### What the Seat Check Requires
 
 The check weighs the tool against an empty-head reading taken seconds before the pickup, so load cell drift does not matter. It takes the larger of the seat after the lock and (full install) the hold after the peel, in the direction a seated tool pulls the load cell, and that must reach `seat_floor_g`. The seat after the lock must also read at least 150 g (`seat_lock_min_g`, fixed), so a hold alone never passes a tool the lock left reading like an empty head. <!-- EL-TC-169 --> One fixed floor for every tool: no level of the tool's own, no history, nothing for the temperature. Good pickups on the beta printers (8,420 of them on 41 printers) read 717 g at the least; an empty head reads under about 150 g. A warm tool seats up to a third harder than a cold one, which a floor this far under every seat does not notice. <!-- EL-TC-166 -->
@@ -136,10 +146,32 @@ The print start and `CAL_Z_LOADED` unfreeze frozen tools themselves, so the firs
 
 ## A Dirty Reference Tool with a Cold Blob
 
-When the clean's first (cold) tap touches more than `residue_mm` (0.6 mm) above the bed on a reference tool INDX knows is dirty from its own heating (flagged dirty, or right after an unfreeze), the clean does not stop: `PRIME_CLEAN: T<n> is dirty from INDX's own heating and its cold coast tap touched <mm> mm above the bed: heating it ...`. It heats 2 mm over the bed, taps the same spot again hot at 100 g, and runs the prime and wipe from there.
+When the clean's first (cold) tap touches more than `residue_mm` (0.6 mm) above the bed on a reference tool INDX knows is dirty from its own heating (flagged dirty, or right after an unfreeze), the clean does not stop: `PRIME_CLEAN: T<n> is dirty from INDX's own heating and its cold coast tap touched <mm> mm above the bed: heating it ...`. It heats 2 mm over the bed (or 1 mm over that tap, when that is higher), taps the same spot again hot at 100 g, and runs the prime and wipe from there.
 
-- A molten blob gives way under that tap. One that still reads `residue_mm` high when hot is something hard on the tip or on the bed, and the clean stops, as it does when the check tap after the wipe still reads `residue_mm` over the hot contact.
-- A tool with no clean flag on record (not known to be dirty from INDX's own heating) still stops on a cold blob.
+- A molten blob gives way under that tap. When the hot tap comes down but still reads `residue_mm` high, something hard is on the tip and the clean stops, as it does when the check tap after the wipe still reads `residue_mm` over the hot contact.
+- A tool not known to be dirty from INDX's own heating is never cleaned on from a blob: it stops and you clean the nozzle (see the next section).
+
+### A Spot That Reads High Hot and Cold
+
+A first tap over `residue_mm` can be plastic on the nozzle, the bed, something on it, or something hard on the nozzle. INDX has two ways to tell: tap the same spot again hot, and tap the next unused purge lane slot. A hot tap no more than 0.2 mm (`give_way_mm` in `_PRIME_SETTINGS`) below the cold one did not give way, so it is not soft plastic.
+
+- **A tool known to be dirty** (G28's clean, above) is heated first. If the spot does not give way, the next slot is tapped hot.
+- **Any other cold tool** (the print start's primes, `PRIME_CLEAN` with `LANE=1`) is not heated first: the next slot is tapped cold. When that is high too, or there is no slot to compare with, the tool is heated once and tapped again there. If that tap gives way it is plastic: `T<n> has plastic stuck to its nozzle`, and it stops, also when the hot tap reads normal.
+- **A nozzle that starts hot** has no cold tap to compare with: the next slot is tapped hot, and nothing is heated.
+
+| The next slot | What it means | What INDX does |
+|---|---|---|
+| Less than 0.15 mm high (`occupied_mm`) | There is a lump on the bed at the first spot | Says where and how high, and primes the tool in this slot |
+| 0.15 to 0.6 mm high | Maybe an old purge line | Moves on once more. With no move or slot left it stops: the bed sits high, or something is on the nozzle |
+| More than 0.6 mm high (`residue_mm`), clearly lower than the first, on a nozzle that started hot | The bed or the nozzle | Stops: `T<n>'s taps read ...: the bed sits high there, or something is on the nozzle ...` |
+| More than 0.6 mm high in any other case | The bed sits high in the purge lane | Stops: `The bed sits high in the purge lane: T<n> touched it <mm> mm high at X... Y... and ...` |
+| None left to tap | The bed or the nozzle | Stops: `T<n>'s tap reads <mm> mm high at X... Y..., and it did not give way with the nozzle hot ...` (the last part only when it was tapped hot and cold) |
+
+When the bed sits high, level it (with `Z_TILT_ADJUST` or `QUAD_GANTRY_LEVEL` if your printer has one). If only that edge is off, keep the purge lane away from it: `prime_margin_enabled` and `prime_margin`, `prime_bed_size` or `prime_area` (see [Purge Lane Settings](print-start.md#purge-lane-settings)). If the bed is level, look at the nozzle for something hard.
+
+`PRIME_CLEAN` without `LANE=1` and `INDX_PRIME_TEST` have no other slot to tap, so they end in the last row.
+
+In a print start these stops are a hold: the head goes up and the tool waits warm. RESUME starts the prime over from that tool in the next slot of the lane. A bed that sits high is still high there, so cancel the print and fix the bed first.
 
 ## Warm, Clean Reference Tool
 
@@ -151,7 +183,7 @@ Ooze or a blob on the reference tool's nozzle (after a load, for example) touche
 
 The clean before the Z home runs when an INDX routine asks for it (on by default): the print start on its last Z home before the mesh (the `G28 Z` after the levelling when one runs, otherwise its `G28`), `INDX_REF_CLEAN`, the hot clean, the loaded Z offsets (`CAL_Z_LOADED`) and the trigger offset (`INDX_CAL_TRIGGER`). It also follows an unfreeze in G28 (see [G28 with a Frozen Reference Tool](troubleshooting.md#g28-with-a-frozen-reference-tool)): the unfrozen tool is hot and has fresh plastic on its tip. The clean says so: `INDX > G28: T<n>, the reference tool, has <material> in it: ...`. It takes Z from the scanner without touching (or Z still homed from before), runs `PRIME_CLEAN` in the tool's own purge lane slot at its print temperature, turns the heater off, retracts the tool and cools the nozzle to 70 °C with the part fan (with the soft wipe on the way), then runs the normal load cell Z home. The print start's prime refills the retraction.
 
-- A prime that stops (residue on the nozzle, no extrusion) stops the G28 and nothing probes.
+- A prime that stops (residue on the nozzle, a bed that sits high in the purge lane, no extrusion) stops the G28 and nothing probes.
 - Without a scanner and with Z not homed, Z is homed first with the tool as it is, then it is cleaned and Z homes again. With the purge lane off the tool probes as it is (one console line says so).
 - On a gantry not levelled since the motors were last off, the bed in the purge lane can sit higher than Z0 says: the clean then never runs below the surface its taps found, and a hot tap lowers the coast and wipe by at most 0.10 mm.
 - Loads of the reference tool purge in its purge lane slot too, not at a purge station. Tool change purges during a print do not change.
@@ -233,8 +265,10 @@ Tune a filament further with the slicer's deretract.
 
 - The sum is never silently less than the net: only a negative adjustment can take it below. A sum below 0 is retracted at the spot after the wipe, just before the hand back (through the latch guard; skipped with a console line if the guard refuses).
 - Without a spot, the same sum is pushed on the way back, and on the station's RESUME after it held the print.
+- A change that a failed pickup held is redone on RESUME and pushes the same sum on its way back from the docks over the bed side, as a change without a spot does, not at the infill spot. When the redo finds the tool on the head already (picked up by hand during the hold, or left there by it), there is no new purge, and the tool gets the plain difference. Such a tool gets nothing when its filament moved since the pickup, when you recorded or locked it by hand, when its lock was not sensed (INDX Macros, race mode) or did not reach its force, when it is not confirmed on the head, or when the head was jogged out over the bed: how much to push, or where, is then not known, and the print can start a little short of filament there. No redo pushes anything once the print has gone on past the held change. The redo runs only while the print is paused and only where the print was held; with the head jogged down over the bed it first goes up to the height the change started from.
 - A station that left less than the slicer deretracts: the difference is retracted there and nothing is added.
 - INDX's own retraction (a tool's first pickup in the print after the print start prime) gets the plain difference.
+- A park outside a running print (a held print, a pause, or no print) takes what the tool extruded by hand since `t<n>_retracted` was recorded off that value, once: a park that stops before the dock and runs again does not take the same filament twice.
 - Either way `t<n>_retracted` is set to 0 after the spot: the nozzle counts as the slicer expects it.
 - The macros read the values at each change, so a new value applies at the next tool change, no reload.
 

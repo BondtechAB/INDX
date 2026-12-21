@@ -340,13 +340,15 @@ The old names still work. The table of old and new names is in [Renamed Commands
 
 ### Nozzle Camera (Add-On)
 
-The route goes up, out to Y5, along X and straight in; Z never goes below the bed + 0.2 mm, and a camera inside the dock row must be at least 36 mm from every dock in X. The reference is always taken with the reference tool. The first time, `INDX_XY_LOCATE WHAT=cam` finds the camera:
+The route goes up, out to Y5, along X and straight in; Z never goes below the bed + 0.2 mm, and a camera inside the dock row must be at least 36 mm from every dock in X. The reference is always taken with the reference tool. Homing and levelling come first, with the camera off the bed: a gantry level and a Z home cross the bed lower than most cameras are tall. INDX asks for the camera once that is done. <!-- EL-CAL-025 --> The first time, `INDX_XY_LOCATE WHAT=cam` finds the camera:
 
-1. It raises Z, and lets you raise it further if your camera stands higher than the nozzle.
+1. It homes, levels the gantry and asks you to put the camera on the bed. Then it raises Z, and lets you raise it further if your camera stands higher than the nozzle.
 2. It turns X and Y off while you hold the nozzle over the camera.
 3. It brings the tool back over the camera at the height you held it at. INDX never lowers it there by itself: you bring the nozzle into focus with the dialog's Z buttons. <!-- EL-SET-055 -->
 
-Stand the camera well away from the Z homing spot, and take it off the bed when you are done: INDX notes it as on the bed from the camera step until `INDX_CAM_OFF_BED`, and a Z home or Z tap that would come down within 40 mm of it stops first ([Camera On The Bed?](docs/troubleshooting.md#camera-on-the-bed)). <!-- EL-CAL-023 --> The interface finds the nozzle center itself and computes the offset; from the console use `INDX_CAM_GOTO TOOL=n`, `INDX_CAM_NUDGE`, `INDX_CAM_SET_REF` and `INDX_CAM_SAVE_TOOL`.
+Stand the camera well away from the Z homing spot, and take it off the bed when you are done: INDX notes it as on the bed from the camera step until `INDX_CAM_OFF_BED`, and a Z home that would come down within 40 mm of it, a clean, prime, load or Z tap anywhere on the bed, or a gantry level or Z home lower than the camera is tall, stops first ([Camera On The Bed?](docs/troubleshooting.md#camera-on-the-bed)). <!-- EL-CAL-023 --> The interface finds the nozzle center itself and computes the offset; from the console use `INDX_CAM_START`, `INDX_CAM_ON_BED`, `INDX_CAM_GOTO TOOL=n`, `INDX_CAM_NUDGE`, `INDX_CAM_SET_REF` and `INDX_CAM_SAVE_TOOL`. The easiest way is the interface: its Camera tab leads through all of it [step by step](docs/web-page.md#camera-xy-step-by-step). <!-- EL-UI-051 -->
+
+**Was the camera moved?** Press "Camera moved" on the Camera tab. It finds T0's new spot, and the tool offsets stay. Another camera may be taller than the old one, so find it by hand: `INDX_XY_LOCATE WHAT=cam`. From the console, for the same camera: `INDX_CAM_GOTO TOOL=0 HIGH=1` (your reference tool) stops above the old spot, `INDX_CAM_SHIFT DX= DY=` goes sideways, `INDX_CAM_Z DZ=` lowers the tool step by step, and `INDX_CAM_SET_REF MOVED=1` saves the new spot once the nozzle is sharp and in the middle of the image. <!-- EL-CAL-028 -->
 
 ### Nozzle Temperature
 
@@ -372,7 +374,7 @@ INDX restores its saved state 5 s after a restart (`INIT_STATE`): the latch stat
 
 ### Latch Homing (Full Install)
 
-At every park the latch is homed against its opening stop, in the dock, right after it has opened and before the head leaves, so the next pickup knows where it starts. The settings and a dock's own normal: [Latch Homing (Full Install)](docs/tool-change-checks.md#latch-homing-full-install). A park that leaves a tool hanging on the head: [A Tool Left Hanging on the Head](docs/troubleshooting.md#a-tool-left-hanging-on-the-head).
+At every park the latch is homed against its opening stop, in the dock, right after it has opened and before the head leaves, so the next pickup knows where it starts. The settings, and what a late stop means: [Latch Homing (Full Install)](docs/tool-change-checks.md#latch-homing-full-install). A park that leaves a tool hanging on the head: [A Tool Left Hanging on the Head](docs/troubleshooting.md#a-tool-left-hanging-on-the-head).
 
 ### The Latch at Rest (Full Install)
 
@@ -531,7 +533,7 @@ The Print tab has the full line.
 
 ### When the Print Start Holds
 
-If a tool fails its prime or Z check (dirty tip, not extruding, something on the bed, a pickup that did not seat), the print start holds: the head goes up, and the console says why and what to do.
+If a tool fails its prime or Z check (dirty tip, not extruding, something on the bed, a pickup that did not seat), the print start holds: the head goes up (it stays in the dock when the pickup found no tool there), and the console says why and what to do.
 
 - `RESUME` restarts the prime from that tool in a free slot. It needs `_INDX_RESUME_HOOK` (wired for Mainsail and Fluidd, see [Upgrading from INDX main](docs/upgrading.md#upgrading-from-indx-main)); `INDX_RESUME` works whatever RESUME does.
 - If the problem comes back, or the redo stops on an error (a probe error, for example), the print stays held at that tool, and the next `RESUME` redoes it.

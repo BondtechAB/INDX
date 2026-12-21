@@ -63,6 +63,8 @@ from ..common import RequestType
 # Linked only by install.sh --macros-only (INDX Macros: M104/M109 as
 # macros); the full install removes its link [EL-UI-008]
 MACROS_ONLY_CFG = "indx_macros_only.cfg"
+# Moonraker's words for Klipper (KlippyState in its common.py)
+KLIPPY_STATES = ("disconnected", "startup", "ready", "error", "shutdown")
 STATES = ("idle", "checking", "building", "flashing", "restarting", "done", "failed")
 
 # A build from a Klipper tree with changed files ("-dirty") carries the build
@@ -100,6 +102,7 @@ class Indx:
         # per Klipper start (None: not read since the last start)
         self.mcu_cfg = None
         self.mcu_gen = 0
+        self.state_failed = False
         for ev in ("server:klippy_ready", "server:klippy_shutdown", "server:klippy_disconnect"):
             self.server.register_event_handler(ev, self._mcu_forget)
         for path, rt, fn in (("/server/indx/flash/check", RequestType.GET, self._h_check),
@@ -231,20 +234,37 @@ class Indx:
         except Exception:
             return {}
 
+    def _klippy_state(self):
+        """Klipper's state as Moonraker has it, one of KLIPPY_STATES, or ""
+        when it cannot be told: never "ready" or "error" by mistake. The state
+        is klippy_connection's, an enum whose str() is the lower-case name, or
+        the plain word in an older Moonraker."""
+        try:
+            state = str(self.server.lookup_component("klippy_connection").state).lower()
+            if state in KLIPPY_STATES:
+                return state
+            raise ValueError("unknown state %s" % state)
+        except Exception:
+            # said once: the page asks again and again
+            if not self.state_failed:
+                logging.exception("indx: Klipper's state cannot be read from Moonraker")
+            self.state_failed = True
+            return ""
+
+    def _klippy_ready(self):
+        return self._klippy_state() == "ready"
+
     async def _busy(self):
         # Why Klipper may not be restarted or stopped now, or "" when it is
         # verifiably idle: no print, nothing moving (a console CHANGE_TOOL or
         # a calibration keeps print_stats at standby), no INDX homing. A
         # failed query or a missing state counts as busy.
-        try:
-            # Klippy halted on a config error never started, so nothing moves
-            # (after an update that brought a new file, the restart is what
-            # fixes it). A shutdown is not: its state is read first.
-            ks = str(self.server.get_klippy_state()).lower().split(".")[-1]
-            if ks == "error":
-                return ""
-        except Exception:
-            pass
+        # Klippy halted on a config error never started, so nothing moves
+        # (after an update that brought a new file, the restart is what
+        # fixes it). Klipper says "error" only then: a stop after its start is
+        # a shutdown, and for that one its state is read first.
+        if self._klippy_state() == "error":
+            return ""
         kapis = self.server.lookup_component("klippy_apis")
         try:
             res = await kapis.query_objects({"print_stats": ["state"], "idle_timeout": ["state"],
@@ -281,14 +301,12 @@ class Indx:
         # and never while the printer moves.
         if self.mcu_cfg is not None:
             return self.mcu_cfg + ("",)
-        # Klipper not ready (stopped, starting, halted on an error such as a
-        # firmware mismatch): nothing moves, and the query answers or fails
-        # at once, as before
-        try:
-            ready = str(self.server.get_klippy_state()).lower().split(".")[-1] == "ready"
-        except Exception:
-            ready = True
-        busy = await self._busy() if ready else ""
+        # Klipper stopped, shut down or halted on an error such as a firmware
+        # mismatch: nothing moves, and the query answers or fails at once.
+        # "startup" is not one of them: Moonraker says it too while it connects
+        # to a Klipper that prints, after a restart of Moonraker alone.
+        still = self._klippy_state() in ("disconnected", "error", "shutdown")
+        busy = "" if still else await self._busy()
         if busy:
             return None, None, "not available now: %s" % busy
         gen = self.mcu_gen

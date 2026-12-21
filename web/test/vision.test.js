@@ -203,5 +203,41 @@ test('driftOffsets: a linear creep of the machine drops out', function () {
   assert(Math.abs((meas[2].y - refs[0].y) - 0) > 0.1, 'the creep is there without the interpolation');
 });
 
+// The camera steps look for a tip over the whole image, at any height and
+// anywhere in the frame [EL-UI-051]
+test('findNozzle finds a tip near each edge of the whole image', function () {
+  var w = 320, h = 240, r = 9;
+  [[16, 120], [304, 120], [160, 16], [160, 224], [17, 18], [303, 222]].forEach(function (c) {
+    var f = V.findNozzle(disc(w, h, c[0], c[1], r, { noise: 12 }), w, h, { x: 0, y: 0, w: w, h: h }, {});
+    assert(f.ok, c + ': ' + f.reason);
+    near(f.x, c[0], 0.5, 'x at ' + c); near(f.y, c[1], 0.5, 'y at ' + c);
+  });
+});
+test('findNozzle finds an unfocused tip to 1 px, and a plain noisy image has no spot that stays', function () {
+  var w = 320, h = 240;
+  [4, 8, 12].forEach(function (b) {
+    var f = V.findNozzle(disc(w, h, 180.4, 101.7, 12, { blur: b, noise: 0 }), w, h, { x: 0, y: 0, w: w, h: h }, {});
+    assert(f.ok, 'blur ' + b + ': ' + f.reason);
+    near(f.x, 180.4, 1, 'x'); near(f.y, 101.7, 1, 'y');
+  });
+  for (var k = 0; k < 6; k++) {
+    var rs = [0, 1, 2].map(function () { return V.findNozzle(disc(w, h, -100, -100, 5, { noise: 12 }), w, h, { x: 0, y: 0, w: w, h: h }, {}); }).filter(function (r) { return r.ok; });
+    assert.strictEqual(V.agree(rs, h).length, 0, 'noise is no nozzle');
+  }
+});
+test('agree keeps the frames that show the same spot', function () {
+  var a = { x: 100, y: 80 }, b = { x: 101, y: 80.5 }, c = { x: 220, y: 30 };
+  assert.deepStrictEqual(V.agree([a, c, b], 240), [a, b]);
+  assert.deepStrictEqual(V.agree([a, c], 240), []);
+  assert.deepStrictEqual(V.agree([a], 240), []);
+});
+test('sameImage: every pixel the same, as a stream that stands still gives', function () {
+  var a = new Uint8Array([1, 2, 3]), b = new Uint8Array([1, 2, 3]), c = new Uint8Array([1, 2, 4]);
+  assert.strictEqual(V.sameImage(a, b), true);
+  assert.strictEqual(V.sameImage(a, c), false);
+  assert.strictEqual(V.sameImage(null, a), false);
+  assert.strictEqual(V.sameImage(a, new Uint8Array([1, 2])), false);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

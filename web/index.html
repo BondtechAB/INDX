@@ -414,6 +414,15 @@
   <section id="panel-camera" role="tabpanel" aria-labelledby="tab-camera" hidden>
     <h1 class="sr-only">Nozzle Camera</h1>
 
+    <!-- [EL-UI-051] the camera XY offsets step by step (js/camwiz.js decides the step, js/camera.js draws and runs it) -->
+    <section id="cam-wiz" class="cam-wiz" aria-labelledby="cw-h">
+      <h2 id="cw-h">Camera XY, Step by Step</h2>
+      <div id="cw-body"></div>
+      <p id="cw-say" class="cw-say" role="status" aria-live="polite"></p>
+    </section>
+
+    <details id="cam-single" class="cam-more cam-single">
+    <summary>Single Calibrations and by Hand</summary>
     <div class="cam-modes">
       <section class="mode mode-auto" aria-labelledby="auto-h">
         <h2 id="auto-h"><span class="mode-tag">Automatic</span> <span class="mode-what">The printer moves the head, finds and measures each nozzle. Nothing is saved until you press Save.</span></h2>
@@ -439,6 +448,7 @@
         </div>
       </section>
     </div>
+    </details>
     <!-- [EL-UI-042] the camera power: only switched with cam_power_device (macros _INDX_CAM_SWITCH, js/camera.js) -->
     <p class="hint cam-power-note">With cam_power_device set in indx.cfg, the camera is only on while in use: INDX switches it on when a tool goes to the camera for a view or a calibration, and off when the head leaves. A dark camera between uses is normal.</p>
     <p id="cam-status" class="cam-status" role="status" aria-live="polite">Pick a camera.</p>
@@ -465,7 +475,7 @@
       <div class="cam-controls">
         <section class="result-card" aria-labelledby="res-h">
           <h2 id="res-h">Result <span id="res-state" class="res-state">nothing measured yet</span></h2>
-          <div id="cam-answer" class="cam-answer" role="status" aria-live="polite">Start with Calibrate the camera (reference tool), then Calibrate all tools. Or by hand: Go to the camera, move with the arrows, Read the offset.</div>
+          <div id="cam-answer" class="cam-answer" role="status" aria-live="polite">Start step by step above: it says what to do and measures every tool. Single Calibrations and by Hand has each part on its own.</div>
           <div id="tool-result" class="result" hidden>
             <p id="tool-result-text"></p>
             <div class="table-wrap"><table id="all-table" class="all-table" hidden>
@@ -845,7 +855,7 @@
       <p class="hint set-group-note">Your tools and docks, and how INDX primes, moves and homes.</p>
     <section class="card" aria-labelledby="set-tools-h">
       <h2 id="set-tools-h">Tool Library</h2>
-      <p class="hint">Every dock and the tool in it, the tools in your library (out of a dock), and the archive. <button type="button" class="more-btn" id="more-set-tools" data-more-id="more-set-tools" data-more-title="Tool Library" aria-haspopup="dialog" aria-label="More information about Tool Library" data-more-text="Every dock and the tool in it, the tools in your library (out of a dock), and the archive. Everything the Tools tab edits for a tool in a dock is edited here too: the name, note, ooze stopper, nozzle, and, under More values in each row, the kind, dock position, offsets, spool, extra purge, refill adjustment, park retraction, material, temperature, color and abrasive. A tool in the library has its note only.&#10;&#10;Each tool keeps its own offsets, nozzle, note and lock force when it moves to the library, the archive and back. Offsets, dock positions and lock force are measured: their buttons start the same steps as Setup.&#10;&#10;Tick ooze stopper for a dock with a silicone ooze stopper: it stays with the dock, that dock gets no park cooling, and its park check learns the dock's own normal. Which tool is in a dock is picked on the Tools tab (Tool properties).">More information</button></p>
+      <p class="hint">Every dock and the tool in it, the tools in your library (out of a dock), and the archive. <button type="button" class="more-btn" id="more-set-tools" data-more-id="more-set-tools" data-more-title="Tool Library" aria-haspopup="dialog" aria-label="More information about Tool Library" data-more-text="Every dock and the tool in it, the tools in your library (out of a dock), and the archive. Everything the Tools tab edits for a tool in a dock is edited here too: the name, note, ooze stopper, nozzle, and, under More values in each row, the kind, dock position, offsets, spool, extra purge, refill adjustment, park retraction, material, temperature, color and abrasive. A tool in the library has its note only.&#10;&#10;Each tool keeps its own offsets, nozzle, note and lock force when it moves to the library, the archive and back. Offsets, dock positions and lock force are measured: their buttons start the same steps as Setup.&#10;&#10;Tick ooze stopper for a dock with a silicone ooze stopper: it stays with the dock, that dock gets no park cooling. Its park check uses the same limit as every other dock. Which tool is in a dock is picked on the Tools tab (Tool properties).">More information</button></p>
       <div class="table-wrap" id="set-tools"><table class="all-table">
         <thead><tr><th scope="col">Dock</th><th scope="col">Name</th><th scope="col">Nozzle</th><th scope="col">Type</th><th scope="col">Note</th><th scope="col">Offsets</th><th scope="col">Dock position</th><th scope="col">Lock data</th><th scope="col">Use</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody><tr><td colspan="10" class="hint">Waiting for the printer.</td></tr></tbody>
@@ -1143,6 +1153,7 @@
 <script src="js/scanner.js"></script>
 <script src="js/moreinfo.js"></script>
 <script src="js/savebar.js"></script>
+<script src="js/camwiz.js"></script>
 <script src="js/camera.js"></script>
 <script src="js/shapes.js"></script>
 <script src="js/viz.js"></script>

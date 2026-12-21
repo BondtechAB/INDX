@@ -80,12 +80,28 @@ Until it is fixed, resume a print INDX holds with `INDX_RESUME`.
 
 - INDX saves each G-code state your PAUSE macro saves by a fixed name (`SAVE_GCODE_STATE NAME=PAUSEPARK` and the like), at the hold and again where it resumes, so a RESTORE_GCODE_STATE of that name in your RESUME finds it.
 - A state name built from a template cannot be read. Your RESUME must then skip its RESTORE_GCODE_STATE when its PAUSE did not save it: keep a variable that your PAUSE sets and your RESUME clears.
-- On RESUME the hook either redoes the held step and resumes the print itself, or raises with the print still held. The rest of your RESUME then has nothing to do.
+- On RESUME the hook either redoes the held step and resumes the print itself, or raises with the print still held. INDX gives the print back its E position and M82 or M83 as they were at the hold, so filament you extrude by hand while it is held does not shift the print.
+- After the hook has resumed the print, the rest of your RESUME runs in the running print. Mainsail's and Fluidd's RESUME then extrude their unretract (`_CLIENT_EXTRUDE`, 1 mm unless `variable_unretract` says otherwise); INDX retracts the same length first where it resumes the print, so the two net nothing. `INDX_RESUME` runs only the hook. A RESUME of your own must not extrude or switch G90/G91 or M82/M83 once the hook has resumed the print. Put those steps in a macro of their own after the hook: it renders when it runs, so it sees whether the print is still paused (an ordinary pause, where your PAUSE retracted) or already resumed (an INDX hold, where nothing was retracted):
+
+```
+[gcode_macro RESUME]
+rename_existing: RESUME_BASE
+gcode:
+    _INDX_RESUME_HOOK
+    _MY_RESUME_REST
+
+[gcode_macro _MY_RESUME_REST]
+gcode:
+    {% if printer.pause_resume.is_paused %}
+        # ... your unretract and the rest of your RESUME
+        RESUME_BASE
+    {% endif %}
+```
 
 **Where a pause parks.** The usual PAUSE macros park with one diagonal move to a fixed point: a Voron PAUSE at the front center (`G1 X{max_x/2} Y{min_y+5}`), Mainsail's and Fluidd's at the back right or your `custom_park_x`/`custom_park_y`. On an INDX machine that point can lie in the dock zone, behind the dock clearance line where the docks and a purge station hang, and the RESUME comes back the same way and primes there.
 
 - **The check:** at every start and print start (`_INDX_PAUSE_CHECK`, also in `INDX_STATUS`) INDX renders your PAUSE and the macros it calls, and reads every absolute Y it moves to. A park in the dock zone, or less than 30 mm from it (`_INDX_PAUSE_PARK` `min_clear`), gets a warning with the fix.
-- **Until it is fixed,** INDX pauses with its own park instead: the base PAUSE, the G-code states your PAUSE saves, then `_INDX_PAUSE_PARK`. It does the same for any PAUSE while the head is behind the clearance line. Your macro's retract and park height then do not run; your RESUME still primes its usual amount, at INDX's park.
+- **Until it is fixed,** INDX pauses with its own park instead: the base PAUSE, the G-code states your PAUSE saves, then `_INDX_PAUSE_PARK`. It does the same for any PAUSE while the head is behind the clearance line. Your macro's retract and park height then do not run. Mainsail's and Fluidd's RESUME extrude their unretract at INDX's park, and INDX retracts the same length there first, so the nozzle is as it was at the pause. A RESUME of your own still primes its usual amount, at INDX's park.
 - **To switch the check off:** `_INDX_PAUSE_PARK` `guard: False` lets your PAUSE always run as it is.
 
 `_INDX_PAUSE_PARK` first goes straight out to the clearance line when the head is behind it, and saves the pause position again there, so RESUME comes back to the line and never cuts into the dock zone. It then lifts Z by 10 mm, moves in Y onto the bed side and along X to the park point: by default the middle in X at the bed edge away from the docks, 5 mm in (`park_x`, `park_y`, `z_hop`, or `X=` `Y=` `Z_HOP=` on the call). The return to the print is then a straight line on the bed side, and a RESUME that primes at the park primes there, away from the docks and stations.

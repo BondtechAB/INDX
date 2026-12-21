@@ -270,9 +270,10 @@
   // Gray pixels of a fresh frame. Waits, drops one frame, then reads one,
   // so the image is from after the last move.
   function grabGray(waitMs) {
-    return sleep(waitMs == null ? 600 : waitMs)
-      .then(grabBitmap)
-      .then(function () { return grabBitmap(); })
+    return sleep(waitMs == null ? 600 : waitMs).then(grabBitmap).then(grabPixels);
+  }
+  function grabPixels() {
+    return grabBitmap()
       .then(function (b) {
         var off = document.createElement('canvas');
         off.width = b.width; off.height = b.height;
@@ -284,6 +285,39 @@
         if (!live || !isMjpeg()) { src.bmp = b; src.w = b.width; src.h = b.height; }
         return { gray: V.toGray(data, b.width, b.height), w: b.width, h: b.height };
       });
+  }
+
+  // INDX cannot feel the camera: nothing goes down at it without images that
+  // arrive now. Without a snapshot address the stream's last frame is copied,
+  // and a stream that stands still looks just like a running one; so two
+  // frames must differ. That holds for a snapshot too [EL-UI-054]
+  var FRESH_MS = 2000;
+  function stillImage() { return new Error('The camera image stands still: it stayed exactly the same for 2 s. So the tool was not lowered. Check the camera and its stream, then try again.'); }
+  function noImage() { return new Error('No image came from the camera within 2 s, so the tool was not lowered. Check the camera, then try again.'); }
+  function within(ms, job, e) { return Promise.race([job, sleep(ms).then(function () { throw e(); })]); }
+  function freshImage() {
+    return within(FRESH_MS, grabPixels(), noImage).then(function (first) {
+      var t0 = Date.now();
+      // a slow camera gets the time its second image takes
+      function again() {
+        return within(2 * FRESH_MS, sleep(100).then(grabPixels), noImage).then(function (f) {
+          if (!V.sameImage(first.gray, f.gray)) return;
+          if (Date.now() - t0 > FRESH_MS) throw stillImage();
+          return again();
+        });
+      }
+      return again();
+    });
+  }
+  // a frame after a move, other than LAST, the one before the move
+  function grabNew(waitMs, last) {
+    var t0 = Date.now();
+    function again(f) {
+      if (!V.sameImage(last, f.gray)) return f;
+      if (Date.now() - t0 > waitMs + FRESH_MS) throw stillImage();
+      return sleep(100).then(grabPixels).then(again);
+    }
+    return grabGray(waitMs).then(again);
   }
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -537,13 +571,28 @@
   });
 
   // ---------- printer side ----------
-  function machinePos() { var p = INDX.state.toolhead && INDX.state.toolhead.position; return p ? { x: p[0], y: p[1], z: p[2] } : null; }
+  // Z is gcode_move's: the machine Z before a loaded bed mesh, the one the
+  // camera commands count in (toolhead.position has the mesh in it) [EL-CAL-030]
+  function machinePos() {
+    var p = INDX.state.toolhead && INDX.state.toolhead.position, g = (INDX.state.gcode_move || {}).position;
+    return p ? { x: p[0], y: p[1], z: g ? g[2] : p[2] } : null;
+  }
+  // Where the head is now, asked of the printer. The status comes up to a
+  // quarter of a second after a move: what is saved or measured from it would
+  // be the place before the last move [EL-UI-053]
+  function posNow() {
+    return mr.query({ toolhead: ['position'], gcode_move: ['position'] }).then(function (r) {
+      var s = (r && r.status) || {};
+      ['toolhead', 'gcode_move'].forEach(function (k) { if (s[k]) INDX.state[k] = Object.assign({}, INDX.state[k], s[k]); });
+      return machinePos();
+    });
+  }
   function atCam() { return !!INDX.macro('_CAL_GOTO_CAMPOS').at_cam; }
   function activeTool() { var v = INDX.sv().active_tool; return v == null ? -1 : v; }
   function run(cmd) {
     // A head move makes the last find stale: hide the circle until the
     // nozzle is found again in a frame taken after the move
-    if (/^INDX_CAM_(NUDGE|GOTO|HERE|FOCUS_STEP)|^INDX_CAM_LEAVE/.test(cmd)) { found = null; mark = null; ringUntil = 0; draw(); }
+    if (/^INDX_CAM_(NUDGE|GOTO|HERE|FOCUS_STEP|START|LEAVE|Z|SHIFT)\b/.test(cmd)) { found = null; mark = null; ringUntil = 0; draw(); }
     return INDX.run(cmd, { refresh: false, rethrow: true });
   }
   // a head move from anywhere (the Tools tab, the console) clears the ring too
@@ -619,8 +668,8 @@
   // spot; the arrows on the image do the rest.
   function goTo(t) {
     return guard(function () {
-      return run('INDX_CAM_GOTO TOOL=' + t + ' PROMPT=0').then(function () { return sleep(500); }).then(function () {
-        if (!atCam()) return;   // not homed: the dialog asks first
+      return camStart('INDX_CAM_GOTO TOOL=' + t).then(function () { return run('INDX_CAM_GOTO TOOL=' + t + ' PROMPT=0'); }).then(function () { return sleep(500); }).then(function () {
+        if (!atCam()) return;
         return waitForImage(20000).then(afterMove).then(function () { return findAnywhere(); }).then(function (r) {
           if (r && r.ok) {
             autoZoom(r);
@@ -631,6 +680,22 @@
         });
       });
     }, { manual: true });
+  }
+
+  // Before the first INDX_CAM_GOTO of a job: homed, the gantry level and the
+  // camera noted on the bed. INDX_CAM_START does what is missing with the
+  // camera off the bed and ends in a dialog this page shows (home first, the
+  // camera off, the camera on); the job stops here then. All there already:
+  // it moves nothing and the job goes on, its trips without dialogs
+  // (PROMPT=0). THEN: what the dialog's answer runs. [EL-CAL-025]
+  function inDlg() { return dlg && dlg.on ? 'INDX_CAL_XY_CAMERA' : ''; }   // a run from the camera dialog comes back to it
+  function camStart(then) {
+    return run('INDX_CAM_START' + (then ? ' THEN=' + then.replace(/ /g, '~') : '')).then(function () { return sleep(500); }).then(function () {
+      var homed = ((INDX.state.toolhead || {}).homed_axes || '').length === 3;
+      if (homed && +INDX.sv().cam_on_bed === 1) return;
+      throw new Error(then ? 'The camera is not ready yet: answer the dialog, it goes on from there. Nothing was saved.'
+        : 'The camera is not ready yet: answer the dialog (the camera goes on the bed once the printer is homed and level), then start this again. Nothing was saved.');
+    });
   }
 
   function afterMove() { found = null; mark = null; showMarker(false); if (!live || !isMjpeg()) return refreshSnapshot(); draw(); }
@@ -647,7 +712,7 @@
     var auto = !opts.manual && !opts.still;
     autoRun = auto;
     $('auto-banner').hidden = !auto;
-    if (auto) { autoText('Working.'); answer('Automatic run in progress. Stop ends it after the current step; nothing is saved until you press Save.', false); }
+    if (auto) { autoText('Working.'); answer(opts.say || 'Automatic run in progress. Stop ends it after the current step; nothing is saved until you press Save.', false); }
     return Promise.resolve().then(job).catch(function (e) {
       if (e && e.message !== 'cancelled') { INDX.alert(e.message); calText(e.message); answer(e.message, true); dlgSay(e.message, true); }
       else if (e) { answer('Stopped. Nothing was saved.', true); dlgSay('Stopped. Nothing was saved.', true); }
@@ -658,13 +723,14 @@
       setButtons(false); $('auto-banner').hidden = true;
     });
   }
-  function autoText(t) { $('auto-banner-text').textContent = t; if (dlg && busy) dlgSay(t, false); }
+  function autoText(t) { $('auto-banner-text').textContent = t; if (dlg && busy) dlgSay(t, false); if (W.on && busy) wizSay(t); }
   function setButtons(on) {
     ['cal-centre', 'cal-find', 'cal-focus', 'cal-scale', 'bar-go', 'bar-measure', 'bar-tool', 'ov-cal', 'ov-tool', 'auto-tool', 'auto-all'].forEach(function (id) { $(id).disabled = on; });
     document.querySelectorAll('#panel-camera [data-cmd]').forEach(function (b) { b.disabled = on; });
     $('cal-cancel').disabled = !on;
     $('mk-pad').hidden = on || !atCam();
     if (dlg) dlgSync();
+    wizDraw();
   }
   $('cal-cancel').addEventListener('click', function () { cancel = true; calText('Stopping after this step...'); autoText('Stopping after this step...'); });
   function check() { if (cancel) throw new Error('cancelled'); }
@@ -700,28 +766,38 @@
   // Focus: sweep Z from 0.5 below to 0.5 above, upward, sharpness per frame
   function focusSweep() {
     if (!atCam()) return Promise.reject(new Error('Go to the camera first (Go to the camera).'));
-    var p0 = machinePos(), floor = +INDX.macro('_CAL_GOTO_CAMPOS').z_floor || 0.2;
-    var zs = [], vals = [];
-    for (var k = -10; k <= 10; k++) { var z = +(p0.z + k * 0.05).toFixed(4); if (z >= floor) zs.push(z); }
-    var i = 0;
-    calText('Focus sweep: ' + zs.length + ' steps of 0.05 mm, upward.');
+    var floor = +INDX.macro('_CAL_GOTO_CAMPOS').z_floor || 0.2;
+    // where the nozzle is: kept here, as every move forgets the last find
+    var at = found && found.ok ? { x: found.x, y: found.y } : { x: src.w / 2, y: src.h / 2 };
+    var zs = [], vals = [], i = 0, last = null;
     function step() {
       check();
       if (i >= zs.length) return;
       var z = zs[i];
-      return run('INDX_CAM_FOCUS_STEP Z=' + z.toFixed(4)).then(function () { return grabGray(300); }).then(function (f) {
-        vals.push(V.sharpness(f.gray, f.w, f.h, roi(found && found.ok ? { x: found.x, y: found.y } : { x: src.w / 2, y: src.h / 2 })));
+      return run('INDX_CAM_FOCUS_STEP Z=' + z.toFixed(4)).then(function () { return grabNew(300, last); }).then(function (f) {
+        last = f.gray;
+        vals.push(V.sharpness(f.gray, f.w, f.h, roi(at)));
         i++;
         INDX.busy('Focus ' + i + ' of ' + zs.length);
         return step();
       });
     }
-    return run('INDX_CAM_FOCUS_STEP BEGIN=1').then(step).then(function () {
+    // it goes 0.5 mm down first, and INDX cannot feel the camera
+    return freshImage('the tool did not go down for the focus').then(posNow).then(function (p0) {
+      for (var k = -10; k <= 10; k++) { var z = +(p0.z + k * 0.05).toFixed(4); if (z >= floor) zs.push(z); }
+      calText('Focus sweep: ' + zs.length + ' steps of 0.05 mm, upward.');
+      return run('INDX_CAM_FOCUS_STEP BEGIN=1');
+    }).then(step).then(function () {
       var pk = V.focusPeak(zs.slice(0, vals.length), vals);
       if (!pk) throw new Error('No focus result.');
       var best = Math.max(floor, Math.min(zs[zs.length - 1], pk.z));
       calText('Sharpest at Z ' + best.toFixed(3) + (pk.fitted ? ' (fitted)' : ' (best frame, at the edge of the sweep: run it again from there)') + '.');
-      return run('INDX_CAM_FOCUS_STEP Z=' + best.toFixed(4)).then(function () { return best; });
+      // edge: the best is one of the last two samples on that side (-1 the
+      // lowest, 1 the highest), so it may be sharper beyond; floor: the sweep
+      // began at the Z floor; flat: the sharpness hardly changed over the
+      // sweep, so what looks best is the noise of the image, not the focus
+      var edge = pk.index <= 1 ? -1 : pk.index >= vals.length - 2 ? 1 : 0;
+      return run('INDX_CAM_FOCUS_STEP Z=' + best.toFixed(4)).then(function () { return { z: best, edge: edge, floor: zs[0] <= floor + 0.05, flat: Math.max.apply(null, vals) < 1.15 * Math.min.apply(null, vals) }; });
     });
   }
   $('cal-focus').addEventListener('click', function () { guard(focusSweep); });
@@ -818,12 +894,9 @@
     var M = cam.matrix, det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
     if (!det) return { ok: false, why: 'The camera calibration is unusable: Calibrate the camera again.' };
     var J = [[M[1][1] / det, -M[0][1] / det], [-M[1][0] / det, M[0][0] / det]];
-    var sx = Math.hypot(J[0][0], J[1][0]), sy = Math.hypot(J[0][1], J[1][1]);
-    var ax = Math.abs(Math.atan2(J[1][1], J[0][1]) - Math.atan2(J[1][0], J[0][0])) * 180 / Math.PI;
-    if (ax > 180) ax = 360 - ax;
-    var aspect = sx / sy;
-    if (Math.abs(aspect - 1) > 0.1 || Math.abs(ax - 90) > 4) {
-      return { ok: false, why: 'The camera calibration looks wrong: X is ' + (1 / sx).toFixed(4) + ' and Y ' + (1 / sy).toFixed(4) + ' mm per pixel, axes ' + ax.toFixed(0) + '° apart (should be the same and 90°). Auto-calibrate again; offsets are not saved until then.' };
+    var a = window.IndxCamWiz.axes(J);
+    if (!a.ok) {
+      return { ok: false, why: 'The camera calibration looks wrong: X is ' + (1 / a.x).toFixed(4) + ' and Y ' + (1 / a.y).toFixed(4) + ' mm per pixel, axes ' + a.angle.toFixed(0) + '° apart (should be the same and 90°). Auto-calibrate again; offsets are not saved until then.' };
     }
     return { ok: true };
   }
@@ -873,7 +946,9 @@
       });
     }
     return one(waitMs).then(function () { return one(0); }).then(function () { return one(0); }).then(function (last) {
-      if (!got.length) { found = last; draw(); return last; }
+      var any = got.length;
+      got = V.agree(got, src.h);
+      if (!got.length) { found = any ? { ok: false, reason: 'What looks like a nozzle is somewhere else in every image: the image is too dark, too noisy or out of focus.' } : last; draw(); return found; }
       function med(k) { var v = got.map(function (r) { return r[k]; }).sort(function (a, b) { return a - b; }); return v[(v.length - 1) >> 1]; }
       var r = got[0];
       var ge = got.filter(function (g) { return g.ecc; });
@@ -894,19 +969,6 @@
       J = [[M[1][1] / det, -M[0][1] / det], [-M[1][0] / det, M[0][0] / det]];
     }
     var i = 0;
-    function probe(r0) {
-      // no calibration yet: 0.1 mm in X and in Y tells which way and how far
-      var P = 0.1, a, b;
-      return nudge(P, 0).then(function () { return findAnywhere(); }).then(function (r) {
-        if (!r.ok) throw softErr('Center: lost the nozzle after a 0.1 mm move. ' + r.reason);
-        a = r; return nudge(-P, P);
-      }).then(function () { return findAnywhere(); }).then(function (r) {
-        if (!r.ok) throw softErr('Center: lost the nozzle after a 0.1 mm move. ' + r.reason);
-        b = r; return nudge(0, -P);
-      }).then(function () {
-        J = [[(a.x - r0.x) / P, (b.x - r0.x) / P], [(a.y - r0.y) / P, (b.y - r0.y) / P]];
-      });
-    }
     function step() {
       check();
       return findAnywhere().then(function (r) {
@@ -915,9 +977,9 @@
         calText('Centering the nozzle: ' + Math.hypot(ex, ey).toFixed(1) + ' px from the image center.');
         if (Math.hypot(ex, ey) <= 3) return r;
         if (++i > 5) throw new Error('Center: still ' + Math.hypot(ex, ey).toFixed(1) + ' px off after 5 moves. Check focus and light.');
-        return (J ? Promise.resolve() : probe(r)).then(function () {
+        return (J ? Promise.resolve(J) : perMm(r)).then(function (j) {
+          J = j;
           var det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
-          if (!det) throw new Error('Center: the 0.1 mm probe moves did not move the nozzle in the image.');
           var dx = (J[1][1] * ex - J[0][1] * ey) / det, dy = (-J[1][0] * ex + J[0][0] * ey) / det;
           return nudge(dx, dy);
         }).then(step);
@@ -932,13 +994,9 @@
   // ---------- per tool ----------
   var pending = null;
   // The camera reference holds only until the next homing: a manual tool
-  // offset needs the reference tool saved as reference since then (unknown at page load). [EL-UI-005]
-  var refFresh = false, lastHomed = null;
-  INDX.onStatus(function () {
-    var h = (INDX.state.toolhead && INDX.state.toolhead.homed_axes) || '';
-    if (lastHomed !== null && h !== lastHomed) refFresh = false;
-    lastHomed = h;
-  });
+  // offset needs the reference tool saved as reference since then. The
+  // printer keeps that (INDX_CAM_SET_REF fresh, refFresh below), so a reload
+  // of this page does not lose it. [EL-UI-005]
   // Manual: read the offset where the head is now (nothing moves)
   function readOffset() {
     var t = activeTool();
@@ -980,10 +1038,16 @@
     }
     nudgeMm(sx * step, sy * step);
   }
+  // While it runs nothing else is pressed: a save in that moment would take
+  // the place before the last press. A result read before the move no longer
+  // fits it: the find after the nudge gives the new one [EL-UI-053]
   function nudgeMm(dx, dy) {
     nudging = true;
+    if (pending && pending.kind === 'one') { pending = null; $('tool-save').disabled = true; }
+    nudgeLock();
     run('INDX_CAM_NUDGE X=' + dx.toFixed(3) + ' Y=' + dy.toFixed(3) + ' PROMPT=0')
       .then(function () { return findNozzle(250); })
+      .then(function (r) { return posNow().then(function () { return r; }); })
       .then(function (r) { if (!$('tool-result').hidden && activeTool() >= 0) showToolResult(activeTool(), r); })
       .catch(function (e) { nudgeQ = null; if (dlg && e && e.message) dlgSay(e.message, true); })
       .then(function () {
@@ -992,8 +1056,10 @@
         var q = nudgeQ;
         nudgeQ = null;
         if (q && (Math.abs(q.x) >= 0.0005 || Math.abs(q.y) >= 0.0005) && !busy && atCam()) nudgeMm(q.x, q.y);
+        else nudgeLock();
       });
   }
+  function nudgeLock() { if (dlg) dlgSync(); wizDraw(); }
   document.querySelectorAll('[data-hn]').forEach(function (b) {
     b.addEventListener('click', function () {
       var d = b.getAttribute('data-hn').split(',').map(Number);
@@ -1073,7 +1139,7 @@
       txt.textContent = 'T' + t + ': ' + words + '. Save makes this the camera reference' + (v.cam_pos_x != null ? ' (it moves by ' + Math.hypot(pos.x - dx - v.cam_pos_x, pos.y - dy - v.cam_pos_y).toFixed(3) + ' mm)' : '') + '.';
       answer('T' + t + ' (the reference tool) measured. Save makes this the camera reference, which the next single-tool calibrations count from.', false);
     } else {
-      if (v.cam_pos_x == null || !refFresh) {
+      if (v.cam_pos_x == null || !refFresh()) {
         txt.textContent = 'T' + t + ': ' + words + '.';
         answer('Read the reference tool T' + INDX.ref() + ' at the camera and save it as the reference first: the reference only holds until the printer homes again. Or use Calibrate T' + t + ' (Automatic), which measures the reference in the same run.', true);
         $('tool-save').disabled = true; return;
@@ -1098,7 +1164,7 @@
   // guide's XY check once, unless the camera dialog still lists tools for
   // the person [EL-CAL-022]
   $('tool-save').addEventListener('click', function () {
-    if (!pending) return;
+    if (!pending || nudging) return;
     var p = pending;
     savePending(p).then(function () { if (p.kind === 'all') { allSaved(p); drawHandoff(); } }, function () {});
   });
@@ -1120,7 +1186,6 @@
     }
     $('tool-save').disabled = true;
     return job.then(function () {
-      if (p.kind === 'all' || p.t === INDX.ref()) refFresh = true;
       var what = p.kind === 'all' ? 'the camera reference' + (Object.keys(p.offs).length ? ' and ' + Object.keys(p.offs).map(function (t) { return 'T' + t; }).join(', ') : '') : p.t === INDX.ref() ? 'the camera reference' : 'the T' + p.t + ' offset';
       $('tool-result-text').textContent = 'Saved ' + what + '.';
       answer('Saved ' + what + '.', false);
@@ -1153,7 +1218,8 @@
     if (sv.cam_pos_x == null && !atCam()) throw new Error('First time: jog the reference tool T' + INDX.ref() + ' over the camera (Jog, or the Tools tab), then try again.');
     var ref = INDX.ref();
     var get = (atCam() && activeTool() === ref) ? Promise.resolve()
-      : sv.cam_pos_x == null ? run('INDX_CAM_HERE') : run('INDX_CAM_GOTO TOOL=' + ref + ' PROMPT=0');
+      : sv.cam_pos_x == null ? run('INDX_CAM_HERE')
+        : camStart(inDlg()).then(function () { return run('INDX_CAM_GOTO TOOL=' + ref + ' PROMPT=0'); });
     return get.then(function () { return sleep(500); }).then(function () {
       if (!atCam() || activeTool() !== ref) throw new Error('T' + ref + ' (the reference tool) is not at the camera (not homed? answer the dialog, then try again).');
       return waitForImage(20000);
@@ -1203,8 +1269,13 @@
     return 'X ' + sg(dx) + ' Y ' + sg(dy) + ' mm';
   }
   // The measuring run of calAll, unguarded: resolves with the centers found
-  // (got.steps: the steps of the reference, [{kind: outlier|moved, step}])
-  function calAllJob(only) {
+  // (got.steps: the steps of the reference, [{kind: outlier|moved, step}]).
+  // only: one tool, or a list of tools. opts (the steps of the card):
+  // onSegment(a, b, tools) at each reference reading b that agrees with the
+  // one before it, a, with the tools read between them; onAside(t, why) when
+  // a tool is set aside
+  function calAllJob(only, opts) {
+    opts = opts || {};
     var n = INDX.macro('TOOL_POSITIONS').tool_count || 0;
     var ref = INDX.ref();
     if (!calCheck().ok) throw new Error('Calibrate the camera (with the reference tool T' + ref + ') first. ' + calCheck().why);
@@ -1213,9 +1284,10 @@
     // the reference first and last, the tools between, and the reference
     // again after every CAM_REF_EVERY tools
     var tools = [];
-    if (only != null) tools.push(only);
+    if (Array.isArray(only)) tools = only.slice();
+    else if (only != null) tools.push(only);
     else for (var i = 0; i < n; i++) { if (i !== ref) tools.push(i); }
-    var label = only != null ? 'Calibrate T' + only : 'Calibrate all tools';
+    var label = tools.length === 1 && only != null ? 'Calibrate T' + tools[0] : Array.isArray(only) ? 'Measure the tools' : 'Calibrate all tools';
     var total = 2 + tools.length + Math.floor((tools.length - 1) / CAM_REF_EVERY);
     var got = [], steps = [], since = [], last = null, count = 0, skipped = [];
     // one visit: T to the camera, centered and read; the very first one (the
@@ -1243,11 +1315,14 @@
         })
         .then(function (r) {
           if (!r.ok) throw softErr('T' + t + ': no nozzle found. ' + r.reason + ' Nothing was saved.');
-          var pos = machinePos(), p = xh(), d = V.pxToMm(cam.matrix, r.x - p.x, r.y - p.y);
+          return posNow().then(function (pos) { return read(r, pos); });
+        });
+        function read(r, pos) {
+          var p = xh(), d = V.pxToMm(cam.matrix, r.x - p.x, r.y - p.y);
           var e = r.ecc ? V.pxToMm(cam.matrix, r.ecc.x, r.ecc.y) : null;
           autoZoom(r);
           return { t: t, ref: t === ref, at: Date.now(), x: pos.x - d[0], y: pos.y - d[1], ecc: e ? Math.hypot(e[0], e[1]) : null };
-        });
+        }
     }
     // A tool the camera cannot read (no nozzle found in its image: a soft
     // error, softErr) no longer ends the run: it is set aside with its
@@ -1266,23 +1341,31 @@
         // the reason without its tool name and its 'Nothing was saved'
         var why = String(e.message || e).replace(/ Nothing was saved\.$/, '').replace(/^T\d+: /, '').replace(/\.+$/, '');
         skipped.push({ t: t, why: why });
+        if (opts.onAside) opts.onAside(t, why);
         autoText(label + ': T' + t + ' set aside (' + why + '). Going on with the next tool.');
       });
+    }
+    // the tools read since the good reference reading a, held by b, which agrees
+    function segment(a, b) {
+      var tl = since;
+      since = [];
+      return a && tl.length && opts.onSegment ? opts.onSegment(a, b, tl) : null;
     }
     // a reference reading, checked against the one before it (see Steps)
     function refRead() {
       return visit(ref).then(function (g) {
         var bad = last ? camStep(last, g) : '';
-        if (!bad) { got.push(g); last = g; since = []; return; }
+        if (!bad) { var a = last; got.push(g); last = g; return segment(a, g); }
         // read again on a fresh pickup: another tool to the camera first
         var other = since.length ? since[since.length - 1].t : tools[0];
         autoText(label + ': T' + ref + ' (the reference) stepped ' + bad + ' since its last reading. Picking it up again to read it again.');
         total++;
         return run('INDX_CAM_GOTO TOOL=' + other + ' PROMPT=0').then(function () { return visit(ref, 'again'); }).then(function (g2) {
           if (!camStep(last, g2)) {
+            var a2 = last;
             steps.push({ kind: 'outlier', step: bad });
-            got.push(g2); last = g2; since = [];
-            return;
+            got.push(g2); last = g2;
+            return segment(a2, g2);
           }
           var moved = steps.some(function (s) { return s.kind === 'moved'; });
           if (moved || camStep(g, g2)) throw new Error('The camera or its mount is moving: T' + ref + ' (the reference) stepped ' + bad + (moved ? ' for the second time in this run' : ' and read differently again') + '. Nothing was saved. Check the camera mount, then run it again.');
@@ -1300,7 +1383,9 @@
         });
       });
     }
-    var chain = refRead();
+    // homed, level and the camera on the bed once, before the first visit:
+    // no visit asks again [EL-CAL-025]
+    var chain = camStart(inDlg()).then(refRead);
     tools.forEach(function (t, j) {
       chain = chain.then(function () { return tool(t); });
       if ((j + 1) % CAM_REF_EVERY === 0 && j < tools.length - 1) chain = chain.then(refRead);
@@ -1432,8 +1517,16 @@
     var pair = el('span', 'pair');
     pair.append(d.oneSel, d.one);
     d.stop = btn('Stop', 'stop', function () { cancel = true; dlgSay('Stopping after this step. Nothing is saved.', false); });
+    // the same, one step at a time with its own buttons, on the Camera tab
+    d.steps = busyOff(btn('Step by step on the Camera tab', '', function () {
+      if (busy) return;
+      INDX.run('_INDX_PROMPT_END', { refresh: false }).catch(function () {});
+      $('tab-camera').click();
+      if (W.rec) wizGoOn(); else wizStart('full');
+      $('cam-wiz').scrollIntoView({ block: 'start' });
+    }));
     var row = el('div', 'row');
-    row.append(d.all, pair, d.stop);
+    row.append(d.all, pair, d.steps, d.stop);
     d.prog = el('p', 'cdlg-prog');
     d.prog.setAttribute('role', 'status');
     d.prog.setAttribute('aria-live', 'polite');
@@ -1532,10 +1625,10 @@
     d.jog.hidden = !here || d.kind === 'focus';
     d.stepBtn.disabled = d.centre.disabled = busy;
     // the dialog's own macro buttons wait while a run moves the head
-    document.querySelectorAll('#prompt-groups button, #prompt-buttons button').forEach(function (b) { b.disabled = busy || !mr.connected; });
+    document.querySelectorAll('#prompt-groups button, #prompt-buttons button').forEach(function (b) { b.disabled = busy || nudging || !mr.connected; });
     // so do the hand-off list's and Find the camera: an INDX_CAM_GOTO never
     // lands in the middle of a run [EL-CAL-022]
-    d.box.querySelectorAll('.cdlg-busyoff').forEach(function (b) { b.disabled = busy || !mr.connected; });
+    d.box.querySelectorAll('.cdlg-busyoff').forEach(function (b) { b.disabled = busy || nudging || !mr.connected; });
     dlgRead();
   }
   INDX.onStatus(dlgSync);
@@ -1810,13 +1903,676 @@
   INDX.camDialog = {
     show: dlgShow,
     hide: dlgHide,
+    // the steps on the Camera tab do what a camera dialog asks [EL-UI-051]
+    take: wizTake,
     // keep the dialog open while its run works: the macros it calls end
     // their own prompts (_INDX_PROMPT_END)
     hold: function () { return !!(dlg && dlg.on && busy); }
   };
 
+  // ---------- step by step [EL-UI-051] ----------
+  // The card at the top of the Camera tab: one step at a time, each with its
+  // own button. What comes next is js/camwiz.js (derive: the printer's state
+  // and the kept record); here the steps are drawn and run. The record is in
+  // Moonraker's database, namespace indx, key cam_wizard, so a reload or
+  // another device goes on where it was. Nothing is sent again by itself:
+  // after an error, a lost connection or a held up Klipper every step starts
+  // over from its button, with a fresh look at the image, and never repeats
+  // a relative move.
+  var CW = window.IndxCamWiz;
+  // this page, kept over a reload: who wrote the record last
+  var SID = Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+  try { SID = sessionStorage.getItem('indx.camwiz') || SID; sessionStorage.setItem('indx.camwiz', SID); } catch (e) { /* storage blocked */ }
+  // on: the person works with the steps on this page. err, note: shown under
+  // the step. hold: {until, text} a held up Klipper. z, side: the step down
+  // or up and sideways; seen: the
+  // nozzle was found in the image at this height; deepOk: lower than the
+  // saved focus height was confirmed; low: the last sweep ended at its lower
+  // edge; hand: the tool that is centered by hand; look: what the last look
+  // at the image says; findEnd: when a find by hand ended with the camera
+  // saved
+  function wizNew(rec) { return { rec: rec, on: !!rec, err: '', note: '', hold: null, z: 1, side: 1, seen: false, deepOk: false, low: false, hand: -1, findEnd: 0, look: '', allOpen: false }; }
+  var W = wizNew(null);
+  // when the printer last stood still, or ran a step of this page
+  var idleAt = 0;
+  INDX.watch('_INDX_CFG_HOME', 's');
+  INDX.watch('INDX_CAM_SET_REF', 'fresh');
+  INDX.watch('INDX_XY_LOCATE', 'active');
+  INDX.watch('INDX_XY_LOCATE', 'what');
+
+  function levelled() {
+    // the section the printer has (_INDX_LEVEL takes the same order); none: level
+    var l = ['quad_gantry_level', 'z_tilt_ng', 'z_tilt'].map(function (k) { return (INDX.state[k] || {}).applied; }).filter(function (v) { return v !== undefined; });
+    return !l.length || !!l[0];
+  }
+  function isHomed() { return ((INDX.state.toolhead || {}).homed_axes || '').length === 3; }
+  // the camera reference was saved since the last homing
+  // (fresh: another number with each save). Every change of the homed axes
+  // ends it here too, whatever homed them: a reference counts again only with
+  // the next save's number [EL-CAL-031]
+  var homedWas = null, refLost = 0;
+  function refNo() { return +INDX.macro('INDX_CAM_SET_REF').fresh || 0; }
+  INDX.onStatus(function () {
+    var h = (INDX.state.toolhead || {}).homed_axes, n = refNo();
+    if (h == null) return;
+    if (!n) refLost = 0;
+    if (homedWas !== null && h !== homedWas && n) refLost = n;
+    homedWas = h;
+  });
+  function refFresh() { return isHomed() && !!refNo() && refNo() !== refLost; }
+  function finding() { var l = INDX.macro('INDX_XY_LOCATE'); return !!+l.active && l.what === 'cam'; }
+  function wizP() {
+    var p = machinePos(), st = (INDX.state.print_stats || {}).state;
+    return {
+      ready: mr.connected && (INDX.state.webhooks || {}).state === 'ready', printing: st === 'printing' || st === 'paused',
+      moving: !busy && (INDX.state.idle_timeout || {}).state === 'Printing' && Date.now() - idleAt > 1500,
+      homed: isHomed(), level: levelled(), on: +INDX.sv().cam_on_bed === 1, finding: finding(),
+      atCam: atCam(), refOn: activeTool() === INDX.ref(), z: p ? p.z : null, fresh: refFresh()
+    };
+  }
+  function wizPut(patch) {
+    if (!W.rec) return;
+    Object.keys(patch || {}).forEach(function (k) { W.rec[k] = patch[k]; });
+    W.rec.at = Date.now(); W.rec.by = SID;
+    if (mr.connected) mr.dbSet('cam_wizard', W.rec).catch(function () {});
+  }
+  function wizSay(t) { if ($('cw-say').textContent !== t) $('cw-say').textContent = t; }
+  function wizStart(mode) {
+    if (busy) return;
+    W = wizNew(CW.newRecord(mode, SID, Date.now()));
+    wizSay(''); wizPut(); wizDraw(true);
+  }
+  // Take up the kept record, as it is now: another device may have gone on
+  function wizGoOn() {
+    if (busy) return Promise.resolve();
+    return mr.dbGet('cam_wizard').catch(function () { return null; }).then(function (r) {
+      var rec = CW.readRecord(r) || W.rec;
+      W = wizNew(rec);
+      wizPut(); wizDraw(true);
+    });
+  }
+  function wizOver(text) {
+    W = wizNew(null); W.note = text || '';
+    wizSay('');
+    if (mr.connected) mr.dbSet('cam_wizard', null).catch(function () {});
+    wizDraw(true);
+  }
+
+  // One job of the steps: guarded like every run here, its errors shown in
+  // the card under the step it belongs to
+  function wizJob(job, opts) {
+    if (busy) return Promise.resolve();
+    W.err = ''; W.note = ''; wizSay('');
+    var p = guard(function () { return Promise.resolve().then(job).then(function () { wizSay(W.look); W.look = ''; }, wizFail); }, Object.assign({ say: 'Automatic run in progress. Stop ends it after the current step.' }, opts));
+    wizDraw();
+    return Promise.resolve(p).then(function () { if (!opts || !(opts.still || opts.manual)) answer('The steps above say how it went.', false); wizDraw(true); });
+  }
+  function wizFail(e) {
+    var m = String((e && e.message) || e), h = CW.isHold(m), saved = W.rec && Object.keys(W.rec.tools).some(function (t) { return W.rec.tools[t].state === 'saved'; });
+    wizSay('');
+    if (h) { W.hold = { until: Date.now() + h.wait * 1000, text: m.replace(/^!!\s*/, '') }; wizTick(); return; }
+    if (m === 'cancelled') W.note = 'Stopped. The button takes this step up again.';
+    else if (e && e.offline) W.err = 'The connection to the printer was lost. Nothing is sent again by itself. Once it is back, the button takes this step up again.';
+    else W.err = m.replace(/ Nothing was saved\.$/, saved ? ' The tools saved so far stay saved.' : ' Nothing was saved.');
+  }
+  // the countdown of a held up Klipper: redrawn each second, then the way on
+  function wizTick() {
+    if (!W.hold) return;
+    wizDraw();
+    if (Date.now() < W.hold.until) setTimeout(wizTick, 1000);
+  }
+
+  // After a find by hand the steps do what its last dialogs ask
+  // for (bring it into focus, center it, the list of tools): no dialog over
+  // them (app.js showPrompt), closed on the other screens too, so none is
+  // left open. Any other camera dialog is what a person asked for
+  function wizTake(kind) {
+    if (!W.on || !W.rec || !(finding() || Date.now() - W.findEnd < 10000) || $('panel-camera').hidden || (dlg && dlg.on)) return false;
+    if (kind === 'pick' && !finding()) W.findEnd = 0;   // the last of them
+    INDX.run('_INDX_PROMPT_END', { refresh: false }).catch(function () {});
+    setTimeout(function () { wizDraw(true); }, 300);
+    return true;
+  }
+
+  // ---- what each step runs ----
+  function wizHome() {
+    return wizJob(function () {
+      autoText('Homing and levelling.');
+      return run('INDX_CAM_START OFF=1 HOME=1 PROMPT=0').then(function () { return sleep(600); }).then(function () {
+        if (!isHomed()) throw new Error('The printer is not homed yet. Look at its message, then try again.');
+        // homed and still not level: this printer skips its levelling (its
+        // points, or switched off), so the steps do not wait for it
+        wizPut({ step: 2, nolevel: !levelled() });
+        autoText('');
+      });
+    }, { still: true });
+  }
+  function wizCamOn() { return wizJob(function () { return run('INDX_CAM_ON_BED').then(function () { return sleep(300); }).then(function () { wizPut({ step: 3 }); }); }, { still: true }); }
+  function wizArrived() {
+    if (!atCam() || activeTool() !== INDX.ref()) throw new Error('T' + INDX.ref() + ' did not reach the camera. Look at the printer\'s message, then try again.');
+    W.seen = false; W.low = false; W.deepOk = false; W.z = 1;
+    wizPut({ step: 4, coarseZ: null, focusZ: null });
+    return waitForImage(20000).then(afterMove).then(wizLook);
+  }
+  function wizReach() {
+    return wizJob(function () {
+      autoText('T' + INDX.ref() + ' goes over the camera and stops above it.');
+      return run('INDX_CAM_GOTO TOOL=' + INDX.ref() + ' PROMPT=0 HIGH=1').then(function () { return sleep(500); }).then(wizArrived);
+    }, { manual: true });
+  }
+  // the dialogs of the find lead through it; the steps go on once the tool is
+  // back over the camera
+  function wizFind() {
+    return wizJob(function () { wizPut({ step: 3 }); return run('INDX_XY_LOCATE WHAT=cam'); }, { still: true });
+  }
+
+  // one look at the whole image: the nozzle in it or not (nothing moves; no
+  // image is no error here, the person sees it)
+  function wizLook() {
+    function one(wait) {
+      return grabGray(wait).then(function (f) {
+        if (src.w !== f.w || src.h !== f.h) { src.w = f.w; src.h = f.h; layout(); }
+        return V.findNozzle(f.gray, f.w, f.h, { x: 0, y: 0, w: f.w, h: f.h }, { dark: cam.polarity !== 'bright' });
+      });
+    }
+    return one(250).then(function (a) {
+      return a.ok ? one(0).then(function (b) { return b.ok && V.agree([a, b], src.h).length ? b : { ok: false }; }) : a;
+    }).then(function (r) {
+      if (r.ok) { if (!W.seen) W.z = 0.2; found = r; ringShow(); }
+      W.seen = r.ok;
+      draw();
+      W.look = r.ok ? 'A nozzle is found in the image.' : 'No nozzle is found in the image at this height.';
+    }, function () { W.seen = false; });
+  }
+  function askDeep() {
+    return INDX.confirmDialog('Lower than the saved focus height?', 'The camera was in focus at Z ' + (+INDX.sv().cam_pos_z).toFixed(1) + ' last time. Lower is right only when the camera stands lower now or is another one. INDX cannot feel the camera: look at the gap.', 'There is a gap: go lower')
+      .then(function (ok) { if (ok) W.deepOk = true; return ok; });
+  }
+  // one press, one step: the job holds the buttons until the move has ended
+  function wizZ(d) {
+    var p = wizP();
+    if (busy || p.z == null) return Promise.resolve();
+    var s = CW.zStep(p.z, d, INDX.sv());
+    return (s.deep && !W.deepOk ? askDeep() : Promise.resolve(true)).then(function (ok) {
+      if (!ok) return;
+      W.low = false;
+      return wizJob(function () {
+        return (d < 0 ? freshImage() : Promise.resolve()).then(function () { return run('INDX_CAM_Z DZ=' + d + (s.deep ? ' DEEP=1' : '')); })
+          .then(function () { return live && isMjpeg() ? null : refreshSnapshot(); }).then(wizLook);
+      }, { manual: true });
+    });
+  }
+
+  // The camera stands beside the nozzle: sideways above it, one press one move.
+  // INDX_CAM_SHIFT goes up for it and stays up, so Down follows again
+  function wizSide(dx, dy) {
+    return wizJob(function () {
+      W.low = false;
+      wizPut({ step: 4, coarseZ: null, focusZ: null });
+      return run('INDX_CAM_SHIFT DX=' + dx + ' DY=' + dy).then(function () { return live && isMjpeg() ? null : refreshSnapshot(); }).then(wizLook);
+    }, { manual: true });
+  }
+
+  // Focus from here: sweeps of 0.5 mm down and up. Sharpest at the upper edge:
+  // again from there, by itself. At the lower edge: only with a press
+  function wizSweep(n) {
+    return focusSweep().then(function (f) {
+      if (f.flat && !f.edge) { wizPut({ step: 4 }); throw new Error('The image is about as sharp at every height of the sweep, so the focus is not near here. Lower or raise T' + INDX.ref() + ' until its tip gets clearly sharper, then focus again.'); }
+      if (f.edge > 0 && n < 4) { autoText('Still sharper higher up: another sweep from there.'); return wizSweep(n + 1); }
+      if (f.edge > 0) throw new Error('The image gets sharper all the way up. Raise T' + INDX.ref() + ' by hand until the tip is sharp, then focus again.');
+      return f;
+    });
+  }
+  function wizFocus() {
+    return wizJob(function () {
+      W.low = false;
+      autoText('Finding the sharpest height.');
+      return posNow().then(function (p) { wizPut({ step: 5, coarseZ: p.z, focusZ: null }); return findAnywhere(300); }).then(function (r) {
+        if (!r.ok) { wizPut({ step: 4 }); throw new Error('No nozzle is found in the image yet. Raise or lower T' + INDX.ref() + ' until its tip shows, then focus again. ' + r.reason); }
+        return wizSweep(0);
+      }).then(function (f) {
+        wizPut({ coarseZ: f.z });
+        if (f.edge < 0) {
+          if (f.floor) throw new Error('The sharpest height is at the Z floor, as low as the nozzle may go. Raise the camera a little, then focus again.');
+          W.low = true;
+          return;
+        }
+        wizPut({ step: 6, focusZ: f.z });
+        return wizCenterJob();
+      });
+    });
+  }
+
+  // The scale kept with the camera settings still fits: one 0.2 mm move in X
+  // and back. Turned, another lens or height: forgotten, measured again
+  function scaleCheck() {
+    if (!calCheck().ok) { cam.matrix = null; return Promise.resolve(false); }
+    var a, S = 0.2;
+    return findAnywhere().then(function (r) { if (!r.ok) throw new Error('No nozzle is found in the image. ' + r.reason); a = r; return nudge(S, 0); })
+      .then(function () { return findAnywhere(); })
+      .then(function (b) {
+        return nudge(-S, 0).then(function () {
+          var ok = b.ok && CW.scaleHolds(cam.matrix, [b.x - a.x, b.y - a.y], [S, 0]);
+          if (!ok) { cam.matrix = null; calText('The camera scale does not fit this camera any more: it is measured again.'); }
+          return ok;
+        });
+      });
+  }
+  // The image shift per mm of X and Y: from the kept scale, else from two
+  // moves of P mm (0.1 first), longer ones when the nozzle hardly moves in the
+  // image, and refused when they do not look as two moves at right angles do
+  // (camwiz.js probe): what is worked out from it is a move of many mm
+  function perMm(r0, P) {
+    if (calCheck().ok) return Promise.resolve(V.inv2(cam.matrix));
+    P = P || 0.1;
+    var a, b;
+    function look(r) { if (!r.ok) throw softErr('The nozzle was lost after a ' + P + ' mm move. ' + r.reason); return r; }
+    return nudge(P, 0).then(function () { return findAnywhere(); }).then(function (r) { a = look(r); return nudge(-P, P); })
+      .then(function () { return findAnywhere(); }).then(function (r) { b = look(r); return nudge(0, -P); })
+      .then(function () {
+        var J = [[(a.x - r0.x) / P, (b.x - r0.x) / P], [(a.y - r0.y) / P, (b.y - r0.y) / P]], s = CW.probe(J, P);
+        if (s.next) return findAnywhere().then(function (r) { return perMm(look(r), s.next); });
+        if (s.why) throw new Error(s.why);
+        return J;
+      });
+  }
+  // Near enough to the middle of the image for the nudges (3 mm around where
+  // the head came down). Farther off, where the camera was moved: there above
+  // the camera, down to the same height, and a look that the nozzle moved in
+  // the image as it should [EL-UI-052]
+  function wizTowards() {
+    var J = null, first = true;
+    function look() {
+      check();
+      return findAnywhere().then(function (r) {
+        if (!r.ok) throw new Error('No nozzle is found in the image. ' + r.reason);
+        return (J ? Promise.resolve(J) : perMm(r)).then(function (j) {
+          J = j;
+          var px = [src.w / 2 - r.x, src.h / 2 - r.y], d = CW.toMiddle(J, px);
+          if (!d) throw new Error('The nozzle did not move in the image with the head. Is it the nozzle that is found? Clean the tip and look at the light, then try again.');
+          if (!d.far) return;
+          if (!first) throw new Error('The nozzle is still ' + Math.hypot(d.x, d.y).toFixed(1) + ' mm from the middle of the image. Look at what is found there, then try again.');
+          first = false;
+          autoText('The camera stands ' + Math.hypot(d.x, d.y).toFixed(1) + ' mm away: T' + INDX.ref() + ' goes up, over it and down again.');
+          var deep = CW.deepAt(machinePos().z, INDX.sv());
+          return (deep && !W.deepOk ? askDeep() : Promise.resolve(true)).then(function (ok) {
+            if (!ok) throw new Error('cancelled');
+            return freshImage();
+          }).then(function () { return run('INDX_CAM_SHIFT DX=' + d.x.toFixed(3) + ' DY=' + d.y.toFixed(3) + ' BACK=1' + (deep ? ' DEEP=1' : '')); }).then(function () { return findAnywhere(); }).then(function (b) {
+            if (!b.ok || !CW.moveFits(Math.hypot(px[0], px[1]), Math.hypot(src.w / 2 - b.x, src.h / 2 - b.y))) throw new Error('The nozzle is not where it should be in the image after the move, so it was not the nozzle that was found, or the camera moved. Nothing more moves. Look at the image and the gap, then try again.');
+            return look();
+          });
+        });
+      });
+    }
+    return look();
+  }
+  function wizCenterJob() {
+    var ref = INDX.ref();
+    autoText('Centering T' + ref + ' and measuring the camera scale.');
+    return scaleCheck().then(wizTowards).then(centreNozzle).then(measureScale).then(centreNozzle).then(function () { return findAnywhere(0); }).then(function (r) {
+      if (!r.ok) throw new Error('The nozzle was lost at the end. ' + r.reason);
+      var chk = calCheck();
+      if (!chk.ok) throw new Error(chk.why);
+      autoZoom(r);
+      return wizSaveRef(r);
+    });
+  }
+  function wizSaveRef(r) { return posNow().then(function (p) { return wizSaveRefAt(r, p); }); }
+  function wizSaveRefAt(r, p) {
+    var sv = INDX.sv(), d = V.pxToMm(cam.matrix, r.x - src.w / 2, r.y - src.h / 2), x = p.x - d[0], y = p.y - d[1];
+    var far = !finding() && sv.cam_pos_x != null && (Math.abs(x - sv.cam_pos_x) > 3 || Math.abs(y - sv.cam_pos_y) > 3);
+    var moved = W.rec.mode === 'moved', was = sv.cam_pos_x != null ? { x: +sv.cam_pos_x, y: +sv.cam_pos_y } : null;
+    far = far || (moved && !finding());
+    return run('INDX_CAM_SET_REF' + (far ? ' MOVED=1' : '') + ' DX=' + d[0].toFixed(4) + ' DY=' + d[1].toFixed(4)).then(function () { return sleep(500); }).then(function () {
+      var n = INDX.macro('TOOL_POSITIONS').tool_count || 0, tools = W.rec.tools;
+      if (!moved) for (var i = 0; i < n; i++) if (i !== INDX.ref() && !tools[i]) tools[i] = { state: 'open' };
+      wizPut({ step: 7, tools: tools });
+      W.note = 'The camera position is saved with T' + INDX.ref() + (moved && was ? ': ' + xyText({ x: x - was.x, y: y - was.y }) + ' mm from the old one. The tool offsets stay as they are' : '') + '.';
+    });
+  }
+
+  // The tools, saved at every reference reading that agrees with the one
+  // before: a run that ends early keeps what it has. The reference is saved
+  // last, as everywhere here
+  function wizTools(list) {
+    if (!list.length) return Promise.resolve();
+    return wizJob(function () {
+      W.hand = -1;
+      return calAllJob(list, { onSegment: wizSegment, onAside: function (t, why) { wizTool(t, { state: 'aside', why: why }); } }).then(function (got) {
+        var moved = (got.steps || []).filter(function (s) { return s.kind === 'moved'; });
+        if (moved.length) W.note = 'The camera moved once during the run (' + moved[0].step + '). The tools around it were read again and hold, but check the camera mount.';
+        return wizRowsDone();
+      });
+    });
+  }
+  // One tool measured against the new camera position, to see that its offset
+  // still holds: shown beside the saved one, saved only with its own button
+  function wizCheckOne(t) {
+    return wizJob(function () {
+      return calAllJob([t], {
+        onSegment: function (a, b, meas) { var o = V.driftOffsets([a, b], meas)[0]; wizTool(t, { state: 'checked', off: { x: +o.x.toFixed(4), y: +o.y.toFixed(4) }, was: savedOffset(t) }); },
+        onAside: function (k, why) { wizTool(k, { state: 'aside', why: why }); }
+      });
+    });
+  }
+  function wizTool(t, o) { var tools = W.rec.tools; tools[t] = o; wizPut({ tools: tools }); wizDraw(); }
+  function savedOffset(t) {
+    var v = INDX.sv(), x = v['t' + t + '_offset_x'], y = v['t' + t + '_offset_y'];
+    return x != null && y != null ? { x: +x, y: +y } : null;
+  }
+  function saveOffset(t, o) { return run('INDX_CAM_SAVE_TOOL TOOL=' + t + ' OFF_X=' + (+o.x).toFixed(4) + ' OFF_Y=' + (+o.y).toFixed(4)); }
+  function wizSegment(a, b, meas) {
+    var off = V.driftOffsets([a, b], meas), job = Promise.resolve();
+    meas.forEach(function (g, k) {
+      var o = { x: +off[k].x.toFixed(4), y: +off[k].y.toFixed(4) }, was = savedOffset(g.t), why = '';
+      if (Math.abs(o.x) > 3 || Math.abs(o.y) > 3) why = 'more than 3 mm from T' + INDX.ref() + ', so it was not at the reference spot';
+      else if (g.ecc != null && g.ecc > 0.04) why = 'its bore is ' + g.ecc.toFixed(3) + ' mm off the middle of its face (a worn or damaged nozzle, or residue)';
+      if (why) { wizTool(g.t, { state: 'check', why: why, off: o, was: was }); return; }
+      job = job.then(function () { return saveOffset(g.t, o); }).then(function () { wizTool(g.t, { state: 'saved', off: o, was: was }); });
+    });
+    return job.then(function () { return run('INDX_CAM_SET_REF X=' + b.x.toFixed(4) + ' Y=' + b.y.toFixed(4)); });
+  }
+  // no tool left for the run or the person: the head leaves the camera
+  function wizRowsDone() {
+    if (W.rec.mode !== 'moved' && (CW.openTools(W.rec).length || CW.waiting(W.rec).length)) return;
+    W.hand = -1;
+    wizPut({ step: 8 });
+    return atCam() ? run('INDX_CAM_LEAVE').then(function () { return sleep(300); }) : null;
+  }
+  function wizHand(t) {
+    return wizJob(function () {
+      return run('INDX_CAM_GOTO TOOL=' + t + ' PROMPT=0').then(function () { return sleep(500); }).then(function () {
+        if (!atCam() || activeTool() !== t) throw new Error('T' + t + ' did not reach the camera.');
+        W.hand = t;
+        return waitForImage(20000).then(afterMove);
+      });
+    }, { manual: true });
+  }
+  function wizHandSave(t) {
+    return wizJob(function () {
+      var was = savedOffset(t);
+      if (!atCam() || activeTool() !== t) throw new Error('T' + t + ' is not at the camera any more: press By hand again.');
+      // without OFF_X and OFF_Y the printer takes the place the head is at
+      // when it runs, after every arrow press [EL-UI-053]
+      return run('INDX_CAM_SAVE_TOOL TOOL=' + t + ' GUIDE=0').then(function () { return sleep(500); }).then(function () {
+        var o = savedOffset(t);
+        W.hand = -1; wizTool(t, { state: 'saved', off: o, was: was }); return wizRowsDone(); });
+    }, { manual: true });
+  }
+  function wizSaveMeasured(t) {
+    var o = W.rec.tools[t].off, was = W.rec.tools[t].was;
+    return wizJob(function () { return saveOffset(t, o).then(function () { wizTool(t, { state: 'saved', off: o, was: was }); return W.rec.mode === 'moved' ? null : wizRowsDone(); }); }, { still: true });
+  }
+  function wizLeaveTool(t) { return wizJob(function () { W.hand = -1; wizTool(t, { state: 'left' }); return wizRowsDone(); }, { still: true }); }
+  function wizLeave() { return wizJob(function () { return run('INDX_CAM_LEAVE').then(function () { return sleep(300); }); }, { still: true }); }
+  function wizCamOff() {
+    return wizJob(function () {
+      return run('INDX_CAM_OFF_BED').then(function () {
+        var t = W.rec.tools, of = function (s) { return Object.keys(t).filter(function (k) { return t[k].state === s; }).map(function (k) { return 'T' + k; }); };
+        var left = of('left');
+        wizOver('Done. ' + (W.rec.mode === 'moved' ? 'The new camera position is saved, the tool offsets stay as they were' + (of('saved').length ? ', but for ' + of('saved').join(', ') : '') + '.' : of('saved').length ? 'Saved: ' + of('saved').join(', ') + '.' : 'The camera position is saved.') + (left.length ? ' Left as before: ' + left.join(', ') + '.' : ''));
+        guideCheck();
+      });
+    }, { still: true });
+  }
+  function wizRestart() {
+    return INDX.confirmDialog('Restart the firmware?', 'The machine is not homed afterwards, and the camera comes off the bed before it homes again. The tools that are saved stay saved.', 'Restart').then(function (ok) {
+      if (!ok) return;
+      INDX.run('FIRMWARE_RESTART', { refresh: false }).catch(function () {});
+      W.hold = null; wizDraw(true);
+    });
+  }
+
+  // ---- drawing ----
+  function wizBtn(key, text, cls, fn, off) {
+    var b = btn(text, cls, fn);
+    b.setAttribute('data-k', key);
+    b.disabled = !!off;
+    return b;
+  }
+  function wizRow() { var r = el('div', 'row'); [].slice.call(arguments).forEach(function (b) { if (b) r.appendChild(b); }); return r; }
+  function xyText(o) { return 'X ' + sgn(+o.x) + ' Y ' + sgn(+o.y); }
+  var wizSig = '';
+  function wizDraw(force) {
+    var box = $('cw-body'), p = wizP(), rec = W.rec, cur = rec ? CW.derive(rec, p) : 0, left = W.hold ? Math.max(0, Math.ceil((W.hold.until - Date.now()) / 1000)) : 0;
+    var sv = INDX.sv();
+    var sig = JSON.stringify([p.ready, p.printing, p.moving, p.homed, p.on, p.finding, p.atCam, p.refOn, p.fresh, p.z == null ? 0 : p.z.toFixed(2), cur, !!busy, nudging, left, W.on, W.err, W.note, W.z, W.side, W.seen, W.low, W.hand, !!INDX.headUncertain(), rec && [rec.mode, rec.tools], sv.cam_pos_x, sv.cam_pos_z, sv.cam_clear_z, INDX.ref(), mr.connected]);
+    if (!force && sig === wizSig) return;
+    wizSig = sig;
+    var had = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
+    box.textContent = '';
+    // the image beside the step (on a phone above it) while the tool is at
+    // the camera: the gap and the tip are watched while the buttons are pressed
+    var look = W.on && cur >= 3 && cur <= 7 && p.atCam, panel = $('panel-camera');
+    if (panel.classList.contains('cam-look') !== look) { panel.classList.toggle('cam-look', look); layout(); }
+    if (!rec || cur === CW.DONE) wizIntro(box, p);
+    else if (!W.on) wizResume(box, p, cur);
+    else wizStep(box, p, cur, left);
+    if (had) { var f = box.querySelector('[data-k="' + had + '"]:not([disabled])') || box.querySelector('button:not([disabled])'); if (f) f.focus(); }
+  }
+  function wizOff(p) { return !!busy || nudging || !p.ready || p.printing || p.moving; }
+  function wizWhyOff(box, p) {
+    var t = !mr.connected ? 'No connection to the printer. The steps go on once it is back.' : !p.ready ? 'Klipper is not ready.' : p.printing ? 'Not while a print runs or is paused.' : p.moving ? 'The printer is still moving. Wait until it stands still.' : '';
+    if (t) box.appendChild(el('p', 'cw-why', t));
+  }
+  function wizIntro(box, p) {
+    box.appendChild(el('p', '', 'Measures the XY offset of every tool against T' + INDX.ref() + '. It homes and levels first, says when the camera goes on the bed and when it comes off, and saves each tool once its check passes. The nozzle tips must be clean and well lit.'));
+    if (W.note) box.appendChild(el('p', 'cw-note', W.note));
+    wizWhyOff(box, p);
+    var known = INDX.sv().cam_pos_x != null;
+    box.appendChild(wizRow(wizBtn('start', 'Start step by step', 'primary', function () { wizStart('full'); }, wizOff(p)),
+      known ? wizBtn('moved', 'Camera moved', '', function () { wizStart('moved'); }, wizOff(p)) : null));
+    if (known) box.appendChild(el('p', 'hint', 'Camera moved: finds T' + INDX.ref() + '\'s new spot over the camera. The tool offsets stay.'));
+  }
+  function wizResume(box, p, cur) {
+    box.appendChild(el('p', '', 'You stopped at step ' + cur + ' of 8, ' + CW.steps(W.rec.mode)[cur - 1].mark + (W.rec.mode === 'moved' ? ' (camera moved).' : '.')));
+    if (CW.elsewhere(W.rec, SID, Date.now())) box.appendChild(el('p', 'cw-err', 'Another page or device used these steps less than a minute ago. Go on from one at a time.'));
+    wizWhyOff(box, p);
+    box.appendChild(wizRow(wizBtn('goon', 'Go on', 'primary', wizGoOn, !mr.connected || busy), wizBtn('over', 'Start over', '', function () { wizStart(W.rec.mode); }, wizOff(p)), wizBtn('drop', 'Close it', '', function () { wizOver(''); }, busy || !mr.connected)));
+  }
+  function wizStep(box, p, cur, left) {
+    var ref = 'T' + INDX.ref(), off = wizOff(p), rec = W.rec;
+    box.appendChild(el('h3', 'cw-now', 'Step ' + cur + ' of 8: ' + CW.steps(rec.mode)[cur - 1].mark));
+    var b = el('div', 'cw-do');
+    box.appendChild(b);
+    if (W.hold) wizHold(b, left);
+    else {
+      [null, wizD1, wizD2, wizD3, wizD4, wizD5, wizD6, wizD7, wizD8][cur](b, p, off, ref);
+      if (W.err) { var e = el('p', 'cw-err', W.err); e.setAttribute('role', 'alert'); b.appendChild(e); }
+      if (W.note) b.appendChild(el('p', 'cw-note', W.note));
+      wizWhyOff(b, p);
+      if (INDX.headUncertain() && p.ready) b.appendChild(el('p', 'cw-err', 'INDX is not sure what is on the head. Look at the head and the docks, put it right on the Tools tab, then go on here.'));
+    }
+    var det = el('details', 'cw-all'), ol = el('ol', 'cw-steps');
+    det.open = W.allOpen === true;
+    det.addEventListener('toggle', function () { W.allOpen = det.open; });
+    det.appendChild(el('summary', '', 'All steps'));
+    CW.steps(rec.mode).forEach(function (s, i) {
+      var st = i + 1 < cur ? 'ok' : i + 1 === cur ? 'todo' : 'info', li = el('li', i + 1 === cur ? 'is-next' : '');
+      li.append(el('span', 'state ' + st, i + 1 < cur ? '✓ Done' : i + 1 === cur ? '→ Now' : 'Later'), el('span', 'step-name', (i + 1) + '. ' + s.mark));
+      ol.appendChild(li);
+    });
+    det.appendChild(ol);
+    box.appendChild(det);
+    box.appendChild(wizRow(busy ? wizBtn('stop', 'Stop', 'stop', function () { cancel = true; wizSay('Stopping after this step.'); }) : null,
+      wizBtn('close', 'Stop here for now', '', function () { W.on = false; W.err = ''; wizDraw(true); }, busy)));
+  }
+  function wizHold(b, left) {
+    b.appendChild(el('p', 'cw-err', 'Klipper was held up for a while, and the machine\'s clocks need time to settle before anything moves. The last command was refused and moved nothing, and nothing is sent again by itself.'));
+    b.appendChild(el('p', 'cw-count', left ? 'Ready in ' + Math.floor(left / 60) + ' min ' + ('0' + left % 60).slice(-2) + ' s.' : 'Ready.'));
+    b.appendChild(el('p', 'hint', 'The printer says: ' + W.hold.text));
+    b.appendChild(wizRow(wizBtn('holdgo', 'Go on', 'primary', function () { W.hold = null; W.note = 'This step starts again from its beginning.'; wizDraw(true); }, left > 0 || busy),
+      wizBtn('restart', 'Restart the firmware', '', wizRestart, busy || !mr.connected)));
+  }
+  function wizD1(b, p, off, ref) {
+    var lv = W.rec.nolevel ? '' : ' and level';
+    if (p.homed && (p.level || W.rec.nolevel)) {
+      b.appendChild(el('p', '', 'The printer is homed and level already. The head moves up and out of the way, so there is room to put the camera on the bed.'));
+      b.appendChild(wizRow(wizBtn('home', 'Make room for the camera', 'primary', wizHome, off)));
+      return;
+    }
+    b.appendChild(el('p', '', 'Take the camera off the bed if it is there. The printer then homes' + (lv ? ' and levels the gantry' : '') + ' with ' + ref + ', low over the bed, and lifts the head out of the way.'));
+    b.appendChild(wizRow(wizBtn('home', 'The camera is off: home' + lv, 'primary', wizHome, off)));
+  }
+  function wizD2(b, p, off) {
+    var sv = INDX.sv(), th = INDX.state.toolhead || {}, tp = INDX.macro('TOOL_POSITIONS'), mid = function (i) { var a = th.axis_minimum || [], b = th.axis_maximum || [], k = 'xy'.charAt(i), lo = Array.isArray(a) ? a[i] : a[k], hi = Array.isArray(b) ? b[i] : b[k]; return (+lo + +hi) / 2; };
+    var cfg = INDX.macro('_INDX_CFG_HOME').s || {}, lv = cfg.quad_gantry_level || cfg.z_tilt_ng || cfg.z_tilt || {};
+    b.appendChild(el('p', '', 'Put the camera on the bed, lens up, where the nozzle can reach it. Leave the head where it is.'));
+    if (sv.cam_pos_x != null) b.appendChild(el('p', '', 'It stood at about X' + Math.round(sv.cam_pos_x) + ' Y' + Math.round(sv.cam_pos_y) + ' last time.'));
+    var l = CW.placeList({ clearY: typeof tp.clearance_y === 'number' ? tp.clearance_y : null, dir: +tp.dock_dir, homeX: +tp.probe_x >= 0 ? +tp.probe_x : mid(0), homeY: +tp.probe_y >= 0 ? +tp.probe_y : mid(1), points: lv.points });
+    if (l.length) {
+      b.appendChild(el('p', 'cw-not', 'Keep it away from these places:'));
+      var ul = el('ul', 'cw-places');
+      l.forEach(function (t) { ul.appendChild(el('li', '', t)); });
+      b.appendChild(ul);
+    }
+    b.appendChild(wizRow(wizBtn('on', 'The camera is on the bed', 'primary', wizCamOn, off)));
+  }
+  function wizD3(b, p, off, ref) {
+    if (p.finding) {
+      b.appendChild(el('p', '', 'Answer the dialogs: you move ' + ref + ' over the camera by hand. The steps go on here once it is back over the camera.'));
+      b.appendChild(wizRow(wizBtn('findstop', 'Stop the find', '', function () { wizJob(function () { return run('_INDX_XY_LOCATE_STOP'); }, { still: true }); }, busy || !p.ready)));
+      return;
+    }
+    var known = INDX.sv().cam_pos_x != null;
+    // the height of the trip comes from the camera that was saved: a taller
+    // one would be hit on its side, so it is asked before the first trip and
+    // only here, where every run passes once [EL-CAL-032]
+    if (known) {
+      b.appendChild(el('p', 'cw-ask', 'Is this the same camera as last time?'));
+      b.appendChild(el('p', '', 'The same one: ' + ref + ' goes over the place where it stood, as high as that camera needs, and stops above it. INDX does not lower it by itself.' + (W.rec.mode === 'moved' ? ' From there you can move it up to 12 mm sideways.' : '')));
+      b.appendChild(el('p', '', 'Another one may be taller, and the nozzle would hit its side. If it is another one, if you are not sure' + (W.rec.mode === 'moved' ? ', or if it stands farther away' : '') + ': move ' + ref + ' over it by hand. Dialogs lead through it.'));
+    }
+    else b.appendChild(el('p', '', 'The first time you move ' + ref + ' over the camera by hand. Dialogs lead through it: set Z above the camera, then X and Y switch off and you slide the head.'));
+    b.appendChild(wizRow(known ? wizBtn('reach', 'The same camera: take ' + ref + ' there', 'primary', wizReach, off || INDX.headUncertain()) : null,
+      wizBtn('find', known ? 'Another one, or not sure: by hand' : 'Move ' + ref + ' over the camera', known ? '' : 'primary', wizFind, off || INDX.headUncertain())));
+  }
+  function wizZRow(b, p, off) {
+    var s = W.z, sv = INDX.sv(), low = CW.zStep(p.z || 0, 0, sv).low;
+    b.appendChild(el('p', 'cw-z', 'Z ' + (p.z == null ? '?' : p.z.toFixed(2)) + ' mm' + (sv.cam_pos_z != null ? ', in focus at Z ' + (+sv.cam_pos_z).toFixed(1) + ' last time' : '')));
+    if (low) b.appendChild(el('p', 'cw-low', 'Lower than the height where the nozzle clears the camera: watch the gap.'));
+    b.appendChild(wizRow(wizBtn('down', 'Down ' + s + ' mm', 'manual', function () { wizZ(-W.z); }, off), wizBtn('up', 'Up ' + s + ' mm', 'manual', function () { wizZ(W.z); }, off),
+      wizBtn('zstep', 'Step ' + (s === 1 ? '0.2' : '1') + ' mm instead', '', function () { W.z = W.z === 1 ? 0.2 : 1; wizDraw(true); }, busy)));
+  }
+  function wizD4(b, p, off, ref) {
+    b.appendChild(el('p', '', 'Lower ' + ref + ' until its tip shows in the camera image. INDX cannot feel the camera: watch the gap. One press is one step.'));
+    wizZRow(b, p, off);
+    if (!W.seen) {
+      b.appendChild(el('p', '', 'Is ' + ref + ' not right above the lens? Move it sideways. It goes up for that and stays up. X + is to the right, Y + is to the back.'));
+      var g = W.side;
+      b.appendChild(wizRow(wizBtn('xm', 'X − ' + g, 'manual', function () { wizSide(-W.side, 0); }, off), wizBtn('xp', 'X + ' + g, 'manual', function () { wizSide(W.side, 0); }, off),
+        wizBtn('ym', 'Y − ' + g, 'manual', function () { wizSide(0, -W.side); }, off), wizBtn('yp', 'Y + ' + g, 'manual', function () { wizSide(0, W.side); }, off),
+        wizBtn('side', 'Step ' + (g === 1 ? '3' : '1') + ' mm instead', '', function () { W.side = W.side === 1 ? 3 : 1; wizDraw(true); }, busy),
+        wizBtn('find', 'Move ' + ref + ' by hand', '', wizFind, off || INDX.headUncertain())));
+    }
+    b.appendChild(el('p', 'cw-seen', W.seen ? 'INDX finds a nozzle in the image.' : 'INDX does not find the nozzle in the image yet.'));
+    b.appendChild(el('p', 'hint', 'Then it finds the sharpest height by itself. For that the nozzle goes up to 0.5 mm lower than it is now.'));
+    b.appendChild(wizRow(wizBtn('focus', 'The tip is visible: focus', W.seen ? 'primary' : 'auto', wizFocus, off)));
+  }
+  function wizD5(b, p, off, ref) {
+    if (W.low) b.appendChild(el('p', '', 'The image is sharpest at the lower end of the sweep. It may be sharper lower down: look at the gap first.'));
+    else b.appendChild(el('p', '', 'Finds the sharpest height from Z ' + (p.z == null ? '?' : p.z.toFixed(2)) + ', then centers ' + ref + ' and saves the camera position. The nozzle goes up to 0.5 mm lower than it is now.'));
+    b.appendChild(wizRow(wizBtn('focus', W.low ? 'There is a gap: sweep 0.5 mm lower' : 'Focus', 'primary', wizFocus, off), W.low ? wizBtn('center', 'It is sharp: center ' + ref, '', function () { wizJob(function () { wizPut({ step: 6, focusZ: machinePos().z }); return wizCenterJob(); }); }, off) : null));
+    wizZRow(b, p, off);
+  }
+  function wizD6(b, p, off, ref) {
+    b.appendChild(el('p', '', 'Centers ' + ref + ' in the image, measures how long one mm is in it, and saves this spot as the camera position.'));
+    b.appendChild(wizRow(wizBtn('center', 'Center ' + ref + ' and save', 'primary', function () { wizJob(wizCenterJob); }, off)));
+  }
+  // the new camera position is saved: one tool can be checked against it
+  var checkT = null;
+  function wizD7moved(b, p, off) {
+    var rec = W.rec, n = INDX.macro('TOOL_POSITIONS').tool_count || 0, list = [];
+    for (var i = 0; i < n; i++) if (i !== INDX.ref()) list.push(i);
+    b.appendChild(el('p', '', 'The new camera position is saved and the tool offsets stay: each is a difference from T' + INDX.ref() + ' at the same camera. To be sure, measure one tool again. Nothing is saved by that.'));
+    if (list.length) {
+      var sel = el('select'), lab = el('label', '', 'Tool ');
+      sel.setAttribute('data-k', 'which');
+      list.forEach(function (t) { var o = el('option', '', 'T' + t); o.value = t; sel.appendChild(o); });
+      if (list.indexOf(checkT) < 0) checkT = list[0];
+      sel.value = checkT;
+      sel.disabled = !!busy;
+      sel.addEventListener('change', function () { checkT = +sel.value; });
+      lab.appendChild(sel);
+      b.appendChild(wizRow(lab, wizBtn('check', 'Check this tool', 'auto', function () { wizCheckOne(checkT); }, off || INDX.headUncertain())));
+    }
+    Object.keys(rec.tools).map(Number).forEach(function (t) {
+      var x = rec.tools[t];
+      if (x.state === 'aside') { b.appendChild(el('p', 'cw-bad', 'T' + t + ' was not measured: ' + String(x.why || '').replace(/\.$/, '') + '.')); return; }
+      if (!x.off) return;
+      b.appendChild(el('p', 'cw-cmp', 'T' + t + ': measured ' + xyText(x.off) + ', saved ' + (x.was ? xyText(x.was) + ', difference ' + xyText({ x: x.off.x - x.was.x, y: x.off.y - x.was.y }) : 'none') + ' mm.' + (x.state === 'saved' ? ' The measured offset is saved now.' : '')));
+      if (x.state === 'checked' && Math.abs(x.off.x) <= 3 && Math.abs(x.off.y) <= 3) b.appendChild(wizRow(wizBtn('save' + t, 'Save this offset for T' + t, '', function () { wizSaveMeasured(t); }, off)));
+    });
+    b.appendChild(wizRow(wizBtn('rowsdone', 'Done', 'primary', function () { wizJob(wizRowsDone, { still: true }); }, off)));
+  }
+  function wizD7(b, p, off) {
+    if (W.rec.mode === 'moved') { wizD7moved(b, p, off); return; }
+    var rec = W.rec, open = CW.openTools(rec), wait = CW.waiting(rec), unsure = INDX.headUncertain();
+    var all = Object.keys(rec.tools).map(Number).sort(function (x, y) { return x - y; });
+    if (W.hand >= 0) {
+      var h = W.hand;
+      b.appendChild(el('p', '', 'T' + h + ' is over the camera. Move it with the orange arrows on the image until the nozzle sits on the cross, then save it.'));
+      b.appendChild(wizRow(wizBtn('hsave', 'Save the T' + h + ' offset', 'primary', function () { wizHandSave(h); }, off), wizBtn('hfind', 'Find the nozzle and center it', 'auto', function () { wizJob(centreNozzle); }, off), wizBtn('hleave', 'Leave T' + h + ' as it was', '', function () { wizLeaveTool(h); }, off)));
+      wizZRow(b, p, off);
+    } else if (open.length) {
+      b.appendChild(el('p', '', 'INDX picks up each tool in turn, measures it over the camera and reads T' + INDX.ref() + ' again in between. Each tool is saved when its reading holds.'));
+      b.appendChild(wizRow(wizBtn('tools', open.length > 1 ? 'Measure ' + open.length + ' tools' : 'Measure T' + open[0], 'primary', function () { wizTools(CW.openTools(W.rec)); }, off || unsure)));
+    } else if (wait.length) b.appendChild(el('p', '', wait.length > 1 ? 'These tools need you, one at a time.' : 'One tool needs you.'));
+    else {
+      b.appendChild(el('p', '', all.length ? 'Every tool is done.' : 'There is no other tool to measure.'));
+      b.appendChild(wizRow(wizBtn('rowsdone', 'Go on', 'primary', function () { wizJob(wizRowsDone, { still: true }); }, off)));
+    }
+    var ul = el('ul', 'cw-tools');
+    all.forEach(function (t) {
+      var x = rec.tools[t], li = el('li'), bad = x.state === 'aside' || x.state === 'check', why = String(x.why || '').replace(/\.$/, '');
+      var say = x.state === 'saved' ? 'saved, ' + xyText(x.off) + ' mm' + (x.was ? ' (was ' + xyText(x.was) + ')' : '')
+        : x.state === 'left' ? 'left, its old offset stays' : x.state === 'open' ? 'not measured yet' : 'not saved: ' + why + (x.off ? ' (' + xyText(x.off) + ' mm)' : '');
+      li.append(el('strong', '', 'T' + t + ': '), el('span', bad ? 'cw-bad' : '', say + '.'));
+      if (bad && W.hand !== t) li.appendChild(wizRow(
+        wizBtn('again' + t, 'Try T' + t + ' again', 'auto', function () { wizTools([t]); }, off || unsure), wizBtn('hand' + t, 'By hand', 'manual', function () { wizHand(t); }, off || unsure),
+        x.off && Math.abs(x.off.x) <= 3 && Math.abs(x.off.y) <= 3 ? wizBtn('any' + t, 'Save it anyway', '', function () { wizSaveMeasured(t); }, off) : null,
+        wizBtn('leave' + t, 'Leave it', '', function () { wizLeaveTool(t); }, off)));
+      ul.appendChild(li);
+    });
+    b.appendChild(ul);
+  }
+  function wizD8(b, p, off) {
+    if (p.atCam) {
+      b.appendChild(el('p', '', 'The head is still over the camera.'));
+      b.appendChild(wizRow(wizBtn('away', 'Take the head away', 'primary', wizLeave, off)));
+      return;
+    }
+    b.appendChild(el('p', '', 'Take the camera off the bed. INDX keeps it noted as on the bed until you say so, and stops whatever would come down on it.'));
+    b.appendChild(wizRow(wizBtn('off', 'The camera is off the bed', 'primary', wizCamOff, busy || !p.ready)));
+  }
+  // A find that ended with the camera saved still has one dialog to come (the
+  // list of tools): the steps take it for a few seconds. One that was stopped
+  // has none. By hand ends with the tool away from the camera, whatever took it
+  var wasFinding = false;
+  INDX.onStatus(function () {
+    var f = finding();
+    if (wasFinding && !f) W.findEnd = refFresh() ? Date.now() : 0;
+    wasFinding = f;
+    if (W.hand >= 0 && !busy && (!atCam() || activeTool() !== W.hand)) W.hand = -1;
+  });
+  INDX.onStatus(function () {
+    if (busy || (INDX.state.idle_timeout || {}).state !== 'Printing') idleAt = Date.now();
+    wizDraw();
+  });
+  mr.on('state', function () { if (!mr.connected) idleAt = 0; wizDraw(); });
+  function wizLoad() {
+    return mr.dbGet('cam_wizard').then(function (r) {
+      if (W.rec) return;
+      W.rec = CW.readRecord(r);
+      wizDraw(true);
+    });
+  }
+  try { if (localStorage.getItem('indx.setlevel') === 'expert') $('cam-single').open = true; } catch (e) { /* storage blocked */ }
+
   // ---------- start ----------
   function init() {
+    wizLoad();
     mr.dbGet('camera').then(function (v) {
       if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { cam[k] = v[k]; });
       // the zoom is kept, the view opens centered on the crosshair [EL-UI-010]
@@ -1829,4 +2585,5 @@
   var started = false;
   mr.on('state', function (s) { if (s === 'open' && !started) { started = true; init(); } });
   syncControls();
+  wizDraw(true);
 })();

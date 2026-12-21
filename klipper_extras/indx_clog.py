@@ -361,6 +361,9 @@ LOG_TAIL_WIDE = 1024 * 1024  # and this much once when a wanted line is not in i
 # each; tools 0 to RACE_HISTORY_TOOLS - 1 (the saved value's size is fixed)
 RACE_HISTORY_N = 8
 RACE_HISTORY_TOOLS = 64
+# what Klipper says of a board's (MCU's) shutdown before it has the reason
+MCU_SHUTDOWN = "MCU shutdown"
+MCU_REASON_S = 0.2         # s the event waits for the reason at most (it comes in the same call)
 # the heater model's shutdown (Kalico's INDX heater) [EL-TC-152]
 RACE_DROP_RE = re.compile(r"Modelled \w+ temperature [-\d.]+ exceeds measured temperature")
 LOG_SIDE_EVERY = 60.0      # s: the sidecar's counts are saved at most this often while they change
@@ -463,6 +466,28 @@ TREND_REF_G = 25.0
 # stall_late_s late is a gap; the last STALL_KEEP are kept.
 STALL_PERIOD_S = 0.5
 STALL_KEEP = 20
+# the hold after a stall: INDX starts no setup or calibration motion by hand
+# while Klipper's MCU clocks settle (_INDX_STALL_HOLD in the macros).
+# Kalico's clocksync asks each MCU for its 32-bit clock about once a second
+# and extends it by the difference to the last answer, modulo 2^32: more than
+# 2^32 ticks between two answers (10.7 s at 400 MHz, 8.3 s at 520 MHz) lose a
+# wrap. The clock regression then takes minutes to come back: the estimate
+# runs ahead for about 25 s, then falls behind the MCU, up to 1.5 s about
+# 60 s after the stall, and every move queued while it is behind is "Timer
+# too close". The error is under 0.01 s again after about 290 s.
+#   HOLD_STALL_S  a stall this long (s) starts a hold (hold_stall_s)
+#   HOLD_S        how long when no MCU can have lost a wrap (hold_s)
+#   HOLD_WRAP_S   how long when one can have (hold_wrap_s)
+#   WRAP_SLACK_S  the time between two clock answers is at most this much
+#                 longer than the stall measured: the watch's period and the
+#                 time between two clock requests
+#   HOLD_START_S  this long after the watch starts only a stall that can have
+#                 lost a wrap starts a hold: a slow host is busy then
+HOLD_STALL_S = 5.0
+HOLD_S = 60.0
+HOLD_WRAP_S = 300.0
+WRAP_SLACK_S = STALL_PERIOD_S + 1.0
+HOLD_START_S = 60.0
 # reactor holds far shorter than a stall: a load cell probe dies ("Timer too
 # close") from a main loop hold of about 0.1 s. A second timer due every
 # HOLD_PERIOD_S: how late it runs is how long the loop was held (at least
@@ -524,8 +549,9 @@ _DROP = object()
 # archived tools and docks the settings snapshot lists (a count, no names)
 ARCHIVE_KEEP = 50
 # saved variables that are personal or kept elsewhere (indx_log_share: the
-# setting that is gone, dropped at start-up [EL-CLOG-029])
-SKIP_VARS = re.compile(r"^(t\d+_name|t\d+_spool|indx_tools_db|indx_archive|indx_telemetry_id|indx_telemetry|indx_log_share)$")
+# setting that is gone, dropped at start-up [EL-CLOG-029]; indx_upload_optin:
+# a secret token, where a build that recorded that choice saved one)
+SKIP_VARS = re.compile(r"^(t\d+_name|t\d+_spool|indx_tools_db|indx_archive|indx_telemetry_id|indx_telemetry|indx_log_share|indx_upload_optin)$")
 
 from klippy import chelper
 
@@ -917,10 +943,17 @@ class StallWatch(object):
     it runs more than late_s late, Klipper's main loop was held up that long
     (nothing else ran meanwhile) and the gap is kept with the host's memory,
     read from /proc only then. Bounded: the last `keep` gaps and a few
-    counters, for the whole session and for the print running."""
+    counters, for the whole session and for the print running. A long gap
+    also starts the hold (hold_note, hold_status); wrap_s: the shortest time
+    in which an MCU's 32-bit clock wraps, None when unknown."""
 
-    def __init__(self, late_s=1.5, period_s=STALL_PERIOD_S, keep=STALL_KEEP, host=host_now):
+    def __init__(self, late_s=1.5, period_s=STALL_PERIOD_S, keep=STALL_KEEP, host=host_now,
+                 hold_stall_s=HOLD_STALL_S, hold_s=HOLD_S, hold_wrap_s=HOLD_WRAP_S, wrap_s=None):
         self.late_s, self.period_s = float(late_s), float(period_s)
+        self.hold_stall_s, self.hold_s = float(hold_stall_s), float(hold_s)
+        self.hold_wrap_s, self.wrap_s = float(hold_wrap_s), wrap_s
+        self.started = None        # reactor time of the first tick
+        self.held = None           # (stall s, reactor time it was seen, reactor time the hold ends)
         self.host = host
         self.gaps = collections.deque(maxlen=keep)   # (wall time, late s, avail MB, swap MB, swap total MB, rss MB, printing)
         self.due = None
@@ -940,8 +973,11 @@ class StallWatch(object):
     def tick(self, eventtime, wall, printing=False):
         """Returns (next wake time, the gap tuple or None)."""
         gap = None
+        if self.started is None:
+            self.started = eventtime
         if self.due is not None:
             late = eventtime - self.due
+            self.held = self.hold_note(late, eventtime)
             if late > self.late_s:
                 try:
                     avail, swap, swap_total, rss = self.host()
@@ -957,6 +993,36 @@ class StallWatch(object):
                     self.print_s += late
         self.due = eventtime + self.period_s
         return self.due, gap
+
+    def hold_note(self, late, now):
+        """The hold as it is after a gap of late s seen at now: a longer one
+        than the hold already on replaces it, so a later stall starts the
+        window again and a short one never ends a long hold early."""
+        if late < self.hold_stall_s:
+            return self.held
+        if self.wrap_s is not None and late + WRAP_SLACK_S >= self.wrap_s:
+            end = now + self.hold_wrap_s
+        elif self.started is None or now - self.started < HOLD_START_S:
+            return self.held
+        else:
+            end = now + self.hold_s
+        if self.held is not None and end <= self.held[2]:
+            return self.held
+        return (late, now, end)
+
+    def hold_status(self, now):
+        """stall_s: how long the stall behind the hold was, at and until: the
+        reactor times it was seen and the hold ends, left: whole seconds to go
+        (0: no hold). All 0 before the first one, and unchanged between
+        stalls once left is 0. A stall whose tick has not run yet counts: the
+        command behind a reload in one script runs before any timer."""
+        held = self.held
+        if self.due is not None and now - self.due >= self.hold_stall_s:
+            held = self.hold_note(now - self.due, now)
+        if held is None:
+            return {"stall_s": 0.0, "at": 0.0, "until": 0.0, "left": 0}
+        return {"stall_s": round(held[0], 1), "at": round(held[1], 1), "until": round(held[2], 1),
+                "left": max(0, int(math.ceil(held[2] - now)))}
 
     def summary(self):
         """The print's stalls for its line in the support log."""
@@ -986,6 +1052,8 @@ class StallWatch(object):
 class IndxClog:
     # when a restart was asked for (set in __init__ too)
     restart_at = None
+    # an install id made at this start, until _ready has it saved
+    new_id = None
 
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -1101,7 +1169,10 @@ class IndxClog:
         gcode.register_command("INDX_WEAR_RESET", self.cmd_INDX_WEAR_RESET,
                                desc="Wear trends: start the baselines over, every tool or TOOL=<n> (after a repair or new parts). Moves: nothing")
         # host stalls (Klipper's main loop held up) and the host's memory at print start
-        self.stall = StallWatch(config.getfloat("stall_late_s", 1.5, minval=0.5))
+        self.stall = StallWatch(config.getfloat("stall_late_s", 1.5, minval=0.5),
+                                hold_stall_s=config.getfloat("hold_stall_s", HOLD_STALL_S, minval=2.0),
+                                hold_s=config.getfloat("hold_s", HOLD_S, minval=0.0, maxval=900.0),
+                                hold_wrap_s=config.getfloat("hold_wrap_s", HOLD_WRAP_S, minval=0.0, maxval=900.0))
         self.stall_mem_min = config.getfloat("stall_mem_min_mb", 150.0, minval=0.0)
         self.stall_swap_max = config.getfloat("stall_swap_max", 0.8, minval=0.0, maxval=1.0)
         gcode.register_command("INDX_CLOG", self.cmd_INDX_CLOG,
@@ -1284,6 +1355,7 @@ class IndxClog:
             if m in MODES:
                 self.mode = m
             self._drop_share_var()
+            self._make_install_id()
         self.printer.lookup_object("gcode").register_output_handler(self._gcode_out)
         # the inductive XY sensor confirms a hand step as 3 taps do
         ta = self.printer.lookup_object("indx_tool_align", None)
@@ -1292,6 +1364,10 @@ class IndxClog:
             ta.register_trigger_handler(self._sensor_trigger)
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._shutdown)
+        # a board's own reason comes in an event of its own, right after
+        # klippy:shutdown: its name in Kalico now, and its earlier one
+        for ev in ("klippy:analyze_shutdown", "klippy:notify_mcu_shutdown"):
+            self.printer.register_event_handler(ev, self._shutdown_reason)
         # a Z home whose first approach stopped on a trigger that was not the
         # bed: said in plain words before Klipper's own error [EL-HOM-032]
         self._zhome = None
@@ -1422,6 +1498,7 @@ class IndxClog:
         reactor.register_timer(reactor_safe(pr, "indx_clog: log compaction", self._compact_timer, 600.0),
                                reactor.monotonic() + 30.0)
         reactor.register_timer(self._fb_timer, reactor.monotonic() + 5.0)
+        self.stall.wrap_s = self._clock_wrap_s()
         reactor.register_timer(reactor_safe(pr, "indx_clog: stall watch", self._stall_timer, 1.0),
                                reactor.monotonic() + 1.0)
         reactor.register_timer(reactor_safe(pr, "indx_clog: hold watch", self._hold_timer, HOLD_PERIOD_S),
@@ -1432,12 +1509,10 @@ class IndxClog:
         self._fb_after_shutdown()
         if self.trend_upgraded:
             self.log_event("wear", "wear baselines start over (trend file version %d)" % TREND_VERSION)
-        # the random install id, once
-        if self.save_vars is not None and not self.save_vars.allVariables.get("indx_telemetry_id"):
-            gcode = self.printer.lookup_object("gcode")
-            self.printer.get_reactor().register_callback(reactor_safe(
-                self.printer, "indx_clog: install id", lambda e: gcode.run_script(
-                    "SAVE_VARIABLE VARIABLE=indx_telemetry_id VALUE='\"%s\"'" % uuid.uuid4().hex[:12])))
+        # an install id made at connect goes into the file (commands run only
+        # once Klipper is ready)
+        if self.new_id:
+            reactor.register_callback(reactor_safe(self.printer, "indx_clog: install id", self._save_install_id))
         args = self.printer.get_start_args() if hasattr(self.printer, "get_start_args") else {}
         # setup_rev: the release the setup was made with (indx_setup_rev;
         # None until INIT_STATE has stamped it) [EL-SET-051]
@@ -1541,20 +1616,72 @@ class IndxClog:
         except Exception:
             return ""
 
-    def _shutdown(self):
-        self.tap_armed = False
+    def _state_line(self):
+        # the first line of Klipper's state message, "" when unreadable
         try:
             m = self.printer.get_state_message()
-            msg = m[0] if isinstance(m, tuple) else m
+            return str((m[0] if isinstance(m, tuple) else m) or "").strip().split("\n")[0]
         except Exception:
-            msg = ""
+            return ""
+
+    _mcu_stop = None            # a board's shutdown whose reason has not come yet
+
+    def _shutdown(self):
+        self.tap_armed = False
+        msg = self._state_line()
         # mode: the speed mode at the shutdown, for the next start's race
         # drop (_log_race_drop) [EL-TC-152]
-        self.log_event("shutdown", (msg or "shutdown").strip().split("\n")[0], level="error", force=True,
-                       mode=self._toolchange_mode())
+        more = {"mode": self._toolchange_mode()}
+        if msg == MCU_SHUTDOWN:
+            # a board (MCU) shut down. Klipper has only these two words yet:
+            # the reason comes once every handler of klippy:shutdown has run
+            # (_shutdown_reason). The event waits for it, with the time, print
+            # state and tool of now. The timer and the restart (_file_close)
+            # write it when no reason comes
+            self._mcu_stop = dict(more, at=round(time.time()))
+            try:
+                self._mcu_stop.update(tool=self._active(), state=(
+                    self.print_stats.get_status(0.0).get("state") if self.print_stats is not None else None))
+            except Exception:
+                logging.exception("indx_clog: the print state at a shutdown")
+            try:
+                reactor = self.printer.get_reactor()
+                reactor.register_callback(reactor_safe(self.printer, "indx_clog: a board's shutdown", lambda e: self._shutdown_log()),
+                                          reactor.monotonic() + MCU_REASON_S)
+            except Exception:
+                logging.exception("indx_clog: the wait for a shutdown's reason")
+                self._shutdown_log()
+        else:
+            self.log_event("shutdown", msg or "shutdown", level="error", force=True, **more)
         if self.last_state in ("printing", "paused"):
             self._tele_write("shutdown")
             self.last_state = "shutdown"
+
+    def _shutdown_reason(self, msg=None, details=None, *args):
+        # every shutdown comes here: only a board's has an event that waits
+        if self._mcu_stop is None:
+            return
+        text = ""
+        try:
+            if isinstance(details, dict) and details.get("reason"):
+                # the words of Klipper's own message (error_mcu.py), which may not have it yet
+                text = "%sMCU '%s' shutdown: %s" % ("Previous " if details.get("event_type") == "is_shutdown" else "",
+                                                   details.get("mcu", "?"), str(details["reason"]).strip().split("\n")[0])
+        except Exception:
+            logging.exception("indx_clog: a shutdown's reason")
+        if text or self._state_line() != MCU_SHUTDOWN:
+            self._shutdown_log(text)
+
+    def _shutdown_log(self, text=""):
+        """The event of a board's shutdown, once: with the reason, else with
+        what Klipper's state message says by now. Never raises."""
+        more, self._mcu_stop = self._mcu_stop, None
+        if more is None:
+            return
+        try:
+            self.log_event("shutdown", text or self._state_line() or MCU_SHUTDOWN, level="error", force=True, **more)
+        except Exception:
+            logging.exception("indx_clog: the shutdown event")
 
     def _gcode_out(self, msg):
         if "action:prompt_" in msg:
@@ -3668,6 +3795,7 @@ class IndxClog:
         restart. The writer writes every line queued before, in order, then
         ends, and is joined for at most CLOSE_JOIN_S. Not at a shutdown: the
         log records it and keeps working until the restart. [EL-PY-037]"""
+        self._shutdown_log()            # a shutdown still waiting for its reason
         q, th = getattr(self, "_fileq", None), getattr(self, "_filet", None)
         self._file_closed = True
         self._fileq = None
@@ -4564,6 +4692,29 @@ class IndxClog:
         # in place [EL-PY-032]
         sv.allVariables = {k: v for k, v in old.items() if k != SHARE_VAR_GONE}
         logging.info("indx_clog: dropped %s (the sharing setting is gone); the next save writes the file without it", SHARE_VAR_GONE)
+
+    def _make_install_id(self):
+        """The random install id, made once for a variables file. In memory
+        from connect on, so that the first line any module logs (some log at
+        klippy:ready before _ready here) has it; _ready saves the same value.
+        Any save before that writes it too: each one starts from this
+        dictionary."""
+        sv = self.save_vars
+        old = getattr(sv, "allVariables", None)
+        if not isinstance(old, dict) or old.get("indx_telemetry_id"):
+            return
+        self.new_id = uuid.uuid4().hex[:12]
+        # a new dictionary, as every save does [EL-PY-032]
+        sv.allVariables = dict(old, indx_telemetry_id=self.new_id)
+
+    def _save_install_id(self, eventtime):
+        """Save the id made at connect, unless something has put another one in
+        its place since. Looked at with the G-code lock held: a script that runs
+        until then can be what sets it."""
+        gcode, new_id, self.new_id = self.printer.lookup_object("gcode"), self.new_id, None
+        with gcode.get_mutex():
+            if self.save_vars.allVariables.get("indx_telemetry_id") in (None, "", new_id):
+                gcode.run_script_from_command("SAVE_VARIABLE VARIABLE=indx_telemetry_id VALUE='\"%s\"'" % new_id)
 
     def cmd_INDX_LOG(self, gcmd):
         if gcmd.get("SHARE", None) is not None or gcmd.get("ENABLE", None) is not None:
@@ -5569,6 +5720,13 @@ class IndxClog:
         return ({"n": self.stall.total, "max_s": round(self.stall.longest, 1),
                  "holds": self.stall.holds.status()} if getattr(self, "stall", None) is not None else {})
 
+    def _status_hold(self):
+        # the hold after a long stall, for _INDX_STALL_HOLD and the INDX Suite
+        # interface. The time is taken now, not from the status: a macro may
+        # read it behind the command that held Klipper up
+        st = getattr(self, "stall", None)
+        return st.hold_status(self.printer.get_reactor().monotonic()) if st is not None else {}
+
     def _cfg_status(self):
         # printer.configfile's status (its own dicts, nothing built), None when unreadable
         try:
@@ -5744,6 +5902,19 @@ class IndxClog:
                 "stall_gaps": len(self.stall.gaps) if getattr(self, "stall", None) is not None else 0}
 
     # ---- host stalls: Klipper's main loop held up ----
+    def _clock_wrap_s(self):
+        # the shortest time in which an MCU's 32-bit clock wraps, from the
+        # clock rates the MCUs report; None when none can be read
+        wrap = None
+        for name, mcu in self.printer.lookup_objects("mcu"):
+            try:
+                s = 2.0 ** 32 / float(mcu.get_constant_float("CLOCK_FREQ"))
+            except Exception:
+                logging.info("indx_clog: no clock rate from %s", name)
+                continue
+            wrap = s if wrap is None else min(wrap, s)
+        return wrap
+
     def _stall_timer(self, eventtime):
         st = self.stall
         state = None
@@ -5893,6 +6064,7 @@ STATUS_KEYS = {
     "wear": lambda o, st: list(o.wear),
     "trends": lambda o, st: o._status_trends(),
     "stalls": lambda o, st: o._status_stalls(),
+    "stall_hold": lambda o, st: o._status_hold(),
     "model": lambda o, st: o._model(),
     "feedback": lambda o, st: o._fb_status(),
     # the heater model shutdown in race mode this start follows (its text,
@@ -5922,7 +6094,8 @@ def _status_whole(o, st):
     return {"soak": o._soak_status(), "tap": o._tap_status(), "mode": o.mode, "tools": o._status_tools(),
             "quiet": bool(o.quiet_open), "samples": len(o.ring), "lc_means": dict(o.lc_means), "tip": dict(o.tip),
             "findings": list(o.findings), "log": dict(o._log_cache), "wear": list(o.wear),
-            "trends": o._status_trends(), "stalls": o._status_stalls(), "model": o._model(), "feedback": o._fb_status(),
+            "trends": o._status_trends(), "stalls": o._status_stalls(), "stall_hold": o._status_hold(),
+            "model": o._model(), "feedback": o._fb_status(),
             "race_drop": getattr(o, "race_drop", ""),
             "lc_cpg_only": o._cpg_only(cfg) if cfg is not None else o._cpg_only(),
             "cfg_pending": o._cfg_pending(cfg) if cfg is not None else {},
