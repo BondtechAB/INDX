@@ -33,7 +33,7 @@ What it does, in order (`moonraker_extras/indx.py`, a Moonraker component, becau
 The card shows only when the printer has all of this:
 
 - a Klipper or Kalico checkout whose flasher knows SAME5x boards (update Klipper or Kalico if it says it does not)
-- `make` and `arm-none-eabi-gcc` 10 or newer (`sudo apt install make gcc-arm-none-eabi`). The card checks that the compiler is installed, not its version: with an older one the build fails ([The Compiler](#the-compiler-arm-none-eabi-gcc-10-or-newer))
+- `make`, `arm-none-eabi-gcc` 10 or newer and its C++ library (`sudo apt install make gcc-arm-none-eabi libstdc++-arm-none-eabi-dev`). The card checks that the compiler and the library are installed, not the compiler's version: with an older one the build fails ([The Compiler](#the-compiler-arm-none-eabi-gcc-10-or-newer))
 - exactly one INDX toolboard on USB (`/dev/serial/by-id/usb-Bondtech_INDX...`), the one `[mcu indxmcu]` uses; a toolboard on CAN is not flashed from here
 - passwordless `sudo` (Klipper's flasher runs `sudo dfu-util` for this board)
 
@@ -80,11 +80,13 @@ The INDX board's firmware code in Kalico (`src/indx/`) is C++, and Kalico builds
 arm-none-eabi-gcc --version
 ```
 
-The first line gives the GCC version, for example `12.2.1`. 10 or higher builds the board; 8 or 9 does not. When the command is not found, install it with `sudo apt install gcc-arm-none-eabi` and check again.
+The first line gives the GCC version, for example `12.2.1`. 10 or higher builds the board; 8 or 9 does not. When the command is not found, install it with `sudo apt install gcc-arm-none-eabi libstdc++-arm-none-eabi-dev` and check again.
+
+**The C++ library is a package of its own,** `libstdc++-arm-none-eabi-dev`. `gcc-arm-none-eabi` does not depend on it: apt adds it only by way of recommended packages, so a host that installs packages without the recommended ones has the compiler but not the library. It looks like this: the compiler is found and new enough, but the C++ files in `src/indx/` (`ir_sensor` and others) do not build. Install it with `sudo apt install libstdc++-arm-none-eabi-dev` and build again.
 
 **What an older compiler does.** The build stops at the first file of `src/indx/`. GCC 8 and 9 do not know the option `-std=c++20` (they call it `-std=c++2a`) and report it as an unrecognized command line option. Past that, their C++ library has no `<numbers>` header, which the board's status LED code uses, so the build would end with a fatal error that the file `numbers` is not found. The board then keeps its old firmware, and after the next Kalico update Klipper can stop with an MCU protocol error ([After a Kalico Update](troubleshooting-hardware.md#mcu-protocol-error-after-a-kalico-update)).
 
-**Which version your OS installs.** `sudo apt install gcc-arm-none-eabi` installs the one of your OS release. `cat /etc/os-release` names the release.
+**Which version your OS installs.** `sudo apt install gcc-arm-none-eabi libstdc++-arm-none-eabi-dev` installs the compiler of your OS release and the C++ library that goes with it. `cat /etc/os-release` names the release.
 
 | OS release | `gcc-arm-none-eabi` |
 |---|---|
@@ -94,11 +96,11 @@ The first line gives the GCC version, for example `12.2.1`. 10 or higher builds 
 | Ubuntu 22.04 | 10.3 |
 | Ubuntu 24.04 | 13.2 |
 
-Some vendor images and older OS images are based on Debian 11 (bullseye). Bullseye has no newer package, not in its backports either.
+Some vendor images and older OS images are based on Debian 11 (bullseye). Bullseye has no newer package, not in its backports either. `libstdc++-arm-none-eabi-dev` is in every release in the table except bullseye, where the install line above stops without installing anything.
 
 **Getting a newer compiler,** the least risky way first:
 
-1. **Your OS release's own package**, where the table above shows 10 or newer: `sudo apt update`, then `sudo apt install gcc-arm-none-eabi`, then `arm-none-eabi-gcc --version` again.
+1. **Your OS release's own package**, where the table above shows 10 or newer: `sudo apt update`, then `sudo apt install gcc-arm-none-eabi libstdc++-arm-none-eabi-dev`, then `arm-none-eabi-gcc --version` again.
 2. **Arm's GNU Toolchain in a folder of its own**, used for the build only. It leaves the OS's packages as they are, and deleting the folder removes it. Arm builds it for 64-bit Linux hosts: x86_64 and AArch64 (arm64). There is none for a 32-bit Arm OS (armhf). Check which one the printer's OS is:
 
    ```bash

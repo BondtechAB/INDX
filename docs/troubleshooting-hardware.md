@@ -8,6 +8,7 @@ Problems with the hardware, the connection to the INDX board and the first setup
 - [MCU Protocol Error After a Kalico Update](#mcu-protocol-error-after-a-kalico-update)
 - [The Link Board Is Not Found on a Raspberry Pi 3](#the-link-board-is-not-found-on-a-raspberry-pi-3)
 - [The Heatsink Fan Runs All the Time at Start](#the-heatsink-fan-runs-all-the-time-at-start)
+- [The Heatsink Fan Never Stops and Reports 0 rpm](#the-heatsink-fan-never-stops-and-reports-0-rpm)
 - [The Accelerometer Does Not Respond](#the-accelerometer-does-not-respond)
 - [The Extruder Feeds the Wrong Way](#the-extruder-feeds-the-wrong-way)
 - ["Extrude Below Minimum Temp"](#extrude-below-minimum-temp)
@@ -50,7 +51,8 @@ On RepRapFirmware, the bootloader started with the jumper resets the CAN address
 
 1. Build and flash the INDX board from the updated Kalico: [Kalico by Hand](flashing.md#kalico-by-hand), or with the full install **Update the toolhead firmware** in the INDX Suite interface ([From the INDX Suite Interface](flashing.md#from-the-indx-suite-interface-full-install)). When the main board is listed too, flash it as after any Kalico update.
 2. If the build stops with an error about `-std=c++20` or a missing `numbers` file, the compiler on the host is too old: [The Compiler: arm-none-eabi-gcc 10 or Newer](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer). Do not change the build flags to get past it ([Leave Kalico's Build Flags as They Are](flashing.md#leave-kalicos-build-flags-as-they-are)).
-3. After the flash, restart the Klipper service and check that the error is gone.
+3. If the compiler is 10 or newer and the C++ files in `src/indx/` still do not build, for example because another C++ header such as `cstdint` or `optional` is missing, the compiler's C++ library is not installed: `sudo apt install libstdc++-arm-none-eabi-dev`, then build again ([The Compiler](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer)).
+4. After the flash, restart the Klipper service and check that the error is gone.
 
 ## The Link Board Is Not Found on a Raspberry Pi 3
 
@@ -93,6 +95,20 @@ After the reboot, `ls /dev/serial/by-id/` should show the Link Board. Then go on
 ## The Heatsink Fan Runs All the Time at Start
 
 The heatsink fan runs all the time when the INDX board has no firmware, and while its firmware is being updated. If the fan runs without stopping and Klipper cannot connect to `indxmcu`, flash the firmware ([The INDX Board (indxmcu) Does Not Connect](#the-indx-board-indxmcu-does-not-connect)).
+
+If Klipper connects and the fan still never stops, see [The Heatsink Fan Never Stops and Reports 0 rpm](#the-heatsink-fan-never-stops-and-reports-0-rpm).
+
+## The Heatsink Fan Never Stops and Reports 0 rpm
+
+**What you see.** Klipper connects to `indxmcu`, but the heatsink fan runs from power-on, never stops and reports 0 rpm. About 5 seconds after the extruder motor is enabled, Klipper shuts down with `INDX Heatsink fan block detected`.
+
+**Why.** One of the two flat cables between the boards in the Smart Head may not be fully seated. Klipper shuts down with this message when the fan should run and reads under 1000 rpm for about 5 seconds, so it also comes when the fan turns but its speed does not reach the board.
+
+**What to do.**
+
+1. Power the printer off.
+2. Read the [FFC Cable Warning](hardware-specs.md#ffc-cable-warning), then check both flat cables. Reseat a cable that is not all the way in, straight, and lock its latch.
+3. Power on. Once Klipper has started, the fan should stand still while the nozzle is under 40 °C with its heater and the extruder motor off, and report its speed when it runs.
 
 ## The Accelerometer Does Not Respond
 

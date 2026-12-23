@@ -1326,9 +1326,13 @@ class IndxData:
         except Exception:
             return {}
 
-    def _status(self, name, eventtime=0.0):
+    def _status(self, name, eventtime=None):
+        # the time now unless given: print_stats works its print time out
+        # from it and keeps a part of that [EL-PY-044]
         o = self._obj(name)
         try:
+            if eventtime is None:
+                eventtime = self.reactor.monotonic()
             return o.get_status(eventtime) if o is not None else {}
         except Exception:
             return {}
@@ -2013,6 +2017,47 @@ def make_report_data(logs, names, info, now=None, host=None, user=None, stop=Non
     return {"file": REPORT_FILE, "at": data["made"], "stops": len(stops.get("rows") or ()) + int(stops.get("more") or 0)}
 
 
+class NulMarks:
+    """Replaces each run of NUL bytes in log text (a power cut leaves them in
+    the file, and an editor then takes the whole file for UTF-16) with one
+    marker, "[<n> NUL bytes removed]". A line at a time: a run that ends a
+    piece of an overlong line is held, and joins the run that starts the next
+    piece, so a run split between two reads is still one marker."""
+
+    RX_RUN = re.compile("\0+")
+
+    def __init__(self):
+        self.held = 0
+
+    @staticmethod
+    def mark(n):
+        return "[%d NUL bytes removed]" % n
+
+    def clean(self, ln):
+        if not self.held and "\0" not in ln:
+            return ln
+        pre = ""
+        if self.held:
+            lead = len(ln) - len(ln.lstrip("\0"))
+            self.held += lead
+            ln = ln[lead:]
+            if not ln:
+                return ""
+            pre = self.mark(self.held)
+            self.held = 0
+        if ln.endswith("\0"):
+            # no line end: the piece goes on in the next line
+            tail = len(ln) - len(ln.rstrip("\0"))
+            self.held = tail
+            ln = ln[:-tail]
+        return pre + self.RX_RUN.sub(lambda m: self.mark(len(m.group(0))), ln)
+
+    def flush(self):
+        """The marker of a run the file ended in, or ""."""
+        n, self.held = self.held, 0
+        return self.mark(n) if n else ""
+
+
 def _bundle_name(now):
     return "indx_support_%s.zip" % time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
 
@@ -2056,15 +2101,21 @@ def _make_bundle(logs, settings, names, info, klippy_log, klippy_bytes, moonrake
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
         def add_lines(arcname, lines, feed=None, clean=red.line):
             n = 0
+            nul = NulMarks()
             with zf.open(arcname, "w") as out:
                 for ln in lines:
                     if stop is not None and stop():
                         raise BundleStopped()
-                    ln = clean(ln)
+                    ln = clean(nul.clean(ln))
+                    out.write(ln.encode("utf-8"))
+                    if feed is not None and ln:
+                        feed(ln)
+                    n += 1
+                ln = nul.flush()
+                if ln:
                     out.write(ln.encode("utf-8"))
                     if feed is not None:
                         feed(ln)
-                    n += 1
             return n
 
         # [EL-DATA-009] the INDX log: its parts in order (a long print's log

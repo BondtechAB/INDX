@@ -87,5 +87,34 @@ test('the refusals of G28 and of a tool change name the button by its label', fu
   assert.ok(mac.split('Head: by hand, ' + HC.LABEL).length - 1 >= 3);
 });
 
+// [EL-HOM-049] the confirm of an empty head
+test('no tool recorded: the empty-head confirm shows, runs INDX_CONFIRM_EMPTY', function () {
+  var v = HC.viewEmpty({ active_tool: -1 });
+  assert.strictEqual(v.show, true);
+  assert.strictEqual(v.cmd, 'INDX_CONFIRM_EMPTY');
+  assert.strictEqual(HC.viewEmpty({ active_tool: '-1' }).show, true);
+  assert.strictEqual(HC.viewEmpty({}).show, true);
+});
+test('a tool recorded: the empty-head confirm is not shown', function () {
+  assert.strictEqual(HC.viewEmpty({ active_tool: 0 }).show, false);
+  assert.strictEqual(HC.viewEmpty({ active_tool: '2' }).show, false);
+});
+test('the empty-head dialog: short title, a look first, once, nothing stored, no em dash', function () {
+  var v = HC.viewEmpty({ active_tool: -1 }), d = v.dialog;
+  assert.ok(d.title.length <= 28, d.title);
+  assert.ok(/looked/.test(d.text) && /once/.test(d.text) && /stores nothing/.test(d.text) && /10 minutes/.test(d.text), d.text);
+  [v.sub, d.title, d.text, d.ok].forEach(function (s) { assert.ok(s.indexOf('\u2014') < 0, s); });
+});
+test('index.html, use.js and help.js wire the empty-head confirm', function () {
+  var card = html.slice(html.indexOf('id="head-hand"'), html.indexOf('</section>', html.indexOf('id="head-hand"')));
+  assert.ok(/id="u-empty-item" hidden/.test(card) && card.indexOf('<b>' + HC.LABEL_EMPTY + '</b>') >= 0);
+  assert.ok(/id="u-confirm-empty" data-plock="cmd:INDX_CONFIRM_EMPTY"/.test(card));
+  assert.ok(/IndxHeadConfirm\.viewEmpty\(INDX\.sv\(\)\)/.test(use) && /INDX\.confirmClick\(\$\('u-confirm-empty'\)[\s\S]{0,120}INDX\.run\(emptyView\.cmd\)/.test(use));
+  assert.ok(/cmd: 'INDX_CONFIRM_EMPTY'/.test(help));
+});
+test('the refusal names the button by its label', function () {
+  assert.ok(mac.indexOf('Head: by hand, ' + HC.LABEL_EMPTY) >= 0);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

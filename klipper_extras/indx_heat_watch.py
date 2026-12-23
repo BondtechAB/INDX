@@ -30,6 +30,13 @@
 #      stop_ahead_s at the present rate, on two readings in a row (one within
 #      guard_s). Settled heaters only. [EL-HEAT-002]
 #
+# The advice a model gap stop or warning gives (fix_text), read at the event:
+# a part fan term under _INDX_FAN_MODEL's plausibility floor with the part fan
+# at FAN_STRONG or more names the fan term and INDX_CAL_FAN with the duct on;
+# with the part fan off the fan is never named; in a LOAD_FILAMENT MEASURE=1
+# that load's measurement is void and is not named again. [EL-HEAT-013]
+# [EL-HEAT-016]
+#
 # Heater off guard (heater_off_guard): after a stop, once the print is paused
 # or none runs, a heater whose shutdown is within guard_s, or whose model gap
 # is within MODEL_GUARD of max_model_error, gets target 0 (the state the
@@ -73,6 +80,61 @@ MODEL_GUARD = 10.0
 # verify_heater's defaults (Kalico klippy/extras/verify_heater.py)
 VH_DEFAULTS = {"hysteresis": 5.0, "max_error": 120.0, "heating_gain": 2.0, "check_gain_time": 20.0}
 SETTING_DEFAULTS = {"enabled": True, "max_deviation": 30.0, "hold_s": 3.0, "include_bed": True}
+# the plausibility floor of a measured part fan term, W of cooling at full
+# fan for a nozzle ref_dt over ambient: _INDX_FAN_MODEL's min_full_fan_w and
+# ref_dt, these when that macro cannot be read [EL-HEAT-013]
+FAN_FLOOR_W = 1.5
+FAN_REF_DT = 205.0
+# the part fan from this speed (0..1) at a stop makes a fan term under the
+# floor the cause named; at 0 the fan is never named [EL-HEAT-013]
+FAN_STRONG = 0.5
+
+
+def fan_full_w(a, ref_dt=FAN_REF_DT):
+    """The cooling a part fan term (a, K/W) gives at full fan, W: at speed
+    1.0 the fan's thermal resistance is a, whatever k is. None for no term."""
+    try:
+        a = float(a)
+    except (TypeError, ValueError):
+        return None
+    return (ref_dt / a) if a > 0.0 else None
+
+
+def fix_text(kind, tool, fil, fan_state, speed, fan_w=None, floor_w=FAN_FLOOR_W, measuring=False):
+    """The next step for a heater model that does not fit (text only).
+    fil: the tool's filament "measured", "unmeasured" or "unknown".
+    fan_state: the part fan term "measured", "assumed", "implausible" (a
+    measured term under the floor) or "none" (no part cooling). speed: the
+    part fan at the event (0..1), None when it cannot be read. measuring: the
+    stop came in a LOAD_FILAMENT MEASURE=1 (the load voids it when the heater
+    goes off, so the filament measurement is not named again). Order: a fan term under the
+    floor with the fan at FAN_STRONG or more, a nozzle kind without its own
+    model, the filament, the fan term, else the hardware. The fan is never
+    named with the fan off. [EL-HEAT-004] [EL-HEAT-013]"""
+    off = fan_state == "none" or (speed is not None and speed <= 0.005)
+    void = "A filament measurement runs: the load says whether it still counts. " if measuring else ""
+    if not off and fan_state == "implausible" and speed is not None and speed >= FAN_STRONG:
+        return "%s%sThe part fan term gives %s W at full fan, under the %.1f W of a working duct, so the model expects too little cooling: run INDX_CAL_FAN CONFIRM=1 with the duct fitted." % (
+            void, kind, ("%.1f" % fan_w) if fan_w is not None else "too few", floor_w)
+    fan_named = not off and fan_state in ("assumed", "implausible")
+    if measuring:
+        if fan_named:
+            return "%s%sRun INDX_CAL_FAN to measure the part fan, then load again." % (void, kind)
+        if kind:
+            return "%s%s" % (void, kind.rstrip())
+        return "%sThe load set a filament term first, so check the heater, its thermistor and the tool's coupling, then load again." % void
+    if fil != "measured":
+        lf = ("LOAD_FILAMENT TOOL=%d MEASURE=1" % tool) if tool is not None else "LOAD_FILAMENT TOOL=<n> MEASURE=1 for the tool on the head"
+        return "%sRun %s to measure the filament%s." % (kind, lf, ", and INDX_CAL_FAN to measure the part fan" if fan_named else "")
+    if fan_named:
+        return "%sThe filament is measured. Run INDX_CAL_FAN to measure the part fan." % kind
+    if off:
+        if kind:
+            return "%sThe filament is measured." % kind
+        return "The filament is measured, so check the heater, its thermistor and the tool's coupling."
+    if kind:
+        return "%sThe filament and the part fan are measured." % kind
+    return "The filament and the part fan are measured, so check the heater, its thermistor and the tool's coupling."
 
 
 def _mcu_down(m):
@@ -232,6 +294,9 @@ class IndxHeatWatch:
         self.last_state = None
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("klippy:shutdown", self._shutdown)
+        # a load that an error ends before its end (_INDX_FIL_LOAD_END) leaves
+        # no flag behind and gets its part fan back [EL-HEAT-016]
+        self.printer.register_event_handler("gcode:command_error", self._load_error)
         self.gcode.register_command("INDX_HEAT_WATCH", self.cmd_INDX_HEAT_WATCH,
                                     desc="Heater soft stop: each watched heater, its verify_heater settings and the race against it. SIMULATE=<heater> DEV=<C>: a test, the deviation check reads the heater DEV off for hold_s + 3 s (nothing heats or cools). Moves: nothing (the test pauses a running print)")
 
@@ -312,24 +377,125 @@ class IndxHeatWatch:
         except Exception:
             return ""
 
-    def _fan_term_assumed(self):
-        """The heater model's part fan term is the assumed one: indx_cal
-        heater_pc is "" until INDX_CAL_FAN measured it (or no fan)."""
+    def _fan_floor(self):
+        """(floor W, ref_dt K) from _INDX_FAN_MODEL, else the defaults."""
+        fm = self.printer.lookup_object("gcode_macro _INDX_FAN_MODEL", None)
+        v = getattr(fm, "variables", {}) if fm is not None else {}
+        return _num(v.get("min_full_fan_w"), FAN_FLOOR_W), _num(v.get("ref_dt"), FAN_REF_DT)
+
+    def _fan_a(self):
+        """The part fan term's a in use: the live heater model's, else
+        [indx] as loaded; None when neither can be read."""
         try:
+            return float(self.printer.lookup_object("indx", None).heater.thermal_model.params.part_cooling_fan_a)
+        except Exception:
+            pass
+        try:
+            st = self.printer.lookup_object("configfile").get_status(None)
+            return float(st["settings"]["indx"]["model_part_cooling_fan_a"])
+        except Exception:
+            return None
+
+    def _fan_term_state(self):
+        """(state, W at full fan) of the heater model's part fan term, read
+        at an event: "none" with no part cooling, "assumed" until INDX_CAL_FAN
+        measured it (indx_cal heater_pc missing or "", or fan_assumed set by
+        _INDX_FAN_MODEL), "implausible" when the term in use gives less than
+        the floor at full fan, else "measured". [EL-HEAT-013]"""
+        floor, ref = self._fan_floor()
+        w = fan_full_w(self._fan_a(), ref)
+        try:
+            mach = self.printer.lookup_object("gcode_macro _INDX_MACHINE", None)
+            if mach is not None and str(getattr(mach, "variables", {}).get("part_cooling", "")) == "none":
+                return "none", w
             sv = self.printer.lookup_object("save_variables", None)
             cal = sv.allVariables.get("indx_cal") if sv is not None else None
-            return isinstance(cal, dict) and "heater_pc" in cal and cal["heater_pc"] == ""
+            cal = cal if isinstance(cal, dict) else {}
+            fa = str(cal.get("fan_assumed", "") or "")
+            if fa == "none" or str(cal.get("heater_pc", "") or "") == "none":
+                return "none", w
+            if w is not None and w < floor:
+                return "implausible", w
+            if fa or not str(cal.get("heater_pc", "") or ""):
+                return "assumed", w
+            return "measured", w
+        except Exception:
+            return "assumed", w
+
+    def _fan_speed(self, now=None):
+        """The part fan's speed (0..1), None without a part fan or when it
+        cannot be read."""
+        if now is None:
+            now = self.reactor.monotonic()
+        try:
+            mach = self.printer.lookup_object("gcode_macro _INDX_MACHINE", None)
+            mv = getattr(mach, "variables", {}) if mach is not None else {}
+            if str(mv.get("part_cooling", "")) == "none":
+                return None
+            pf = str(mv.get("part_fan", "") or "").strip()
+            fan = self.printer.lookup_object("fan_generic " + pf, None) if pf else None
+            if fan is None:
+                fan = self.printer.lookup_object("fan", None)
+            if fan is not None:
+                return float(fan.get_status(now).get("speed", 0.0))
+        except Exception:
+            pass
+        return None
+
+    def _measuring(self, w=None):
+        """A LOAD_FILAMENT MEASURE=1 runs (_INDX_FIL_LOAD measuring: the
+        tool, -1 when none), this is its first stop (measuring_stops: the
+        stop count at its start; the heater off guard after that stop counts
+        too) and the nozzle is at the load's target (load_temp) or off after
+        that stop, so a flag a failed load left behind names no later stop.
+        Not while a print runs, not for the bed. [EL-HEAT-016]"""
+        try:
+            if self._print_state(self.reactor.monotonic()) == "printing":
+                return False
+            if w is not None and w.bed:
+                return False
+            fl = self.printer.lookup_object("gcode_macro _INDX_FIL_LOAD", None)
+            if fl is None or int(_num(fl.variables.get("measuring", -1), -1)) < 0:
+                return False
+            if w is not None:
+                lt = _num(fl.variables.get("load_temp", 0.0), 0.0)
+                if lt > 0.0 and w.target > 0.0 and abs(w.target - lt) > 0.5:
+                    return False
+            s0 = int(_num(fl.variables.get("measuring_stops", -1), -1))
+            return s0 < 0 or 0 <= self.stops - s0 <= 1
         except Exception:
             return False
 
+    def _load_error(self, *args):
+        """gcode:command_error (sent with the G-code mutex held: nothing here
+        runs G-code or raises): a filament load the error ended before its
+        end clears its flags, and its part fan goes back to the speed before
+        the load once the mutex is free. [EL-HEAT-016]"""
+        try:
+            fl = self.printer.lookup_object("gcode_macro _INDX_FIL_LOAD", None)
+            if fl is None:
+                return
+            v = fl.variables
+            if not (int(_num(v.get("loading", 0), 0)) or int(_num(v.get("measuring", -1), -1)) >= 0):
+                return
+            fan = int(_num(v.get("fan_was", 0), 0))
+            fl.variables = dict(v, loading=0, measuring=-1)
+            if fan > 0:
+                gcode = self.gcode
+                self.reactor.register_callback(reactor_safe(
+                    self.printer, "INDX heat watch: the part fan after a load error",
+                    lambda e: gcode.run_script("_INDX_PART_FAN S=%d" % fan)))
+        except Exception:
+            pass
+
     def _filament_state(self):
         """(tool on the head, state) for the heater model's filament: state
-        "unmeasured" (no saved t<n>_fil_hc, or one equal to a LOAD_FILAMENT
-        preset's heat capacity, which is what a TYPE= or INDX_SET_MATERIAL
-        saves), "measured" (any other saved value: LOAD_FILAMENT MEASURE=1 or
-        SET_TOOL_FILAMENT), or "unknown" (no tool on the head, or the saved
-        variables cannot be read). A measured value that equals a preset to
-        six decimals is not a thing. [EL-HEAT-004]"""
+        "measured" when the saved t<n>_fil_density x t<n>_fil_hc equals
+        t<n>_fil_meas, which a valid LOAD_FILAMENT MEASURE=1 saves (a later
+        SET_TOOL_FILAMENT, preset or provisional term, or a measurement
+        rejected as implausible, leaves it unequal), else "unmeasured"; or
+        "unknown" (no tool on the head, or the saved variables cannot be
+        read). [EL-HEAT-004] [EL-HEAT-018]"""
         try:
             sv = self.printer.lookup_object("save_variables", None)
             svv = sv.allVariables if sv is not None else None
@@ -339,15 +505,11 @@ class IndxHeatWatch:
             if act < 0:
                 return None, "unknown"
             hc = _num(svv.get("t%d_fil_hc" % act), 0.0)
-            if hc <= 0.0:
+            dens = _num(svv.get("t%d_fil_density" % act), 0.0)
+            meas = _num(svv.get("t%d_fil_meas" % act), 0.0)
+            if hc <= 0.0 or dens <= 0.0 or meas <= 0.0:
                 return act, "unmeasured"
-            lf = self.printer.lookup_object("gcode_macro LOAD_FILAMENT", None)
-            pre = getattr(lf, "variables", {}).get("filament_presets") if lf is not None else None
-            if isinstance(pre, dict):
-                for p in pre.values():
-                    if isinstance(p, dict) and abs(_num(p.get("hc"), -1.0) - hc) < 1e-6:
-                        return act, "unmeasured"
-            return act, "measured"
+            return act, ("measured" if abs(dens * hc - meas) < 5e-4 else "unmeasured")
         except Exception:
             return None, "unknown"
 
@@ -364,18 +526,9 @@ class IndxHeatWatch:
         out = {}
         if now is None:
             now = self.reactor.monotonic()
-        try:
-            mach = self.printer.lookup_object("gcode_macro _INDX_MACHINE", None)
-            mv = getattr(mach, "variables", {}) if mach is not None else {}
-            if str(mv.get("part_cooling", "")) != "none":
-                pf = str(mv.get("part_fan", "") or "").strip()
-                fan = self.printer.lookup_object("fan_generic " + pf, None) if pf else None
-                if fan is None:
-                    fan = self.printer.lookup_object("fan", None)
-                if fan is not None:
-                    out["fan"] = round(float(fan.get_status(now).get("speed", 0.0)), 2)
-        except Exception:
-            pass
+        sp = self._fan_speed(now)
+        if sp is not None:
+            out["fan"] = round(sp, 2)
         act = -1
         svv = {}
         try:
@@ -451,20 +604,24 @@ class IndxHeatWatch:
 
     def _fix(self, w):
         """The next step for a heater model that does not fit, from what is
-        known: a nozzle kind without its own heater model on a mixed printer
-        named first, then the tool's filament not measured, then the part fan
-        term, else the hardware. Text only. [EL-HEAT-004]"""
+        known at the event (fix_text): the part fan term under the floor
+        with the fan on, a nozzle kind without its own heater model on a
+        mixed printer, the tool's filament not measured, the part fan term,
+        else the hardware. Text only, read at an event. [EL-HEAT-004]
+        [EL-HEAT-013]"""
         kind = self._kind_advice()
         tool, fil = self._filament_state()
-        fan = self._fan_term_assumed()
-        if fil != "measured":
-            lf = ("LOAD_FILAMENT TOOL=%d MEASURE=1" % tool) if tool is not None else "LOAD_FILAMENT TOOL=<n> MEASURE=1 for the tool on the head"
-            return "%sRun %s to measure the filament%s." % (kind, lf, ", and INDX_CAL_FAN to measure the part fan" if fan else "")
-        if fan:
-            return "%sThe filament is measured. Run INDX_CAL_FAN to measure the part fan." % kind
-        if kind:
-            return "%sThe filament and the part fan are measured." % kind
-        return "The filament and the part fan are measured, so check the heater, its thermistor and the tool's coupling."
+        state, fw = self._fan_term_state()
+        return fix_text(kind, tool, fil, state, self._fan_speed(), fw, self._fan_floor()[0], self._measuring(w))
+
+    def _fits_what(self):
+        """What the model may not fit, for the stop's first sentence: the
+        fan left out with the part fan off. [EL-HEAT-013]"""
+        sp = self._fan_speed()
+        state = self._fan_term_state()[0]
+        if state == "none" or (sp is not None and sp <= 0.005):
+            return "this filament"
+        return "this filament or fan"
 
     def _gap_advice(self, w):
         """The advice after a stop on the model gap. A reading far below its
@@ -667,8 +824,9 @@ class IndxHeatWatch:
                         % (w.name, w.temp, w.target - w.temp, w.target, gap, w.model or 0.0))
             else:
                 head = ("%s reads %.1f C, %s its target of %.0f C, but the heater model expects it %.1f C hotter "
-                        "(%.1f C) for the power it is giving. The model does not fit this filament or fan."
-                        % (w.name, w.temp, "at" if abs(w.temp - w.target) <= w.hyst else "above", w.target, gap, w.model or 0.0))
+                        "(%.1f C) for the power it is giving. The model does not fit %s."
+                        % (w.name, w.temp, "at" if abs(w.temp - w.target) <= w.hyst else "above", w.target, gap, w.model or 0.0,
+                           self._fits_what()))
             # the fix before the limits: the support log keeps 300 characters
             text = "INDX heat watch: %s %s %s %s" % (head, self._gap_advice(w), tail, action[0].upper() + action[1:] + ".")
         else:

@@ -1389,16 +1389,27 @@
   // [EL-TC-156] the confirm of a tool held on the head without proof
   // (js/headconfirm.js): shown only then, it asks in a dialog first
   var confirmView = { show: false };
+  var emptyView = { show: false };
   function confirmRow() {
     var item = $('u-confirm-item');
     if (!item || !window.IndxHeadConfirm) return;
     confirmView = IndxHeadConfirm.view(INDX.sv());
     item.hidden = !confirmView.show;
     if (confirmView.show) setText('u-confirm-sub', confirmView.sub);
+    // [EL-HOM-049] the confirm of an empty head, while no tool is recorded
+    var ei = $('u-empty-item');
+    if (ei && IndxHeadConfirm.viewEmpty) {
+      emptyView = IndxHeadConfirm.viewEmpty(INDX.sv());
+      ei.hidden = !emptyView.show;
+      if (emptyView.show) setText('u-confirm-empty-sub', emptyView.sub);
+    }
   }
   INDX.confirmClick($('u-confirm'), function () {
     if (confirmView.show) INDX.run(confirmView.cmd);
   }, { dialog: function () { return confirmView.show ? confirmView.dialog : null; } });
+  INDX.confirmClick($('u-confirm-empty'), function () {
+    if (emptyView.show) INDX.run(emptyView.cmd);
+  }, { dialog: function () { return emptyView.show ? emptyView.dialog : null; } });
 
   $('u-seat').addEventListener('click', function () {
     var t = $('u-seat-tool').value;

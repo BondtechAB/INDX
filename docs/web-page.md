@@ -175,7 +175,7 @@ Settings, System, INDX updates shows the version and the changes waiting. **Chec
 ## Optional Parts
 
 - **Preflight and notifications** (`klipper_extras/indx_preflight.py`, linked by `install.sh`): loaded by `indx_includes.cfg` with the full install (`[indx_preflight]` in `indx_suite.cfg`). The preflight then checks every print. `INDX_PRINT_START` runs `INDX_PREFLIGHT` first when the module is loaded (a `PRINT_START` of your own: call `INDX_PREFLIGHT TOOL={tool}` first, or call `INDX_PRINT_START`).
-- **Toolhead firmware** (`moonraker_extras/indx.py`, linked by `install.sh`, which also adds `[indx]` to moonraker.conf). It refuses while Klipper is busy (printing, a tool change, a calibration), and needs `make` and `gcc-arm-none-eabi` and the toolboard on USB; `GET /server/indx/flash/check` says what is missing. The board config is `firmware/bondtech_indx_usb.config`.
+- **Toolhead firmware** (`moonraker_extras/indx.py`, linked by `install.sh`, which also adds `[indx]` to moonraker.conf). It refuses while Klipper is busy (printing, a tool change, a calibration), and needs `make`, `gcc-arm-none-eabi` with `libstdc++-arm-none-eabi-dev`, and the toolboard on USB; `GET /server/indx/flash/check` says what is missing ([The Compiler](flashing.md#the-compiler-arm-none-eabi-gcc-10-or-newer)). The board config is `firmware/bondtech_indx_usb.config`.
 - **Phone notifications**: install the Mobileraker companion, or add a `[notifier name]` section to moonraker.conf with `events: remote_action` (and any others you want).
 
 ## KlipperScreen

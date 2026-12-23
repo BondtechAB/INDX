@@ -129,7 +129,7 @@
       { t: 'Set the part cooling in Settings', tab: 'tab-settings', at: 'set-printer-h', d: 'Settings, Machine, Part cooling fan: the support log records it with every print, so overhang results can be compared across cooling types.' },
       { t: 'After a cooling change: heater model', cmd: 'INDX_CAL_HEATER', fix: true, moves: 'Heats the nozzle, then Z0.2 over the bed', d: 'More air on the nozzle changes how it heats: calibrate the heater model again.' }
     ] },
-    { id: 'head', all: true, title: 'The head does not match what INDX thinks', signs: 'After a crash, a stop, or a tool taken off or put on by hand: INDX shows the wrong tool, or none.', keys: 'crash wrong tool position lost reset release magnet activation button manual tool remove manual toolhead reset manual tool seat reset the extruder not confirmed without proof unverified race mode confirm cannot change tools', steps: [
+    { id: 'head', all: true, title: 'The head does not match what INDX thinks', signs: 'After a crash, a stop, or a tool taken off or put on by hand: INDX shows the wrong tool, or none.', keys: 'crash wrong tool position lost reset release magnet activation button manual tool remove manual toolhead reset manual tool seat reset the extruder not confirmed without proof unverified race mode confirm cannot change tools empty head tool held drift cold morning', steps: [
       { t: 'Look before anything moves', hand: true, ask: ['Is a tool on the head?', 1, 5], d: 'Is a tool on the head, which one, and is it seated straight? Is anything bent or loose? Do not home or change tools until you know.' },
       // [EL-TC-156] a tool held without proof (a race mode pickup, a stop): G28
       // and a tool change before homing stop until a person confirms it
@@ -138,6 +138,8 @@
       { t: 'Take the tool off by hand', cmd: 'INDX_RELEASE_TOOL_BY_HAND', moves: 'The latch opens: hold the tool', ask: ['Did the latch open?', 5, 4], d: 'For a tool that is stuck or sits crooked. Away from a dock, hold a magnet on the activation button first and keep it there. It asks again before the latch opens. Put the tool back in its dock by hand afterwards.' },
       { t: 'The latch will not open', jump: 'stuck', d: 'See The tool will not come off the head: check the magnet\'s place and orientation.' },
       { t: 'The head is empty: reset the head record', cmd: 'INDX_FORGET_TOOL', moves: 'Nothing', d: 'Records the head as empty and the latch as open. Only when the head really is empty.' },
+      // [EL-HOM-049] the drifted load cell reads a tool on an empty head
+      { t: 'The head is empty but G28 says a tool is held: confirm it', cmd: 'INDX_CONFIRM_EMPTY', moves: 'Nothing', d: 'With no tool recorded, G28 can stop with "like a tool held on the head" when the load cell zero has drifted with temperature. Only when you have looked and the head is empty: the next G28 or tool change, within 10 minutes, trusts the empty head once. Nothing is stored, so no load cell calibration is needed. The Head: by hand card on the Tools tab has the same as a button.' },
       { t: 'Check the state', cmd: 'INDX_STATUS', moves: 'Nothing', fix: true, d: 'Shows the head, the latch and what is homed. Then home and carry on.' }
     ] },
     { id: 'stuck', all: true, title: 'The tool will not come off the head', signs: 'The latch stays locked when it should open, or the tool cannot be taken off by hand.', keys: 'stuck latch locked magnet release activation button take off by hand manual tool remove manual toolhead reset manual tool seat reset the extruder', steps: [

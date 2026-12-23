@@ -405,8 +405,8 @@ class IndxPreflight:
             self.skip = False
             gcmd.respond_info("INDX preflight: skipped once (INDX_PREFLIGHT_SKIP)")
             return
-        ps = self.printer.lookup_object("print_stats")
-        filename = gcmd.get("FILE", None) or ps.get_status(0.0).get("filename") or ""
+        ps = self.printer.lookup_object("print_stats", None)
+        filename = gcmd.get("FILE", None) or (ps.get_status(self.reactor.monotonic()).get("filename") if ps is not None else "") or ""
         if not filename:
             gcmd.respond_info("INDX preflight: no file to check")
             return

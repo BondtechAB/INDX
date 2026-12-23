@@ -24,8 +24,8 @@
 # Based on the procedure in https://gist.github.com/wouldja/cdded5c8384a68f8835b0e6c56b84a9c
 #
 # It works on any machine that has: a Klipper or Kalico checkout whose
-# flasher knows SAME5x boards, make and arm-none-eabi-gcc, the INDX toolboard
-# on USB (exactly one /dev/serial/by-id/usb-Bondtech_INDX*, the one
+# flasher knows SAME5x boards, make, arm-none-eabi-gcc and its C++ library, the
+# INDX toolboard on USB (exactly one /dev/serial/by-id/usb-Bondtech_INDX*, the one
 # [mcu indxmcu] uses), and passwordless sudo (Klipper's flasher runs
 # sudo dfu-util, and creates /dev/serial/by-path when missing). GET /server/indx/flash/check says whether all of that holds and why
 # not; the INDX Suite interface only shows the firmware card when it does (a Sovol SV08
@@ -63,6 +63,14 @@ from ..common import RequestType
 # Linked only by install.sh --macros-only (INDX Macros: M104/M109 as
 # macros); the full install removes its link [EL-UI-008]
 MACROS_ONLY_CFG = "indx_macros_only.cfg"
+# The compiler's C++ library is a package of its own, which gcc-arm-none-eabi
+# does not depend on. Preprocessed by the compiler itself (_no_cxx_library),
+# this says whether one of its headers is there. A compiler older than 10
+# cannot build the board's C++ at all: not judged here.
+CXX_PROBE = """#if __GNUC__ >= 10 && !__has_include(<cstdint>)
+INDX_CXX_LIBRARY_MISSING
+#endif
+"""
 # Moonraker's words for Klipper (KlippyState in its common.py)
 KLIPPY_STATES = ("disconnected", "startup", "ready", "error", "shutdown")
 STATES = ("idle", "checking", "building", "flashing", "restarting", "done", "failed")
@@ -357,7 +365,9 @@ class Indx:
                 why.append("the build config is not for the INDX toolboard over USB")
         for tool in ("make", "arm-none-eabi-gcc"):
             if not shutil.which(tool):
-                why.append("%s is not installed (sudo apt install %s)" % (tool, "gcc-arm-none-eabi" if tool != "make" else "make"))
+                why.append("%s is not installed (sudo apt install %s)" % (tool, "gcc-arm-none-eabi libstdc++-arm-none-eabi-dev" if tool != "make" else "make"))
+        if await self._no_cxx_library():
+            why.append("the C++ library of arm-none-eabi-gcc is not installed (sudo apt install libstdc++-arm-none-eabi-dev)")
         devs = sorted(glob.glob("/dev/serial/by-id/usb-Bondtech_INDX*"))
         serial, can, later = await self._mcu_serial()
         dev = None
@@ -381,6 +391,19 @@ class Indx:
         return {"available": not why, "reasons": why, "device": dev, "klipper_path": str(kp), "config": str(cfg),
                 "service": self._service(), "toolboard_version": tb, "host_version": host,
                 "match": fw_same(tb, host), "state": self.state}
+
+    async def _no_cxx_library(self):
+        # True only when the compiler ran and said so: no compiler (reported
+        # on its own), a timeout or an error is not a missing library
+        if not shutil.which("arm-none-eabi-gcc"):
+            return False
+        try:
+            sc = self.server.lookup_component("shell_command")
+            scmd = sc.build_shell_command("arm-none-eabi-gcc -E -P -x c++ -")
+            out = await scmd.run_with_response(timeout=10., log_complete=False, proc_input=CXX_PROBE)
+        except Exception:
+            return False
+        return "INDX_CXX_LIBRARY_MISSING" in out.split()
 
     async def _run(self, cmd, cwd=None, timeout=900.0, quiet=False):
         sc = self.server.lookup_component("shell_command")

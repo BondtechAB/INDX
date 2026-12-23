@@ -21,7 +21,8 @@ var SETTINGS = {
   indx_tool_align: { sensor_x: 100, sensor_y: -20 },
   'temperature_sensor host': { sensor_type: 'temperature_host' },
   'gcode_macro _indx_tools': { variable_abrasive_limit: '0.6' },
-  quad_gantry_level: { points: [[1, 2]] }, bed_mesh: {}
+  quad_gantry_level: { points: [[1, 2]] }, bed_mesh: {},
+  axis_twist_compensation: {}, 'axis_twist_compensation scanner': { points: [[0.01, 0]] }, 'axis_twist_compensation beacon_proximity': {}
 };
 // the copy _INDX_CFG_LOAD makes of it (tools/test_cfg_cache.py checks the loader)
 var COPY_S = {
@@ -40,6 +41,7 @@ test('the whole config: everything the interface uses', function () {
   assert.deepStrictEqual(g.cfg.xySensor, { x: 100, y: -20 });
   assert.deepStrictEqual(Object.keys(g.cfg.macros), ['gcode_macro _indx_tools']);
   assert.strictEqual(g.cfg.filamentDiameter, 1.75);
+  assert.deepStrictEqual(g.cfg.twistMaps, ['scanner'], 'only the probes with a measured map');
   assert.deepStrictEqual(g.cfg.sections, { quad_gantry_level: true, z_tilt: false, bed_mesh: true, scanner_z_seek: false });
 });
 

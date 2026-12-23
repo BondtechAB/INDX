@@ -311,10 +311,13 @@ KEEP_KEYS = frozenset((
     # the heater model per nozzle kind: kept with the heater model in [indx],
     # which a fresh setup does not touch either [EL-SET-092]
     "heater_models", "heater_models_cfg",
+    # the filament measurements per material, the provisional term of a
+    # MEASURE=1 load [EL-HEAT-015]
+    "fil_measured",
     "bucket_tap_force", "bucket_tap_speed", "bucket_pellets", "bucket_flow", "bucket_g",
 ))
 KEEP_TOOL_KEYS = frozenset((
-    "fil_density", "fil_hc", "retracted", "material", "temp", "color", "load_tc",
+    "fil_density", "fil_hc", "fil_meas", "retracted", "material", "temp", "color", "load_tc",
     "last_material", "clean", "clean_note", "misload", "nozzle", "name", "abrasive",
     "cht", "spool", "tip_shaped", "ooze_stopper", "refill_adj_mm", "park_retract_mm",
     "purge_extra_mm",

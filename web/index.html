@@ -118,6 +118,13 @@
         <div class="hand-item hand-confirm" id="u-confirm-item" hidden>
           <button type="button" class="hand-row" id="u-confirm" data-plock="cmd:INDX_CONFIRM_TOOL"><b>Confirm the tool on the head</b><span id="u-confirm-sub"></span></button>
         </div>
+        <!-- [EL-HOM-049] No tool recorded and G28 reads a tool held on the
+             drifted load cell: confirm the empty head once. Shown while no tool
+             is recorded; use.js fills it from js/headconfirm.js and asks in a
+             dialog first. -->
+        <div class="hand-item hand-confirm" id="u-empty-item" hidden>
+          <button type="button" class="hand-row" id="u-confirm-empty" data-plock="cmd:INDX_CONFIRM_EMPTY"><b>The head is empty but INDX sees a tool</b><span id="u-confirm-empty-sub"></span></button>
+        </div>
         <div class="hand-item">
           <button type="button" class="hand-row" data-cmd="INDX_RELEASE_TOOL_BY_HAND"><b>A tool is on the head and I want it off</b><span>Opens the latch. Away from a dock it needs a magnet on the activation button.</span></button>
           <details class="hand-where">
@@ -608,7 +615,7 @@
           </select>
           <p id="ps-mesh-note" class="hint"></p>
           <div id="ps-mesh-scan-row" class="ps-sub" hidden>
-            <button type="button" id="ps-mesh-scan" data-confirm-title="Scan the Bed Now?" data-confirm-text="The head moves over the whole bed at the mesh height with the scanner, about 2 mm above the bed: clear the bed first. Needs the printer homed with a tool on the head, and the scanner twist map (INDX_CAL_SCANNER_TWIST). The new mesh is loaded and saved for the next prints at this bed temperature." data-confirm-ok="Scan">Scan again</button>
+            <button type="button" id="ps-mesh-scan" data-confirm-title="Scan the Bed Now?" data-confirm-text="The head moves over the whole bed at the mesh height with the scanner, about 2 mm above the bed: clear the bed first. Needs the printer homed with a tool on the head. Without a twist map (INDX_CAL_SCANNER_TWIST) it scans too, with a warning in the console. The new mesh is loaded and saved for the next prints at this bed temperature." data-confirm-ok="Scan">Scan again</button>
           </div>
           <div id="ps-mesh-cmd-row" class="ps-sub" hidden>
             <label for="ps-mesh-cmd">Mesh command</label>

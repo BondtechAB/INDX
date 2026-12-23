@@ -358,6 +358,8 @@ A station is a place INDX calls at a defined point of its own flow. Only what th
 
 ### Station Options
 
+> **EXPERIMENTAL: `rotation_by` 90 and 270 (the prime bucket's `rotation`) have never run on a printer.** A station turned 90 or 270 stands at an X end at nozzle height, and the known collision risks are listed in the prime bucket's [warning](../extensions/prime_bucket/README.md#turned-90-or-270-degrees): the xy_dual_stall reference touch and its retry, a station on the machine with its guards off, fixed positions not checked against its X band, a head left beside it after a restart, and a skirt or brim outside the objects. Watch the first runs at low speed, with a hand on the emergency stop. Without `rotation_by` or at 0 nothing changes.
+
 | Option | Default | What it does |
 |---|---|---|
 | `extension` | empty | The `[indx_extension]` it belongs to. `INDX_STATUS` and the support log list the station under it, with what INDX calls it for. Write it always: without it, or naming an `[indx_extension]` that is not there, the station still runs, `INDX_STATUS` lists it without an extension, and a line at start says what to add. |
@@ -373,10 +375,11 @@ A station is a place INDX calls at a defined point of its own flow. Only what th
 | `origin` | empty | Two saved variables (x, y) the zone is relative to. Empty: the zone is absolute. |
 | `zone` | required | `x_min, y_min, x_max, y_max` in mm: where the nozzle goes ([The Zone Check](#the-zone-check)). |
 | `orientation_by` | empty | `<gcode_macro>.<variable>` holding `normal` or `mirrored`. Mirrored negates the zone's X. An old value `turned` counts as `normal`. |
-| `return` | `clearance` | `clearance`, the only value: the station hands the head back on the dock clearance line. |
+| `rotation_by` | `<orientation_by's macro>.rotation` | Needs `orientation_by`. Leave it out to use the `rotation` variable of the orientation's macro (0 where it has none), so the section also loads with an `indx_station.py` from before this option. `<gcode_macro>.<variable>` holding 0, 90 or 270. 0: the zone turned by the dock side only, as before. 90 or 270: the zone turned that much clockwise, seen from above, about the origin, not added to the dock side's turn: 90 for a station at the X min end (its entry facing +X), 270 at the X max end (facing -X). Turned, the station's +u end must face the direction Y homes in, which the module reads from `[stepper_y]` at start (`homing_positive_dir`, else `position_endstop`; the status has it as `home`); the other body, an unknown homing direction and 180 make the station's `frame_error` say why. |
+| `return` | `clearance` | `clearance`, the only value: the station hands the head back on the print side of the dock clearance line, on it or (a station turned 90 or 270) at its own entry start in front of it. |
 | `load_enter`, `load_leave` | empty | Both or neither. `INDX_LOAD` primes at the station: `load_enter TOOL=<n>` takes the head in, `load_leave TOOL=<n>` takes it back out. |
 | `cool_enter`, `cool_leave` | empty | Both or neither. Park cooling at this station: `cool_enter TOOL=<n>` takes the head from the clearance line to its cooling point, `cool_leave TOOL=<n>` takes it back. Neither may extrude. Without them INDX cools on the clearance line in front of the station. |
-| `guard` | empty | A macro `_INDX_TO_LANE` calls, without parameters, before every straight Y move out toward the clearance line. It raises an error when the head is inside the station where that move would hit its frame. It must not move. |
+| `guard` | empty | A macro `_INDX_TO_LANE` calls, without parameters, before every travel that may start at a dock or a station. It raises an error when the head is inside the station where that move would hit its frame. It moves only to take the head out of the X band a station turned 90 or 270 claims (straight along X to the band's edge, from beside the station); otherwise it must not move. G28 also calls it, before anything moves when X and Y are known (`HOME=1`), right before X homes (`HOME=X`) and right after (`HOME=OUT`): there it may take the head out of the station through its opening or out of its band, move Y to where X can home clear of it, raise, or do nothing. |
 | `print_start` | empty | A macro the print start calls before anything heats, with `CHANGES=` (the print's tool changes, -1 unknown) and `WIPE_TOWER=` (1, 0, or -1 not given). It may stop the print. |
 
 **Ready** means `enabled_by` is on, `ready_when` holds and both `origin` values are saved. It is one rule for every call ([Where INDX Calls a Station](#where-indx-calls-a-station)). `printer["indx_station <name>"]` has it as `ready`, and `why` says what is missing. A station that is not ready is skipped from the start of a print, so it never stops a print halfway for being uncalibrated.
@@ -393,7 +396,7 @@ One station per service: Klipper does not start with two stations that both offe
 | G28 unfreeze (`unfreeze: True`) | G28 finds the reference tool's latch short of its release | `<command> TEMP=<t> REFILL=0 PURGE=<mm3>`, plus `<clean_param>=1` | the station ready |
 | Load (`load_enter`) | `INDX_LOAD`, homed (the reference tool loads over its purge lane slot instead while INDX's reference tool clean is on) | `load_enter TOOL=<n>`, after the load `load_leave TOOL=<n>` | the station ready |
 | Park cooling (`cool_enter`) | A park with park cooling set to a station ([park-cool.md](park-cool.md)) | `cool_enter TOOL=<n>`, the wait, `cool_leave TOOL=<n>` | the station ready |
-| Lane guard (`guard`) | Before a straight Y move out to the clearance line | `<guard>` | always |
+| Lane guard (`guard`) | Before a travel that may start at a dock or a station; G28 (X and Y known; around the X homing) | `<guard>`; `<guard> HOME=1`, `HOME=X`, `HOME=OUT` | always |
 | Print start (`print_start`) | `INDX_PRINT_START`, before anything heats | `<print_start> CHANGES=<n> WIPE_TOWER=<n>` | always |
 
 At the tool change purge the tool is picked up cold. The station heats it with `M109` or `INDX_SET_TEMP` (INDX's heat rules apply) and must leave it at `TEMP` when it hands the head back: INDX pushes the refill back on its way out.
@@ -403,7 +406,7 @@ At the tool change purge the tool is picked up cold. The station heats it with `
 Before each purge, unfreeze, `load_enter` and `cool_enter` call, INDX checks the zone. A failed check stops through INDX's stop path with the reason, before anything moves.
 
 1. The zone is in mm, in the G-code coordinates of the tool on the head. With `origin` it is relative to the two saved values.
-2. With `orientation_by` set to `mirrored`, X is negated. With `orientation_by` set and the docks at +Y (`dock_dir` 1), the zone is also turned 180 degrees about the origin. Write the zone for the normal orientation with the docks at -Y.
+2. With `orientation_by` set to `mirrored`, X is negated. With `orientation_by` set and the docks at +Y (`dock_dir` 1), the zone is also turned 180 degrees about the origin. With `rotation_by` it is then turned 90 or 270 degrees clockwise, which swaps its X and Y extents. Write the zone for the normal orientation with the docks at -Y. A variable `outline` (four numbers, in zone terms) in the orientation's macro is the station's whole outline: turned the same way it is `outline_xy`, for the station's own checks. A variable `entry_xy` there (`[X, Y, origin along the line, origin across it, frame name, face_clear]`, set by the station once its own checks passed) is where park cooling cools at a station turned 90 or 270: along the clearance line to its X, along Y to it and back. Without one, or with one for another origin, frame or `face_clear` (the orientation macro's variable of that name, where it has one), park cooling cools in the dock. A station turned 90 or 270 stands at an X end at nozzle height and claims the whole X band from there out to that end, over the full Y travel: `band_x` in its status (`[x_lo, x_hi]`, the far side 1e6 out; from the checked `entry_xy`, else the zone's entry-side edge; calibrated, switched on or not), with `band_margin` (the orientation macro's `claim_margin`). G28's premove and the purge lane keep out of it; the stations' names are in `_INDX_STATIONS.bands`. `printer["indx_station <name>"]` has the zone so turned as `zone_xy` and the station's frame as `frame` (its name, and which printer axis and sign each of the station's own axes runs along).
 3. INDX adds the tool's G-code offset, which gives carriage positions.
 4. The zone must lie inside the axis limits.
 5. The zone must not reach past any dock's activation line within 22 mm in X of that dock. A station may sit in the dock row between docks.
@@ -411,7 +414,7 @@ Before each purge, unfreeze, `load_enter` and `cool_enter` call, INDX checks the
 
 ### The Return Check
 
-After each purge, unfreeze, `load_leave` and `cool_leave` call, INDX checks the head's Y. When the head is behind the dock clearance line (on the dock side) by more than 0.01 mm, INDX stops where it is. INDX's own move back starts from where the station left the head.
+After each purge, unfreeze, `load_leave` and `cool_leave` call, INDX checks the head's Y. When the head is behind the dock clearance line (on the dock side) by more than 0.01 mm, INDX stops where it is. INDX's own move back starts from where the station left the head: on the clearance line, or anywhere on the print side of it (a station turned 90 or 270 leaves the head at its entry start).
 
 ### Which Call Has Which Check
 
@@ -525,14 +528,14 @@ The prime bucket came before this interface, and it still reaches into INDX wher
 The names below are **Internal**. They change without a note, and another extension must not call, read or set them. Use `printer.indx_api` and the commands on this page and in [api.md](api.md) instead.
 
 - Macros it calls: `_INDX_TO_LANE`, `_INDX_STATION_CHECK`, `_PRINT_TOOLCHANGE_PUSH`, `_INDX_PAUSE_PARK`, `_INDX_PROMPT`, `_INDX_PROMPT_END`, `_INDX_PROGRESS`, `_INDX_LATER`, `_INDX_GUIDE_LATER`, `_INDX_RUNNING`, `_INDX_GATE`, `_INDX_MODE_LIMITS`, `_INDX_PA_SET`, `_INDX_BUILD_TOOLS`, `_INDX_HOLD_E` and `_INDX_HAND_BACK` (the print's E and M82/M83 at its hold, given back at its resume).
-- Macro variables it reads or sets: `TOOL_POSITIONS`, `_INDX_CFG`, `_INDX_CFG_TC`, `_INDX_CFG_HOME`, `_INDX_RESUME_HOOK` (`station_resume`, its own RESUME), `_INDX_PAUSE_STATES`, `_INDX_PROGRESS`, `_PICKUP_SEAT_FAIL`, `PRIME_GRID`, `PRINT_TOOLCHANGE` (`push_keep`), `_PRIME_SETTINGS`, `_TOOLCHANGE_VARS`, `_INDX_LOCK_MARK`, `_INDX_PARK_CHECK`, `_INDX_TC_FEED`, `_INDX_CONSOLE`, `CALIBRATE_LOAD_CELL_APPLY`.
+- Macro variables it reads or sets: `TOOL_POSITIONS`, `_INDX_CFG`, `_INDX_CFG_TC`, `_INDX_CFG_HOME`, `_INDX_RESUME_HOOK` (`station_resume`, its own RESUME), `_INDX_PAUSE_STATES`, `_INDX_PROGRESS`, `_PICKUP_SEAT_FAIL`, `PRIME_GRID`, `PRINT_TOOLCHANGE` (`push_keep`), `_PRIME_SETTINGS`, `_TOOLCHANGE_VARS`, `_INDX_LOCK_MARK`, `_INDX_PARK_CHECK`, `_INDX_TC_FEED`, `_INDX_CONSOLE`, `CALIBRATE_LOAD_CELL_APPLY`, `_INDX_STATIONS` (`dock_half_width`), for a turned station's dock checks.
 - INDX's saved variables it reads: `active_tool`, `lock_clear_e`, `lock_short`, `t<n>_retracted`, `t<n>_material`, `t<n>_fil_density`, `t<n>_purge_extra_mm`.
 
 ## What the Core Checks
 
 - At start: the API level, the setting lines against the macro's variables, one tool manager at most, the tool manager options only for a tool manager, the station options (`unfreeze` needs `moves_z: False`, `load_` and `cool_` in pairs, the zone in order, one station per service; a line for an `extension` that is missing or not registered, and for `printing_only`, `every` or `z_min`, which do nothing).
 - Before each station call: the zone against the axis limits and every dock ([The Zone Check](#the-zone-check)).
-- After each station call: the head on the clearance line ([The Return Check](#the-return-check)).
+- After each station call: the head on the print side of the clearance line, or on it ([The Return Check](#the-return-check)).
 - Each hook inside a tool change: no move, and no `INDX_CHANGE_TOOL` or `INDX_PARK_TOOL`.
 - At start: no extension setting is one of INDX's own, and no two extensions declare the same one.
 - At each `INDX_SETTING`: the value against the declared kind and range.

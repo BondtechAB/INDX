@@ -36,7 +36,30 @@
     };
   }
 
-  var api = { LABEL: LABEL, view: view };
+  // [EL-HOM-049] The other way round: no tool recorded, and G28 (or a
+  // tool change before homing) refuses because the load cell, counted from
+  // its drifting calibration zero, reads like a tool held. A person's look
+  // answers that one seat check: INDX_CONFIRM_EMPTY, which stores nothing.
+  // Offered whenever no tool is recorded (the macro refuses otherwise); it
+  // asks in a dialog first.
+  var LABEL_EMPTY = 'The head is empty but INDX sees a tool';
+  function viewEmpty(v) {
+    v = v || {};
+    var act = v.active_tool == null ? -1 : +v.active_tool;
+    if (!(act < 0)) return { show: false };
+    return {
+      show: true,
+      cmd: 'INDX_CONFIRM_EMPTY',
+      sub: 'G28 says a tool is held, and I have looked: nothing is on the head. INDX trusts that once, for the next G28 or tool change within 10 minutes. Nothing moves, nothing is stored.',
+      dialog: {
+        title: 'Is the Head Empty?',
+        text: 'Only after you have looked: no tool is on the head. The load cell zero drifts with temperature, so an empty head can read like a tool held. INDX then trusts the empty head once, for the next G28 or tool change within 10 minutes, and stores nothing. If a tool is on the head, use I put a tool on the head by hand instead: an occupied head driven into a dock crashes.',
+        ok: 'The head is empty: confirm'
+      }
+    };
+  }
+
+  var api = { LABEL: LABEL, LABEL_EMPTY: LABEL_EMPTY, view: view, viewEmpty: viewEmpty };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IndxHeadConfirm = api;
 })(typeof self !== 'undefined' ? self : this);

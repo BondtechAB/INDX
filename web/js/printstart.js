@@ -85,13 +85,13 @@
     $('ps-mesh-scan-row').hidden = me !== 'scanner' || !(s && sc && sc.usable && s.bed_mesh);
     // the scanner choice: its first sentence stays, the rest opens from a
     // More information button (js/moreinfo.js) [EL-UI-035]
-    var meshShort = null;
+    var meshShort = null, tw = me === 'scanner' && INDX.scannerTwist ? INDX.scannerTwist() : '';
     var meshFull = s && !s.bed_mesh && (me === 'adaptive' || me === 'full' || me === 'scanner')
       ? 'printer.cfg has no [bed_mesh]: INDX skips the mesh until you add one.'
       : me === 'adaptive' ? 'BED_MESH_CALIBRATE ADAPTIVE=1, with the nozzles still cold.' : me === 'full' ? 'BED_MESH_CALIBRATE over the whole bed.'
       : me === 'scanner' ? (sc === null ? 'printer.cfg has no scanner (an INDX eddy scanner, a Beacon or a Cartographer): INDX meshes the full bed with the load cell instead.'
         : sc && !sc.usable ? 'No scanner mesh: ' + sc.why + ' INDX meshes the full bed with the load cell instead.'
-        : (meshShort = 'INDX_SCANNER_MESH after the Z home, with the bed at temperature.') && 'INDX_SCANNER_MESH after the Z home, with the bed at temperature: the ' + (sc ? sc.label : 'scanner') + ' reads the whole bed in one pass with its twist map, zeroed where the load cell set Z. Without the twist map (INDX_CAL_SCANNER_TWIST) the load cell meshes instead. '
+        : (meshShort = 'INDX_SCANNER_MESH after the Z home, with the bed at temperature.' + (tw && ' ' + tw)) && 'INDX_SCANNER_MESH after the Z home, with the bed at temperature: the ' + (sc ? sc.label : 'scanner') + ' reads the whole bed in one pass, zeroed where the load cell set Z. ' + (tw || 'Without a twist map (INDX_CAL_SCANNER_TWIST) it scans too, with a warning.') + ' '
           + (reuse ? 'The scan made at the same bed temperature (within 2 C) is loaded instead, until the twist map or the mesh area changes. Scan again makes a new one. Settings, Machine, Purge lane and print start turns the reuse off.' : 'A new scan at every print start (Settings, Machine, Purge lane and print start).'))
       : '';
     if (INDX.moreHint) INDX.moreHint($('ps-mesh-note'), meshShort, meshFull, 'the scanner mesh', 'more-ps-mesh');
@@ -173,7 +173,7 @@
     $('ps-save').disabled = !ok || !c || !dirty || !ch.length;
     $('ps-reset').disabled = $('ps-dry').disabled = !ok || !c;
     if (!c) return;
-    var s = JSON.stringify([c, INDX.cfg && INDX.cfg.sections, INDX.scanner ? INDX.scanner() : null]);
+    var s = JSON.stringify([c, INDX.cfg && INDX.cfg.sections, INDX.cfg && INDX.cfg.twistMaps, INDX.scanner ? INDX.scanner() : null]);
     if (s === sig) return;
     sig = s;
     // never overwrite what is being typed

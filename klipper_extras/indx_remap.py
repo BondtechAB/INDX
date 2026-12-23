@@ -764,7 +764,7 @@ class IndxRemap:
             return
         line = {k: gcmd.get(k, "") for k in ("TOOLS", "MATERIALS", "COLORS", "NOZZLES")}
         ps = self.printer.lookup_object("print_stats", None)
-        filename = gcmd.get("FILE", None) or (ps.get_status(0.0).get("filename") if ps else "") or ""
+        filename = gcmd.get("FILE", None) or (ps.get_status(self.reactor.monotonic()).get("filename") if ps else "") or ""
         self.file = filename
         n, tools = self._tools()
         spools = {t: int(sv.get("t%d_spool" % t)) for t in range(n) if sv.get("t%d_spool" % t)}

@@ -57,6 +57,8 @@
         filamentDiameter: diameter(s),
         extruderTurn: extruderTurn(s),
         // the Print start card: which leveling and mesh sections printer.cfg has
+        // the probes with a measured twist map in printer.cfg [EL-CAL-034]
+        twistMaps: keys(s).filter(function (k) { return /^axis_twist_compensation /.test(k) && s[k] && (s[k].points || []).length; }).map(function (k) { return k.slice(24); }),
         sections: { quad_gantry_level: !!s.quad_gantry_level, z_tilt: !!s.z_tilt, bed_mesh: !!s.bed_mesh, scanner_z_seek: !!s.scanner_z_seek }
       }
     };

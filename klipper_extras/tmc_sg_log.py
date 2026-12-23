@@ -294,6 +294,8 @@ class TmcSgLog:
         self.printer = config.get_printer()
         self.stepper_name = config.get("stepper", "extruder")
         self.result = {}
+        # the last StallGuard stop (sg, mean, at), None before one [EL-DATA-018]
+        self.last_stall = None
         # ONSET_G= on SG_HOME_E: where the clamp started (logged by the seat
         # check); onset_seq counts the moves that asked
         self.onset = {"onset_seq": 0, "onset_mm": None, "onset_g": None}
@@ -1207,6 +1209,17 @@ class TmcSgLog:
         # made no run of CONSEC; counts only [EL-TC-143]
         self.result.update({"thresh": thresh, "slow_n": state.get("n_slow", 0),
                             "early_n": state.get("n_early", 0), "low_n": state.get("n_low", 0)})
+        # the last move that stopped on StallGuard (a latch homing): its
+        # reading at the stop, the mean at speed and when, for the support
+        # log's park, pickup, seat read and calibration records; in memory,
+        # one record, replaced by the next such stop [EL-DATA-018]
+        why = str(state.get("why") or "")
+        if trig is not None and why.startswith("sg"):
+            try:
+                self.last_stall = {"sg": int(why.split()[-1]), "at": self.printer.get_reactor().monotonic(),
+                                   "mean": self.result.get("band_mean")}
+            except (ValueError, IndexError):
+                pass
         # every reading of the move: development only [EL-LC-004]
         if self.log_samples or gcmd.get_int("LOG_SAMPLES", 0):
             logging.info("SG_HOME_E samples: %s", [(round(s_[0], 4), s_[1], s_[2]) for s_ in state["samples"]])

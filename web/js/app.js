@@ -964,7 +964,8 @@
     m.firstChild.style.width = (tot ? Math.round(100 * dn / tot) : 0) + '%';
     var step = st.next ? (st.next_group_text || st.next_text) : '';
     setText('next-title', problem ? '' : step);
-    setText('next-text', !problem && st.next && st.next_group_text && st.next_group_text !== st.next_text ? 'Next inside it: ' + st.next_text + '.' : '');
+    // why it is asked for (a step to redo, or after the setup was complete) [EL-SET-099]
+    setText('next-text', problem || !st.next ? '' : [st.next_group_text && st.next_group_text !== st.next_text ? 'Next inside it: ' + st.next_text + '.' : '', st.next_why ? 'Why: ' + st.next_why.replace(/\.$/, '') + '.' : ''].join(' ').trim());
     var need = !problem && st.next ? needText(timeRow(st.times, st.next_group)) : '';
     setText('next-need', need);
     $('next-need').hidden = !need;

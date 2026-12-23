@@ -148,7 +148,13 @@ In the bootloader (the CAN_RESET jumper fitted, or a board with no firmware yet)
 
 ### FFC Cable Warning
 
-The Smart Head contains two PCBs (INDX VF PCB and INDX MCU PCB) connected by 20-way FFC (Flexible Flat Cable) connectors. If you ever need to disconnect and reconnect them during servicing:
+The Smart Head contains two PCBs (INDX VF PCB and INDX MCU PCB) connected by two 20-way FFC (Flexible Flat Cable) cables. Both are the same kind:
+
+- 20-way, 0.5 mm pitch.
+- Contacts on opposite sides at the two ends, often sold as Type D.
+- Measure the length of your own cable before you order a new one.
+
+If you ever need to disconnect and reconnect them during servicing:
 
 - Insert the cable straight; inserting at an angle is easy to do and will short pins. Powering up with a shorted FFC will likely damage the board.
 - The latch direction on the INDX MCU PCB FFCs is counter-intuitive: the latch is **unlocked when up**. After inserting the cable, push the latch **down toward the PCB** to lock it.

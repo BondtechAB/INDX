@@ -27,7 +27,36 @@
 #                                  #   the zone is also turned 180 degrees about the origin (X and
 #                                  #   Y negated); an old value turned is normal; the zone above is
 #                                  #   the normal one [EL-BKT-031] [EL-BKT-032]
-#   return: clearance              # hands the head back at the dock clearance line
+#   rotation_by: _BUCKET.rotation  # optional, with orientation_by: gcode_macro variable with a turn
+#                                  #   of 0, 90 or 270 degrees clockwise seen from above (missing or
+#                                  #   0: as before, the dock side's 0 or 180). 90 and 270 are absolute,
+#                                  #   not added to the dock side: 90 stands the station at the X min
+#                                  #   end of the machine, its entry facing +X, 270 at the X max end,
+#                                  #   its entry facing -X, anywhere along Y. Its Y calibration V end
+#                                  #   must face the direction Y homes in ([stepper_y]
+#                                  #   homing_positive_dir, else position_endstop), so the V's back-out
+#                                  #   and the homing after it never run back through the station: the
+#                                  #   other body is refused, naming the right one. 180 is refused (the
+#                                  #   entry would face the docks). Not set: the variable rotation of
+#                                  #   orientation_by's macro, 0 where it has none. The prime bucket
+#                                  #   leaves it unset, so its cfg still loads with an indx_station.py
+#                                  #   from before it (a plain RESTART keeps the module loaded) [EL-BKT-033]
+#   (outline)                      # no option: a variable outline (u_min, v_min, u_max, v_max from
+#                                  #   the origin, as the zone) in orientation_by's macro is the
+#                                  #   station's whole outline, turned as the zone (outline_xy), for the
+#                                  #   station's own checks of a station turned 90 or 270 (the docks, the
+#                                  #   print) [EL-BKT-033]. A variable entry_xy there ([x, y, the origin
+#                                  #   along the line, the origin across it, frame name, face_clear], set
+#                                  #   by the station once its checks passed) is where park cooling cools
+#                                  #   at a station turned 90 or 270; none, or one for another origin,
+#                                  #   frame or face_clear: park cooling cools in the dock
+#   (band_x)                       # status: the X band a station turned 90 or 270 claims at its X end
+#                                  #   over the whole Y travel ([x_lo, x_hi], the far side 1e6 out), from
+#                                  #   its checked entry start (entry_xy) or else its zone's entry-side
+#                                  #   edge; calibrated, on or off. G28's premove and the purge lane keep
+#                                  #   out of it [EL-BKT-033]
+#   return: clearance              # hands the head back on the print side of the dock clearance line:
+#                                  #   on it, or (turned 90 or 270) at the station's entry start
 #   load_enter: _BUCKET_LOAD_ENTER # optional: INDX_LOAD primes here (to the purge point, never elsewhere)
 #   load_leave: _BUCKET_LOAD_LEAVE #   and leaves through this after the load
 #   guard: _BUCKET_LANE_GUARD      # optional: _INDX_TO_LANE calls it before every straight Y move out
@@ -74,6 +103,170 @@ GONE = {"printing_only": "the purge is only called by a print's tool change; unf
         "z_min": "INDX does not check Z around a station; moves_z says whether it moves Z"}
 
 
+# The station's frame [EL-BKT-033]: the one place that says how the
+# station's own offsets (u along its long axis, the prime bucket's groove;
+# v across it, toward its entry side) map to the printer's X and Y. The body
+# mirrored (u negated), then turned clockwise seen from above (X to the
+# right, Y away from the viewer): by the dock side (180 with the docks at +Y)
+# at rotation 0, by the rotation itself (90 or 270, absolute) when turned. Every turn by a multiple of 90 degrees
+# keeps one axis per offset: u runs along the printer axis l with sign su,
+# v along p with sign sv, so a position is
+#   printer[l] = origin[l] + su * u,  printer[p] = origin[p] + sv * v
+# m is the same as a 2x2 matrix: X = m[0][0] u + m[0][1] v, Y = m[1][0] u + m[1][1] v.
+# name is what a calibration saves (bucket_orient): the four of before keep
+# their names (normal, mirrored, turned, mirrored_turned).
+ANGLE_NAMES = {0: "normal", 90: "rot90", 180: "turned", 270: "rot270"}
+
+
+def make_frame(mirrored, angle):
+    k = -1 if mirrored else 1
+    if angle == 0:
+        l, su, p, sv = "x", k, "y", 1
+    elif angle == 90:
+        l, su, p, sv = "y", -k, "x", 1
+    elif angle == 180:
+        l, su, p, sv = "x", -k, "y", -1
+    elif angle == 270:
+        l, su, p, sv = "y", k, "x", -1
+    else:
+        raise ValueError("angle %r" % (angle,))
+    name = ANGLE_NAMES[angle]
+    if mirrored:
+        name = "mirrored" if angle == 0 else "mirrored_" + name
+    m = [[su, 0], [0, sv]] if l == "x" else [[0, sv], [su, 0]]
+    return {"name": name, "angle": angle, "mirrored": bool(mirrored), "l": l, "p": p,
+            "LU": l.upper(), "PU": p.upper(), "su": su, "sv": sv, "m": m}
+
+
+FRAMES = dict((f["name"], f) for f in [make_frame(mi, a) for mi in (False, True) for a in (0, 90, 180, 270)])
+
+
+def zone_xy(zone, f):
+    """The zone (u_min, v_min, u_max, v_max) in printer offsets from the
+    origin: x_min, y_min, x_max, y_max"""
+    m = f["m"]
+    xs = [m[0][0] * u + m[0][1] * v for u in (zone[0], zone[2]) for v in (zone[1], zone[3])]
+    ys = [m[1][0] * u + m[1][1] * v for u in (zone[0], zone[2]) for v in (zone[1], zone[3])]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+BAND_FAR = 1.0e6
+
+
+def entry_ok(ent, frame, origin, sv, face_clear=None):
+    """True when ent (the orientation macro's entry_xy: [x, y, the origin along the line, the origin across it,
+    the frame name, the face_clear it was set for]) was set for this frame, the saved origin and face_clear
+    [EL-BKT-033]"""
+    try:
+        if not frame or len(ent) < 6 or not origin or len(origin) != 2:
+            return False
+        kl = origin[1 if frame["l"] == "y" else 0]
+        kp = origin[0 if frame["p"] == "x" else 1]
+        if abs(float(ent[2]) - float(sv[kl])) > 0.0005 or abs(float(ent[3]) - float(sv[kp])) > 0.0005 or str(ent[4]) != frame["name"]:
+            return False
+        if face_clear is not None and abs(float(ent[5]) - float(face_clear)) > 0.0005:
+            return False
+        float(ent[0])
+        return True
+    except (TypeError, ValueError, KeyError, IndexError):
+        return False
+
+
+def band_x(frame, zone, origin, sv, ent=None, face_clear=None):
+    """The X band a station turned 90 or 270 claims at its X end, over the whole Y travel: [x_lo, x_hi] in the
+    saved origin's coordinates, the far side BAND_FAR out [EL-BKT-033]. Its edge on the print side: the entry
+    start the station checked (entry_xy, entry_ok), else the zone's edge on the entry side. None at 0 or 180,
+    or with the origin not saved"""
+    if not frame or frame.get("p") != "x" or not origin or len(origin) != 2:
+        return None
+    try:
+        ox = float(sv[origin[0]])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if ent is not None and entry_ok(ent, frame, origin, sv, face_clear):
+        edge = float(ent[0])
+    else:
+        z = zone_xy(zone, frame)
+        edge = ox + (z[2] if frame["sv"] > 0 else z[0])
+    return [-BAND_FAR, round(edge, 4)] if frame["sv"] > 0 else [round(edge, 4), BAND_FAR]
+
+
+def home_dir(section):
+    """+1 or -1: the direction a [stepper_<axis>] homes in, as Klipper works it
+    out (homing_positive_dir, else position_endstop in the top or bottom
+    quarter of the axis); 0 when it is not known. section: a dict of the
+    section's options (configfile settings) or None"""
+    if not section:
+        return 0
+    try:
+        hp = section.get("homing_positive_dir")
+        if hp is not None and str(hp).strip() != "":
+            return 1 if str(hp).strip().lower() in ("1", "true", "yes", "on") else -1
+        ep = float(section.get("position_endstop"))
+        lo = float(section.get("position_min", 0.0))
+        hi = float(section.get("position_max"))
+    except (TypeError, ValueError, AttributeError):
+        return 0
+    if hi <= lo:
+        return 0
+    if ep <= lo + (hi - lo) / 4.0:
+        return -1
+    if ep >= hi - (hi - lo) / 4.0:
+        return 1
+    return 0
+
+
+def resolve_frame(body, rotation, dock_dir, oriented=True, y_home=0):
+    """(frame, error): the frame for the body setting (normal, mirrored; an
+    old turned is normal), the rotation setting (0, 90, 270; None: 0) and the
+    dock side. Rotation 0 turns by the dock side (180 with the docks at +Y);
+    90 and 270 are absolute (90: the station at the X min end, its entry
+    facing +X; 270: at the X max end, facing -X) [EL-BKT-033]. y_home: +1 or
+    -1, the direction Y homes in (home_dir of [stepper_y]), 0 not known. Not
+    oriented (no orientation_by): the zone as written, no turn. error is None,
+    or one short reason the station must not run; the frame is then the one
+    it would have without the wrong setting."""
+    if not oriented:
+        return FRAMES["normal"], None
+    err = None
+    b = str(body if body is not None else "normal").strip().strip("'\"").lower()
+    if b not in ("normal", "mirrored", "turned"):
+        err = "its orientation %s is not normal or mirrored" % b
+        b = "normal"
+    try:
+        dd = float(dock_dir)
+    except (TypeError, ValueError):
+        dd = 0.0
+    try:
+        rot = int(round(float(str(rotation).strip().strip("'\"")))) if rotation not in (None, "") else 0
+    except (TypeError, ValueError):
+        rot = None
+    if rot not in (0, 90, 270):
+        if err is None:
+            err = ("its rotation 180 would turn its entry toward the docks: 0, 90 or 270" if rot == 180
+                   else "its rotation %s is not 0, 90 or 270" % (rotation,))
+        rot = 0
+    if rot == 0:
+        f = FRAMES[make_frame(b == "mirrored", 180 if dd > 0 else 0)["name"]]
+        return f, err
+    f = FRAMES[make_frame(b == "mirrored", rot)["name"]]
+    if err is None:
+        try:
+            yh = int(y_home)
+        except (TypeError, ValueError):
+            yh = 0
+        end = "X min" if rot == 90 else "X max"
+        if yh not in (1, -1):
+            err = ("its rotation %d needs the direction Y homes in, and [stepper_y] does not say it (homing_positive_dir, or a position_endstop at one end of the axis)"
+                   % rot)
+        elif f["su"] != yh:
+            # the Y calibration V end (+u) faces away from where Y homes: the V's back-out and the
+            # Y homing after it would run back through the station
+            err = ("its rotation %d (at the %s end) with the %s body turns its Y calibration V end away from where Y homes (%sY): the V's back-out and the homing after it would run back through the station. Use the %s body"
+                   % (rot, end, "mirrored" if f["mirrored"] else "normal", "+" if yh > 0 else "-", "normal" if f["mirrored"] else "mirrored"))
+    return f, err
+
+
 class IndxStation:
     def __init__(self, config):
         self.name = config.get_name().split(None, 1)[1].strip()
@@ -109,6 +302,12 @@ class IndxStation:
         self.orientation_by = config.get("orientation_by", "")
         if self.orientation_by and "." not in self.orientation_by:
             raise config.error("[indx_station %s]: orientation_by is <gcode_macro name>.<variable>" % self.name)
+        self.rotation_by = config.get("rotation_by", "")
+        if self.rotation_by and ("." not in self.rotation_by or not self.orientation_by):
+            raise config.error("[indx_station %s]: rotation_by is <gcode_macro name>.<variable>, with orientation_by" % self.name)
+        if not self.rotation_by and self.orientation_by:
+            # the rotation next to the body, in the same macro (0 where it has none)
+            self.rotation_by = self.orientation_by.split(".", 1)[0] + ".rotation"
         self.origin = [s.strip() for s in config.get("origin", "").split(",") if s.strip()]
         if self.origin and len(self.origin) != 2:
             raise config.error("[indx_station %s]: origin is two saved variables (x, y)" % self.name)
@@ -130,6 +329,9 @@ class IndxStation:
         if self.clean_param and not self.clean_param.replace("_", "").isalnum():
             raise config.error("[indx_station %s]: clean_param is one parameter name, for example CLEAN" % self.name)
         self.printer = config.get_printer()
+        # the directions X and Y home in, from [stepper_x] / [stepper_y] as loaded (read at klippy:connect;
+        # 0 until then, or not known): a station turned 90 or 270 needs Y's [EL-BKT-033]
+        self.home = {"x": 0, "y": 0}
         self.printer.register_event_handler("klippy:connect", self._connect)
         if self.notes:
             self.printer.register_event_handler("klippy:ready", self._ready)
@@ -170,7 +372,16 @@ class IndxStation:
             out.append("the load spot (load_enter)")
         return out
 
+    def _read_home(self):
+        try:
+            cf = self.printer.lookup_object("configfile", None)
+            st = cf.get_status(None).get("settings", {}) if cf is not None else {}
+        except Exception:
+            st = {}
+        self.home = {"x": home_dir(st.get("stepper_x")), "y": home_dir(st.get("stepper_y"))}
+
     def _connect(self):
+        self._read_home()
         # one station per service: a second one is refused, naming both
         for name, other in self.printer.lookup_objects("indx_station"):
             if other is self or not hasattr(other, "single"):
@@ -207,12 +418,68 @@ class IndxStation:
             return False, "its origin (%s) is not saved" % ", ".join(self.origin)
         return True, None
 
+    def _macro_var(self, ref, default=None):
+        if not ref:
+            return default
+        m, var = ref.split(".", 1)
+        mac = self.printer.lookup_object("gcode_macro " + m, None)
+        return getattr(mac, "variables", {}).get(var, default) if mac is not None else default
+
+    def frame(self):
+        """(frame, error) from the settings as they are now: the body
+        (orientation_by), the rotation (rotation_by) and the dock side
+        (TOOL_POSITIONS dock_dir), and for a turn of 90 or 270 the direction Y
+        homes in [EL-BKT-033]"""
+        return resolve_frame(self._macro_var(self.orientation_by, "normal"), self._macro_var(self.rotation_by, 0),
+                             self._macro_var("TOOL_POSITIONS.dock_dir", 0), bool(self.orientation_by), self.home["y"])
+
+    def outline(self):
+        """The station's whole outline in zone terms (u_min, v_min, u_max,
+        v_max from the origin), where the orientation's macro has a variable
+        outline (four numbers): the core's check that a station turned 90 or
+        270 degrees against the docks and the print. None without one
+        [EL-BKT-033]"""
+        if not self.orientation_by:
+            return None
+        ol = self._macro_var(self.orientation_by.split(".", 1)[0] + ".outline", None)
+        try:
+            ol = [float(x) for x in ol]
+        except (TypeError, ValueError):
+            return None
+        return ol if len(ol) == 4 else None
+
+    def band(self, f):
+        """band_x for this station: calibrated (ready_when holds, the origin saved), switched on or not: the
+        station stands there either way [EL-BKT-033]"""
+        if not f or f.get("p") != "x":
+            return None
+        sv = getattr(self.printer.lookup_object("save_variables", None), "allVariables", None) or {}
+        if self.ready_when:
+            rw = self.ready_when.split("=", 1)
+            if rw[0] not in sv or (len(rw) == 2 and str(sv[rw[0]]) != rw[1]):
+                return None
+        m = self.orientation_by.split(".", 1)[0] if self.orientation_by else ""
+        return band_x(f, self.zone, self.origin, sv, self._macro_var(m + ".entry_xy", None) if m else None,
+                      self._macro_var(m + ".face_clear", None) if m else None)
+
+    def band_margin(self):
+        """mm the print and the purge lane keep from band_x: the orientation macro's claim_margin, 0 without one"""
+        m = self.orientation_by.split(".", 1)[0] if self.orientation_by else ""
+        try:
+            return float(self._macro_var(m + ".claim_margin", 0.0)) if m else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
     def get_status(self, eventtime):
         ready, why = self.readiness()
+        f, ferr = self.frame()
+        ol = self.outline()
         return {"name": self.name, "ready": ready, "why": why, "extension": self.extension, "when": self.when, "command": self.command,
                 "purge": self.purge, "first_layer": self.first_layer, "unfreeze": self.unfreeze, "moves_z": self.moves_z,
                 "enabled_by": self.enabled_by, "ready_when": self.ready_when, "orientation_by": self.orientation_by, "origin": list(self.origin),
-                "zone": list(self.zone), "return": self.ret, "services": self.services(),
+                "rotation_by": self.rotation_by, "frame": f, "frame_error": ferr, "frames": FRAMES, "home": dict(self.home),
+                "zone": list(self.zone), "zone_xy": zone_xy(self.zone, f),
+                "outline_xy": zone_xy(ol, f) if ol else None, "band_x": self.band(f) if not ferr else None, "band_margin": self.band_margin(), "return": self.ret, "services": self.services(),
                 "load_enter": self.load_enter, "load_leave": self.load_leave,
                 "guard": self.guard, "print_start": self.print_start,
                 "cool_enter": self.cool_enter, "cool_leave": self.cool_leave,

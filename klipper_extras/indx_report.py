@@ -131,12 +131,19 @@ BUNDLE_NOTES = ("----- INDX bundle:", "(INDX bundle:", "[INDX bundle:")     # li
 DETAIL = {
     "park": (("change_g", "load cell change", "g"), ("limit_g", "limit", "g"), ("head_s", "on the head", "s"),
              ("latch_stop", "latch stop", "mm"), ("late", "late", None),
-             ("mark", "as if the first moves turned nothing", None), ("drv_c", "latch driver", "C")),
+             ("mark", "as if the first moves turned nothing", None), ("drv_c", "latch driver", "C"),
+             ("bed_c", "bed", "C"), ("board_c", "tool board", "C"), ("coil_c", "scanner coil", "C"), ("chamber_c", "chamber", "C")),
     "pickup": (("lock_pos", "latch ended at", "mm"), ("lock_g", "lock", "g"), ("seat_g", "seat", "g")),
     "latch_nostop": (("moved_mm", "searched", "mm"), ("band_min", "StallGuard lowest", ""),
                      ("band_max", "highest", ""), ("thresh", "stop under", "")),
     "hold_stop": (("hold_g", "hold", "g"), ("need_g", "needed", "g")),
-    "home_seat": (("seat_g", "seat read", "g"), ("min_g", "limit", "g")),
+    # [EL-HOM-048, EL-DATA-018] the seat read against which zero, what
+    # made it stricter, and the temperatures it was taken at
+    "home_seat": (("seat_g", "seat read", "g"), ("min_g", "limit", "g"), ("cal_g", "against the calibration", "g"),
+                  ("zero_g", "park's empty head", "g"), ("zero_s", "taken", "s ago"),
+                  ("forced", "the zeros disagreed: push test", None),
+                  ("bed_c", "bed", "C"), ("board_c", "tool board", "C"), ("coil_c", "scanner coil", "C"), ("chamber_c", "chamber", "C")),
+    "confirm_empty": (("seat_g", "load cell", "g"), ("age_s", "confirmed", "s before")),
     "park_cool": (("from_c", "from", "C"), ("reached_c", "reached", "C"), ("seconds", "in", "s")),
     "pickup_pos": (("dev_mm", "off its normal by", "mm"), ("lim_mm", "limit", "mm")),
 }
@@ -302,6 +309,7 @@ class Report(object):
         self.shutdowns = []             # (at, state, text)
         self.shutdown_n = 0
         self.parks = []                 # (at, tool, ok (None: not checked), change_g, limit_g, time on the head, latch_stop, late)
+        self.park_odd = 0              # parks that passed with the odd mark [EL-TC-178]
         self.park_stops = 0            # parks the hanging tool check or its probe stopped
         self.pickups = []               # (at, tool, ok, short)
         self.records_cut = 0
@@ -478,6 +486,7 @@ class Report(object):
         elif kind == "prime_flow":
             self._prime_flow(tool, r)
         elif kind == "park":
+            self.park_odd += 1 if r.get("odd") else 0
             if len(self.parks) < MAX_RECORDS:
                 stay = _num(r.get("head_s"))
                 self.parks.append((at, tool, (1 if _flag(r["ok"]) else 0) if "ok" in r else None, _num(r.get("change_g")),
@@ -1127,6 +1136,8 @@ class Report(object):
         if bad_park:
             items.append("%d of the %d park%s counted ended with the tool not confirmed released." % (
                 bad_park, len(parks), "" if len(parks) == 1 else "s"))
+        if self.park_odd:
+            items.append("Parks that passed but look as if the tool stayed on the head or the load cell shifted (odd in the log): %d." % self.park_odd)
         if self.park_stops:
             items.append("%d park%s stopped by the check after it (the tool may have hung on the head, or the latch "
                          "clamped one again)." % (self.park_stops, " was" if self.park_stops == 1 else "s were"))
@@ -1555,7 +1566,7 @@ class Report(object):
             "also come from a homing that was not a park's: without a park record it is listed apart." % (NOSTOP_TEXT, NOSTOP_JOIN_S),
             "What Stands Out lists, when there is one: the last print's end when it did not complete, a "
             "stop that came more than once, parks with no latch stop on either side of %d minutes on "
-            "the head (a fixed line to count by, not a finding), parks not confirmed released, "
+            "the head (a fixed line to count by, not a finding), parks not confirmed released, parks that passed with the odd mark, "
             "parks the check after them stopped, docks with many late latch stops in their last parks, pickups not seated, Klipper shutdowns, setup steps to do again, a change of INDX version inside the "
             "log, and Klipper stalls. Nothing else is looked for." % (LONG_STAY_S // 60),
             "It is made from the bundle's files after their redaction, which takes out file names, tool "

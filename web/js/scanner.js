@@ -27,13 +27,23 @@
     };
   }
 
-  var api = { info: info };
+  // The twist map on the Print start card. maps: the probes with one in
+  // printer.cfg (cfgread.js), undefined while not read; probe: d.scanner's.
+  // '' when not known. [EL-CAL-034]
+  function twist(probe, maps) {
+    if (!probe || !maps) return '';
+    return maps.indexOf(probe) >= 0 ? 'Twist map: measured.'
+      : 'Twist map: none in printer.cfg, the first layer can be off by up to about 0.2 mm toward the edges. INDX_CAL_SCANNER_TWIST measures it once.';
+  }
+
+  var api = { info: info, twist: twist };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.IndxScanner = api;
   var INDX = root.INDX;
   if (!INDX || !INDX.watch) return;
   INDX.watch('_INDX_CFG', 'd');
   INDX.scanner = function () { return info((INDX.macro('_INDX_CFG').d || {}).scanner); };
+  INDX.scannerTwist = function () { return twist(((INDX.macro('_INDX_CFG').d || {}).scanner || {}).probe, (INDX.cfg || {}).twistMaps); };
   // The link to the INDX Eddy Current Scanner only without any scanner
   INDX.scannerShow = function () {
     var el = document.getElementById('scanner-buy');

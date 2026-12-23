@@ -38,6 +38,13 @@ test('the older Cartographer module: there, not usable, the reason names its sec
   assert.ok(/\[scanner\]/.test(i.why) && /registers itself as the printer's probe/.test(i.why) && /current Cartographer plugin can/.test(i.why), i.why);
 });
 
+test('the twist map: measured, none, or nothing said while not known', function () {
+  assert.strictEqual(S.twist('scanner', ['scanner']), 'Twist map: measured.');
+  assert.ok(/none in printer\.cfg.*0\.2 mm.*INDX_CAL_SCANNER_TWIST/.test(S.twist('scanner', ['beacon_proximity'])));
+  assert.strictEqual(S.twist('scanner', undefined), '');
+  assert.strictEqual(S.twist('', []), '');
+});
+
 test('the interface reads the macros\' answer, not printer.cfg itself', function () {
   var fs = require('fs');
   var path = require('path');

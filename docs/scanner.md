@@ -18,7 +18,7 @@ What stays the same: **Z for printing is always set by the load cell**, with the
 
 ## What You Need
 
-- **An up-to-date Kalico, with the mesh-based twist compensation.** The scanner meshes and the twist map need it. If your Kalico is older, update it first (Mainsail or Fluidd, Update Manager). <!-- EL-DOC-002 --> Mainline Klipper does not support the scanner yet.
+- **An up-to-date Kalico, with the mesh-based twist compensation.** The twist map needs it. If your Kalico is older, update it first (Mainsail or Fluidd, Update Manager). <!-- EL-DOC-002 --> Mainline Klipper does not support the scanner yet.
 - **Kalico's INDX plugin** for the coil temperature sensor (`sensor_type: indx`). It comes with Kalico: nothing to install.
 
 ## Configuration
@@ -90,6 +90,7 @@ speed: 150
 - **The map has to cover the scanned area.** Use the same `mesh_min` and `mesh_max` as `[bed_mesh]`. Outside the map Kalico uses its nearest edge, so the twist there stays in the mesh. `INDX_CAL_SCANNER_TWIST` warns when the map does not cover the `[bed_mesh]` area.
 - **`reference_probe: load_cell_probe`** is required. Without it Kalico would ask for a paper test at every point; `INDX_CAL_SCANNER_TWIST` refuses to start.
 - **Both probes visit every point**, so the area must be reachable by the nozzle for the load cell taps and by the scanner (the nozzle 34.47 mm further toward the front), on the print side of `clearance_y`.
+- **Without the map the scanner still scans,** by hand and in the print start, with a warning: the first layer can be off by up to about 0.2 mm toward the edges of the bed.
 - `SAVE_CONFIG` after the calibration adds `[axis_twist_compensation scanner]` with the map. Do not edit that section by hand.
 - If Kalico refuses to start with this section, update Kalico: an older Kalico has a different twist compensation that does not know these options.
 
@@ -133,7 +134,10 @@ INDX_SCANNER_MESH
 
 This runs Kalico's rapid scan with the scanner, `BED_MESH_CALIBRATE PROBE=scanner METHOD=rapid_scan`, over the `[bed_mesh]` area. Nothing touches the bed. Kalico applies the scanner's twist map to every reading.
 
-- **It needs the twist map.** Without one, or on a Kalico without the mesh-based twist compensation, it refuses and says what to do (`INDX_CAL_SCANNER_TWIST`, or update Kalico). The printer must be homed (X, Y and Z) with a tool on the head, and every mesh row must keep the nozzle on the print side of the clearance line.
+- **Measure the twist map once** (`INDX_CAL_SCANNER_TWIST`). Without one the scan still runs, with a warning in the console: the first layer can be off by up to about 0.2 mm toward the edges of the bed. The Print start card shows whether `printer.cfg` has a map. A scan made without a map is not reused after you measure one.
+- **It refuses on an older Kalico with twist values.** The older line-based twist compensation adds its measured values to every probe, whichever probe they were measured with, so a scan would come out wrong. Update Kalico, then run `INDX_CAL_SCANNER_TWIST`. With no values measured it scans, with the warning.
+- **It refuses without a twist map when Kalico has no rapid scan for the scanner.** Kalico would then tap point by point with the scanner, or stop. Update Kalico (and the Beacon plugin, with a Beacon).
+- **Before it runs:** the printer must be homed (X, Y and Z) with a tool on the head, and every mesh row must keep the nozzle on the print side of the clearance line.
 - **Zeroed where the load cell set Z.** The mesh is 0 at `zero_reference_position` (the G28 Z tap point), so Z0 stays the load cell's and only the shape of the bed comes from the scanner. `zero_reference_position` is required.
 - **The result** is loaded as the active mesh at once and saved as the bed mesh profile `scanner_<bed temperature>`, for example `scanner_60` (for the session: `SAVE_CONFIG` keeps it in `printer.cfg`). The console gives the points and the range (highest minus lowest point).
 - **With KAMP.** KAMP's `BED_MESH_CALIBRATE` drops `PROBE=`, `METHOD=` and `PROFILE=`. `INDX_SCANNER_MESH` calls the command KAMP renamed (`_BED_MESH_CALIBRATE`) instead, so the scan works with KAMP installed.
@@ -157,7 +161,7 @@ This runs Kalico's rapid scan with the scanner, `BED_MESH_CALIBRATE PROBE=scanne
 INDX_PRINT_SETUP MESH=scanner
 ```
 
-or choose **The scanner** for the bed mesh in the Print start card (Print tab). The print start then runs `INDX_SCANNER_MESH` after the bed is at temperature and Z is homed, before the tools are primed. Without the twist map (or on a Kalico without the mesh-based twist compensation) the print start says so and meshes the full bed with the load cell instead.
+or choose **The scanner** for the bed mesh in the Print start card (Print tab). The print start then runs `INDX_SCANNER_MESH` after the bed is at temperature and Z is homed, before the tools are primed. Without a twist map it scans too, with a warning in the console. It meshes the full bed with the load cell instead, and says why, with the older Cartographer module, with an older Kalico whose line-based twist compensation has measured values, and without a twist map when Kalico has no rapid scan for the scanner.
 
 **Reuse.** With the setting **Reuse a scanner mesh saved at the same bed temperature** on (Settings, Machine, Purge lane and print start; on by default), a print start whose bed temperature is within 2 °C of a saved scan loads that scan instead of scanning. A scan is not reused once the twist map, the `[bed_mesh]` area or zero point, the points per axis or the scanner calibration changed, or when its profile is gone (a restart without `SAVE_CONFIG`). INDX keeps the last 6 scans, one per bed temperature (`scanner_scans` in `variables.cfg`, `keep` of `_INDX_SCAN_MESH`). **Scan again** in the Print start card (or `INDX_SCANNER_MESH`) makes a new one at any time, for example after changing the build plate. Off (`INDX_SETTING MACRO=_INDX_SCAN_MESH VAR=mesh_reuse VALUE=0`): a new scan at every print start. The points per axis and the scan speed are `count` and `speed` in `_INDX_SCAN_MESH` (`INDX_SETTING MACRO=_INDX_SCAN_MESH VAR=count VALUE=15`).
 
@@ -308,13 +312,13 @@ The screw heads catch anything more than about 0.9 mm above the current layer: c
 | Klipper will not start because of `[axis_twist_compensation]` (an option such as `mesh_min` is not valid, or `calibrate_start_x` must be specified) | This Kalico has the older twist compensation: update Kalico. |
 | "Sensor readout error" during a scan | Set `amplitude_errors: high`. |
 | "horizontal_move_z can't be less than probe's z_offset" | Raise `horizontal_move_z` in `[bed_mesh]` above the scanner `z_offset`. |
-| `INDX_SCANNER_MESH: the scanner has no twist map yet` | Run `INDX_CAL_SCANNER_TWIST`, then `SAVE_CONFIG`. In the print start the load cell meshes the full bed instead and says so. |
+| `Scanner mesh: there is no twist map for the scanner` | A warning, the scan runs. The first layer can be off by up to about 0.2 mm toward the edges. Run `INDX_CAL_SCANNER_TWIST` once, then `SAVE_CONFIG`. The line says when `printer.cfg` needs the section ([Twist Map](#twist-map)) or Kalico an update first. |
 | `... the older line-based twist compensation` | Update Kalico (Mainsail or Fluidd, Update Manager), then run `INDX_CAL_SCANNER_TWIST`. |
-| `... printer.cfg has no [axis_twist_compensation]` | Add the section ([Twist Map](#twist-map)), restart, then run `INDX_CAL_SCANNER_TWIST`. |
+| `INDX_CAL_SCANNER_TWIST: printer.cfg has no [axis_twist_compensation]` | Add the section ([Twist Map](#twist-map)), restart, then run `INDX_CAL_SCANNER_TWIST`. |
 | `INDX_CAL_SCANNER_TWIST: [axis_twist_compensation] has reference_probe: ...` | Set `reference_probe: load_cell_probe`. |
 | `... does not cover the scanned area` | Set `mesh_min` and `mesh_max` of `[axis_twist_compensation]` to those of `[bed_mesh]`, restart and measure the map again. |
 | `... past the clearance line` | Move `mesh_min` (or `mesh_max` with the docks at the back) of `[bed_mesh]` or `[axis_twist_compensation]` so the nozzle stays on the print side. |
-| The print start meshes by touching the bed with `MESH=scanner` | There is no scanner in `printer.cfg` (or it is the older Cartographer module), INDX Macros is installed, or there is no twist map yet: the print start falls back to the load cell and says why. |
+| The print start meshes by touching the bed with `MESH=scanner` | There is no scanner in `printer.cfg` (or it is the older Cartographer module), INDX Macros is installed, or an older Kalico has line-based twist values: the print start falls back to the load cell and says why. |
 | `[beacon] makes the Beacon the printer's default probe` (or the Cartographer, or the INDX eddy scanner) at the start | Add `register_as_probe: false` under that section and restart. |
 | `... is the older Cartographer module` at the start | It cannot run beside INDX: install the current Cartographer plugin ([The Older Cartographer Module](#the-older-cartographer-module)). |
 | `[bed_mesh] zero_reference_position is ..., but INDX homes Z at ...` at the start | Set `zero_reference_position` to the values in the line, where INDX homes Z. |
@@ -337,11 +341,11 @@ With the INDX eddy current scanner, see [docs/scanner.md](scanner.md): configura
 
 ### Scanner Bed Mesh
 
-`INDX_SCANNER_MESH` (full install, `[scanner_z_seek]`) runs Kalico's rapid scan with the scanner (`BED_MESH_CALIBRATE PROBE=scanner METHOD=rapid_scan`) over the `[bed_mesh]` area, without touching, with the printer homed and a tool on the head. Kalico applies the scanner's twist map (`[axis_twist_compensation]`, measured with `INDX_CAL_SCANNER_TWIST`) to every reading; without the map the scan refuses and says what to do. The mesh is zeroed at `zero_reference_position`, so Z0 stays the load cell's. The result is the active mesh and the bed mesh profile `scanner_<bed temperature>`; the console gives the points and the range.
+`INDX_SCANNER_MESH` (full install, `[scanner_z_seek]`) runs Kalico's rapid scan with the scanner (`BED_MESH_CALIBRATE PROBE=scanner METHOD=rapid_scan`) over the `[bed_mesh]` area, without touching, with the printer homed and a tool on the head. Kalico applies the scanner's twist map (`[axis_twist_compensation]`, measured with `INDX_CAL_SCANNER_TWIST`) to every reading; without a map the scan runs with a warning. The mesh is zeroed at `zero_reference_position`, so Z0 stays the load cell's. The result is the active mesh and the bed mesh profile `scanner_<bed temperature>`; the console gives the points and the range.
 
 - With KAMP installed it calls the command KAMP renamed (`_BED_MESH_CALIBRATE`), because KAMP's `BED_MESH_CALIBRATE` drops `PROBE=`, `METHOD=` and `PROFILE=`.
 - `COUNT=` (points per axis) and `SPEED=` change a scan.
-- **In the print start** choose `MESH=scanner` (or The eddy scanner in the Print start card). The scan runs after the bed is at temperature and Z is homed; without the twist map the print start meshes with the load cell and says why.
+- **In the print start** choose `MESH=scanner` (or The eddy scanner in the Print start card). The scan runs after the bed is at temperature and Z is homed; without a twist map it scans too, with a warning.
 - With **Reuse a scanner mesh** on (Settings, Machine, Purge lane and print start; on by default), a print at the same bed temperature (within 2 °C) as a saved scan loads it instead of scanning, until the twist map, the mesh area or the scanner calibration changes. **Scan again** in the Print start card, or `INDX_SCANNER_MESH`, makes a new one, for example after a plate change.
 
 Details: [docs/scanner.md, Scanning a mesh](#scanning-a-mesh).

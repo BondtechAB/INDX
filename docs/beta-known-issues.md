@@ -88,7 +88,7 @@ Things beta testers see that look like faults but are not, and the known limits 
 
 **Why:** the seat check weighs the head from the load cell calibration's zero, and that zero drifts with time and temperature. Within 10 minutes of a park, G28 weighs against that park's empty head instead, so drift no longer stops it there. After a restart, or later than 10 minutes after the last park, the calibration's zero is all it has.
 
-**What to do:** look at the head, then follow [G28 Sees a Tool on an Empty Head](troubleshooting.md#g28-sees-a-tool-on-an-empty-head). `INDX_FORGET_TOOL` does not help here. If it comes back within hours of a load cell calibration, send a support bundle.
+**What to do:** look at the head. Empty: `INDX_CONFIRM_EMPTY`, then `G28` within 10 minutes; it trusts the empty head once and stores nothing, so you no longer need to calibrate the load cell each morning. See [G28 Sees a Tool on an Empty Head](troubleshooting.md#g28-sees-a-tool-on-an-empty-head). `INDX_FORGET_TOOL` does not help here. If it comes back every day, send a support bundle: the seat reads now log the temperatures.
 
 ## A Machine Where Y Cannot Home Before X
 
@@ -164,7 +164,7 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 **Edges:** the scanner coil is about 17.6 mm across. Where part of it is over the edge of the steel sheet it reads the bed too far away. Keep every mesh point about 20 mm in from the sheet edges (`mesh_min`, `mesh_max`). Mesh coordinates are scanner positions, 34.5 mm behind the nozzle, so the strip in front of the first row is extrapolated; the purge lane and the prime checks use the load cell for that reason.
 
-**Twist map:** the scanner mesh needs Kalico's twist map for the scanner: the `[axis_twist_compensation]` section ([docs/scanner.md, Twist Map](scanner.md#twist-map)), measured once with `INDX_CAL_SCANNER_TWIST` (the reference tool cold, clean and fully locked, the bed clear and at your usual temperature), then `SAVE_CONFIG`. Without the map the print start meshes with the load cell and says why. The map has to cover the whole `[bed_mesh]` area: a scanner mesh that differs from load cell taps near the edges only is the sign of a map that is too small. If Kalico refuses to start with the section, update Kalico. Measure the map again after you move the scanner or change the gantry.
+**Twist map:** measure Kalico's twist map for the scanner once: the `[axis_twist_compensation]` section ([docs/scanner.md, Twist Map](scanner.md#twist-map)), then `INDX_CAL_SCANNER_TWIST` (the reference tool cold, clean and fully locked, the bed clear and at your usual temperature), then `SAVE_CONFIG`. Without the map the scanner still scans, with a warning: the first layer can be off by up to about 0.2 mm toward the edges of the bed. The map has to cover the whole `[bed_mesh]` area: a scanner mesh that differs from load cell taps near the edges only is the sign of a map that is too small. If Kalico refuses to start with the section, update Kalico. Measure the map again after you move the scanner or change the gantry.
 
 ## Z Home: "No Trigger on Z After Full Movement" With the Bed Far Down
 
@@ -186,9 +186,11 @@ The clog watch (full install) compares the load cell with the extruder's motion 
 
 ## The Purge Lane on the Edge of the Bed
 
-**What you see:** `PRIME_CLEAN: the bed is <mm> mm lower than Z0 says. Re-home before priming.` again after a clean home, a print start that stops with `No trigger on probe after full movement` over the purge lane, or purge lines that do not stick.
+**What you see:** `PRIME_CLEAN: the purge lane is <mm> mm lower than the bed.`, `PRIME_CLEAN: the bed is <mm> mm lower than Z0 says. Re-home before priming.` again after a clean home, a print start that stops with `No trigger on probe after full movement` over the purge lane, or purge lines that do not stick.
 
 **Why:** the purge lane starts at the edge of the bed. On some beds the edge is lower than the bed (a sheet's rounded edge, a notch for a handle), and after shifting the Y axis for the clearance line the edge may not be exactly where Y 0 is. Before the first open beta update a raised first-layer trim gave the same message: it no longer does, and when the cold tap of the same run found the bed where Z0 says, the message names the hot tap instead of the bed edge.
+
+A lane up to 0.5 mm lower is no problem: the prime follows it. In a print start it follows a lane down to 1.0 mm, after one more tap beside the Z homing spot has shown that Z is right. When that tap reads low too, the message is `Z was homed wrong, the bed is not the cause`: clean the nozzle and home Z again, the lane is fine. G28's own clean of the reference tool still stops at 0.5 mm. See [A Purge Lane That Sits Lower](prime-clean.md#a-purge-lane-that-sits-lower).
 
 **What to do:** in the INDX Suite interface, Settings, Machine, Purge lane and print start, turn on "Keep a margin from the bed edge" (`prime_margin_enabled` in `indx.cfg`). The lane moves in by the margin below it.
 

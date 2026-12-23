@@ -630,6 +630,7 @@ class IndxApi:
         self.gcode.register_command("_INDX_ACTION_END", self.cmd_INDX_ACTION_END,
                                     desc="Inner - the running long action ended: ACTION=<name> OK=1|0 MSG=<text> (printer.indx_api.screen.last_result). Moves: nothing")
         self.printer.register_event_handler("klippy:connect", self._connect)
+        self._watch_held()
         # a long action does not survive Klipper stopping (in memory)
         self.printer.register_event_handler("klippy:shutdown", self._run_shutdown)
         self.printer.register_event_handler("klippy:disconnect", self._run_shutdown)
@@ -671,6 +672,10 @@ class IndxApi:
                 add("indx_load_stop", self.load_stop)
             except Exception:
                 logging.exception("INDX: load stop: not in the printer's objects")
+            try:
+                add("indx_rapid_scan", RapidScan(self.printer))
+            except Exception:
+                logging.exception("INDX: rapid scan: not in the printer's objects")
 
     # ---- registration ------------------------------------------------------
 
@@ -954,7 +959,10 @@ class IndxApi:
         if obj is None or not hasattr(obj, "get_status"):
             return {}
         try:
-            st = obj.get_status(eventtime)
+            # None: the time now. print_stats counts with the time while a
+            # print runs or is paused: given None it raised, and the state
+            # read as none at all [EL-PY-044]
+            st = obj.get_status(self.reactor.monotonic() if eventtime is None else eventtime)
         except Exception:
             return {}
         if name == "save_variables":
@@ -1811,6 +1819,14 @@ class IndxApi:
             v = gcmd.get_float(key, -99999.0)
             if v > -99999.0:
                 more[name] = int(round(v))
+        # a park that passed but looks as if the tool stayed on the head (odd:
+        # way, empty), with the empty head's shift (odd_g) [EL-TC-178]
+        odd = [w for w in gcmd.get("ODD", "").split(",") if w in ("way", "empty")]
+        if odd:
+            more["odd"] = ",".join(odd)
+            v = gcmd.get_float("ODD_G", -99999.0)
+            if v > -99999.0:
+                more["odd_g"] = int(round(v))
         # sg: the latch homing's StallGuard lowest, highest and mean at speed,
         # the reading at the stop, and its readings under speed, in the
         # start-up window and alone under the stop level (None: not known)
@@ -2394,12 +2410,26 @@ class IndxApi:
         v = _num(svv.get("active_tool"))
         return int(v) if isinstance(v, (int, float)) else -1
 
+    def _from_file(self):
+        """True while the running print file's own line runs (virtual_sdcard):
+        an error raised now ends that print. Not known: True, so nothing
+        pauses."""
+        try:
+            return bool(self.printer.lookup_object("virtual_sdcard").is_cmd_from_sd())
+        except Exception:
+            return True
+
     def _pause_print(self, reason):
-        """A failed manager command in a running print: heater off, motors
+        """A failed manager command sent from outside the file of a running
+        print (the console, a manager's own timer): heater off, motors
         kept on, the base PAUSE (never a client PAUSE macro, which may move
-        the head), the pause event. Not printing: nothing, the error alone."""
+        the head), the pause event. Not printing: nothing, the error alone.
+        From the print file: the error alone too. It ends the print
+        (virtual_sdcard: print_stats error, on_error_gcode), and a pause
+        before it would outlive the print: pause_resume stays paused, and the
+        next print's PAUSE does nothing ("Print already paused") [EL-PY-045]"""
         ps = self._vars("print_stats", None)
-        if ps.get("state") != "printing":
+        if ps.get("state") != "printing" or self._from_file():
             return
         try:
             settings = self.printer.lookup_object("configfile").get_status(self._now()).get("settings", {})
@@ -2431,6 +2461,40 @@ class IndxApi:
     def _held(self):
         pf = self._vars("gcode_macro _PICKUP_SEAT_FAIL", None)
         return bool(int(_num(pf.get("held", 0)) or 0))
+
+    # A held pickup has paused before INDX_CHANGE_TOOL raises. In a print file
+    # that error ends the print, but the pause must stay: RESUME redoes the
+    # change and goes on in the file, still open. Another file loaded (or this
+    # one reset) ends that way on, and a pause left then would make the new
+    # print's PAUSE do nothing: cleared there, only after such a hold, and with
+    # it what RESUME would redo (held, pending), or a RESUME in the new print
+    # would run the old change. A tool that may be on the head stays recorded
+    # (seat_suspect) [EL-PY-045]
+    held_file = False
+
+    def _watch_held(self):
+        self.printer.register_event_handler("virtual_sdcard:reset_file", self._file_reset)
+
+    def _file_reset(self):
+        held, self.held_file = self.held_file, False
+        if not held:
+            return
+        todo = []
+        if getattr(self.printer.lookup_object("pause_resume", None), "is_paused", False):
+            todo.append("CLEAR_PAUSE")
+        pf = self._vars("gcode_macro _PICKUP_SEAT_FAIL", None)
+        if self._held() or int(_num(pf.get("pending", 0)) or 0):
+            if int(_num(self._vars("gcode_macro PRIME_GRID", None).get("held", 0)) or 0):
+                # the state clear would also stop a held prime's heater-off timer
+                todo += ["SET_GCODE_VARIABLE MACRO=_PICKUP_SEAT_FAIL VARIABLE=%s VALUE=0" % v for v in ("held", "pending")]
+            else:
+                # variables and the idle timeout only, as at every print start
+                todo.append("_INDX_PRINT_STATE_CLEAR")
+        for line in todo:
+            try:
+                self.gcode.run_script_from_command(line)
+            except Exception:
+                logging.exception("INDX tool manager: %s after an ended print", line)
 
     def cmd_INDX_CHANGE_TOOL(self, gcmd):
         self._tm_check(gcmd, "INDX_CHANGE_TOOL")
@@ -2464,6 +2528,8 @@ class IndxApi:
         if self._held():
             # _PICKUP_SEAT_FAIL or the pickup position check paused the print through INDX's stop path
             # (heater off, the stop and pause events); RESUME redoes this change
+            if self._from_file():
+                self.held_file = True
             raise gcmd.error("%s failed: the pickup stopped (not seated, or X or Y may have lost steps) and the print is paused (see above). Fix it, then RESUME: INDX redoes this change and then sends the resume event." % what)
         self._set_outer("")
         act = self._active()
@@ -3032,6 +3098,34 @@ def _status_whole(o, st):
     return out
 
 
+# ---- the scanner's rapid scan --------------------------------------------------
+
+class RapidScan:
+    """printer.indx_rapid_scan.probes: the names of Kalico's probes that
+    METHOD=rapid_scan scans with, as its probe.py decides it: the probe
+    collects distances, and this Kalico has the rapid scan. Empty: none, or it
+    cannot be told. With any other probe Kalico taps point by point with the
+    scanner, or stops. An object of its own: INDX_SCANNER_MESH alone reads it,
+    and nothing is built for the clients of printer.indx_api [EL-CAL-036]"""
+    def __init__(self, printer):
+        self.printer = printer
+
+    def get_status(self, eventtime=None):
+        return {"probes": self.probes()}
+
+    def probes(self):
+        try:
+            pl = self.printer.lookup_object("probe_list", None)
+            mod = sys.modules.get(type(pl).__module__)
+            if not (hasattr(getattr(mod, "ProbePointsHelper", None), "_start_rapid_scan")
+                    or hasattr(mod, "ProbeDistanceCollector")):
+                return []
+            return sorted(str(n) for n, p in pl.get_all().items()
+                          if hasattr(getattr(p, "mcu_probe", None), "begin_collect_distance"))
+        except Exception:
+            return []
+
+
 # ---- the latch at rest -------------------------------------------------------
 #
 # An open latch holds its spring stretched. With the head empty and the
@@ -3049,11 +3143,13 @@ def _status_whole(o, st):
 #           first or at the same time: its own G-code closes it then (off,
 #           below). The close is a move, so the idle timeout counts again
 #           from it
-#   finished, the first "Ready" after a print ended (complete) or was
-#   cancel  cancelled, IDLE_QUICK_S after it, read from print_stats, whatever
-#           the printer's CANCEL_PRINT runs. It runs only while print_stats
-#           still says complete or cancelled: a next print that has started
-#           (printing) refuses, and a command running then goes first
+#   finished, only with IDLE_QUICK_S set (None as shipped: such a print is
+#   cancel  idle as any other, above). The first "Ready" after a print ended
+#           (complete) or was cancelled, IDLE_QUICK_S after it, read from
+#           print_stats, whatever the printer's CANCEL_PRINT runs. It runs
+#           only while print_stats still says complete or cancelled: a next
+#           print that has started (printing) refuses, and a command running
+#           then goes first
 #   end     INDX_PRINT_END with the head empty, at once (the one close in a
 #           print that is still "printing": its last macro, after the park
 #           and the move away from the docks, before a slicer's M84)
@@ -3080,7 +3176,10 @@ def _status_whole(o, st):
 # klippy.log line and one console line, and _INDX_IDLE_CLOSE returns
 # normally, so the idle timeout's own G-code (heaters off, motors off) still
 # runs after it. State: the timer, the reason last logged, two flags.
-IDLE_QUICK_S = 2.0
+# The quick close after a print that ended or was cancelled, in seconds. It
+# never ran while INDX could not read a running print's state [EL-PY-044], and
+# it is a move nobody has tried on a printer: None, off. 2.0 turns it on.
+IDLE_QUICK_S = None
 IDLE_RETRY_S = 5.0
 IDLE_MINUTES = 10
 
@@ -3126,6 +3225,11 @@ class IdleLatch:
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("idle_timeout:ready", self._on_ready)
         self.printer.register_event_handler("idle_timeout:printing", self._on_printing)
+        # a print that ends with nothing moving after it (a paused one
+        # cancelled) brings no idle_timeout event: the timer that fired in the
+        # pause did nothing, so the idle time counts from the end
+        for ev in ("cancelled_printing", "error_printing", "complete_printing", "reset"):
+            self.printer.register_event_handler("print_stats:" + ev, self._on_print_end)
 
     # the setting
     def _macro(self, name):
@@ -3166,6 +3270,13 @@ class IdleLatch:
         if self._ps_state() in ("printing", "paused"):
             self.in_print = True
 
+    def _on_print_end(self, *args):
+        if self.timer is None:
+            return
+        it = self.printer.lookup_object("idle_timeout", None)
+        if it is not None and it.get_status(self.reactor.monotonic()).get("state") == "Ready":
+            self._on_ready()
+
     def _on_ready(self, print_time=None):
         if self.timer is None:
             return
@@ -3176,7 +3287,7 @@ class IdleLatch:
         now = self.reactor.monotonic()
         if st in ("printing", "paused"):
             self.in_print = True
-        if self.in_print and st in ("complete", "cancelled"):
+        if IDLE_QUICK_S is not None and self.in_print and st in ("complete", "cancelled"):
             self.in_print = False
             self.why = "cancel" if st == "cancelled" else "finished"
             self._arm(now + IDLE_QUICK_S)

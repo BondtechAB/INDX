@@ -41,6 +41,11 @@ A shorter stop proves nothing (the latch may not have followed the open), and th
 <!-- EL-TC-156 -->
 After a race mode pickup, or a stop that kept a tool recorded on the head without proof, INDX holds that tool as not confirmed. `G28`, and a tool change or park before homing, stop on it until it is proven ([A Tool on the Head Is Not Confirmed](troubleshooting.md#a-tool-on-the-head-is-not-confirmed)). The INDX Suite interface says so first: the status line reads `T<n> on the head, not confirmed.`, the card's line says it too, and Head: by hand shows one more choice at the top, **Confirm the tool on the head**. It asks first (Confirm T<n> on the Head?): confirm only after you have looked and the tool sits fully and firmly on the head and does not move when you touch it. It runs `INDX_CONFIRM_TOOL TOOL=<n>`: nothing moves, and the next G28 or tool change trusts the tool once. A tool that hangs or moves comes off instead (A tool is on the head and I want it off). The choice shows only while a tool is held as not confirmed.
 
+## The Head Is Empty but INDX Sees a Tool
+
+<!-- [EL-HOM-049] -->
+With no tool recorded, `G28` (or a tool change before homing) can stop with `the load cell reads <g> g in the seated direction against the load cell calibration ... like a tool held on the head`: the load cell's zero has drifted with temperature ([G28 Sees a Tool on an Empty Head](troubleshooting.md#g28-sees-a-tool-on-an-empty-head)). Head: by hand shows **The head is empty but INDX sees a tool** while no tool is recorded. It asks first (Is the Head Empty?): confirm only after you have looked and nothing is on the head. It runs `INDX_CONFIRM_EMPTY`: nothing moves, nothing is stored, and the next seat check, within 10 minutes, trusts the empty head once. A restart, a pickup, a record of the head or a stop cancels it first. A tool on the head: I put a tool on the head by hand instead.
+
 ## When the Latch Is Not Where INDX Says It Is
 
 The next pickup goes by INDX's record of the latch, locked or open. After a tool change that was cut off, with the head empty and the latch closed, set it before the next `G28` or tool change: `INDX_LATCH_BY_HAND` (the INDX Suite interface: Head: by hand, The latch is not where INDX says it is) sets the record when the head is empty, and moves nothing.

@@ -143,11 +143,16 @@
 #       LOW_BED=   (a hot clean's verdict for one tool, passing or not,
 #       _INDX_HOT_CLEAN_DONE) [EL-DATA-013]
 #   INDX_SUPPORT_LOG FIL_MEASURE=1 TOOL= MAT= MAT_SRC= HC= DENSITY= TEMP=
-#       APPLIED=   (a filament measurement, LOAD_FILAMENT MEASURE=1)
+#       APPLIED= [REJECTED=1]   (a filament measurement, LOAD_FILAMENT
+#       MEASURE=1; REJECTED: outside the plausible range, not saved)
 #       [EL-DATA-013]
 #   INDX_SUPPORT_LOG LCP=1 ROUTE= CPG_OLD= CPG_NEW= RATIO= VERDICT=ok|far|range|weak
 #       CHOICE= EST=0|1 LIMIT= LO= HI=   (a new load cell calibration's
 #       plausibility verdict, _INDX_LC_PLAUSIBLE_LOG) [EL-LC-008]
+#   INDX_SUPPORT_LOG PRIME_LOW=1 TOOL= ONE=0|1 COAST= [SECOND=] HOME= GOOD=0|1
+#       MESH= OK_MM= MAX_MM= VERDICT=follow|zero|lane|high|unusable   (a purge
+#       lane over 0.5 mm low and the tap beside the Z homing spot,
+#       _PRIME_HOME_TAP_JUDGE) [EL-PRI-076]
 #
 #   INDX_FEEDBACK [OUTCOME=good|issues|failed] [AREA=] [CLEAR=yes|no]
 #       [FIX=worked|failed|untried] [NOTE="..."] [SKIP=1] [OFF=1] [DONE=1]
@@ -574,6 +579,9 @@ TIP_END_G = 30.0
 TAP_SETTLE = 0.04          # s inside the noise band that ends a contact
 TAP_KEEP = 12              # contacts kept in the status
 TAP_CONFIRM_S = 600.0      # a dialog's tap confirm lapses after 10 min
+# The records that carry the temperatures and the last stall reading
+# (_record_context) [EL-DATA-018]
+CONTEXT_KINDS = ("park", "pickup", "home_seat", "confirm_empty", "lc_plausible", "lc_weight")
 # [EL-LC-009] The firmware's CALIBRATE refuses a reading under 1 % of the
 # sensor's range from its TARE. On the 12 printers measured a tool held at
 # the spring force moves it 3.5 to 5.7 % (197 to 324 counts per gram); the
@@ -1191,6 +1199,9 @@ class IndxClog:
                                desc="Inner: the firmware's CALIBRATE GRAMS=, not run when the lock moved the load cell under 1 % of its range")
         gcode.register_command("INDX_LC_SET_CPG", self.cmd_INDX_LC_SET_CPG,
                                desc="Set the load cell counts per gram (keeps the reference tare), live and for SAVE_CONFIG")
+        self.cfg_held = {}
+        gcode.register_command("_INDX_CFG_HOLD", self.cmd_INDX_CFG_HOLD,
+                               desc="Inner: SECTION= OPTIONS=a,b SNAP=1 keeps what SAVE_CONFIG would write for those options; RESTORE=1 puts that back (a calibration result INDX does not keep)")
         gcode.register_command("INDX_TIP_VERDICT", self.cmd_INDX_TIP_VERDICT,
                                desc="Inner: judge the final pull of a tip forming from the load cell samples and record it (the tip shaping)")
         gcode.register_command("INDX_SUPPORT_LOG", self.cmd_INDX_LOG,
@@ -1640,8 +1651,7 @@ class IndxClog:
             # write it when no reason comes
             self._mcu_stop = dict(more, at=round(time.time()))
             try:
-                self._mcu_stop.update(tool=self._active(), state=(
-                    self.print_stats.get_status(0.0).get("state") if self.print_stats is not None else None))
+                self._mcu_stop.update(tool=self._active(), state=self._ps_now().get("state"))
             except Exception:
                 logging.exception("indx_clog: the print state at a shutdown")
             try:
@@ -1787,7 +1797,7 @@ class IndxClog:
         if self.indx_state is not None:
             self._step_watch()
         if self.print_stats is not None:
-            st = self.print_stats.get_status(0.0).get("state")
+            st = self._ps_now().get("state")
             was = self.last_state in ("printing", "paused")
             if st == "printing" and not was:
                 self._reset()
@@ -2320,7 +2330,7 @@ class IndxClog:
         t["peak_g"] = round(peak_g if peak_g is not None else t["max_g"], 1)
         job = ""
         if self.print_stats is not None:
-            job = self.print_stats.get_status(0.0).get("filename", "") or ""
+            job = self._ps_now().get("filename", "") or ""
         # [EL-CLOG-024] Once per tool per print: in a print the tool's record counts
         # its findings (found, by kind, the highest peak; the record is reset
         # at the print's start, one per tool), the first one is shown and the
@@ -3171,7 +3181,7 @@ class IndxClog:
                    # the lock stopped short of the release (frozen filament):
                    # its lock_g is where the latch met the plug, not a lock
                    "short": 1 if self._int(ss.get("lock_short")) or self._int(ls.get("short")) else 0}
-            ps = self.print_stats.get_status(0.0).get("state") if self.print_stats else None
+            ps = self._ps_now().get("state")
             if ps in ("printing", "paused"):
                 self._tele_row(row)
                 if vis is not None:
@@ -3556,6 +3566,60 @@ class IndxClog:
         self.log_event("tip", "T%d %s tip %s" % (tool, mat, verdict), force=True,
                        **{k: v for k, v in res.items() if k != "at"})
         gcmd.respond_info("INDX > T%d tip %s: %s" % (tool, verdict, why))
+
+    def cmd_INDX_CFG_HOLD(self, gcmd):
+        """SNAP=1: keep, per option of SECTION=, its value in the SAVE_CONFIG
+        block (None when absent) and its staged value (None when not staged).
+        RESTORE=1: put both back, so a calibration that staged a result INDX
+        does not keep (a part fan term under the plausibility floor) leaves
+        SAVE_CONFIG as it was. Kalico's configfile has no call to unstage one
+        option: its autosave config and status_save_pending are set back the
+        way configfile.set and remove_section keep them. [EL-HEAT-013]"""
+        sec = gcmd.get("SECTION").strip()
+        opts = [o.strip() for o in gcmd.get("OPTIONS").split(",") if o.strip()]
+        key = (sec, tuple(opts))
+        cf = self.printer.lookup_object("configfile")
+        fc = cf.autosave.fileconfig
+        if gcmd.get_int("SNAP", 0):
+            pend = (cf.status_save_pending.get(sec) or {})
+            self.cfg_held[key] = {
+                "auto": {o: (fc.get(sec, o) if fc.has_section(sec) and fc.has_option(sec, o) else None) for o in opts},
+                "pend": {o: pend.get(o) for o in opts},
+                "had_sec": fc.has_section(sec),
+                "sec_pending": sec in cf.status_save_pending,
+                "flag": bool(cf.save_config_pending)}
+            return
+        if not gcmd.get_int("RESTORE", 0):
+            raise gcmd.error("_INDX_CFG_HOLD: SNAP=1 or RESTORE=1")
+        snap = self.cfg_held.pop(key, None)
+        if snap is None:
+            raise gcmd.error("_INDX_CFG_HOLD: nothing kept for [%s] %s" % (sec, ",".join(opts)))
+        for o, v in snap["auto"].items():
+            if v is None:
+                if fc.has_section(sec) and fc.has_option(sec, o):
+                    fc.remove_option(sec, o)
+            else:
+                if not fc.has_section(sec):
+                    fc.add_section(sec)
+                fc.set(sec, o, v)
+        if fc.has_section(sec) and not fc.options(sec) and not snap["had_sec"]:
+            fc.remove_section(sec)
+        pending = dict(cf.status_save_pending)
+        ps = dict(pending.get(sec) or {})
+        for o, v in snap["pend"].items():
+            if v is None:
+                ps.pop(o, None)
+            else:
+                ps[o] = v
+        if ps:
+            pending[sec] = ps
+        elif sec in pending and pending[sec] is not None and not snap["sec_pending"]:
+            del pending[sec]
+        elif sec in pending and pending[sec] is not None:
+            pending[sec] = ps
+        cf.status_save_pending = pending
+        cf.save_config_pending = bool(pending) or snap["flag"]
+        logging.info("INDX: SAVE_CONFIG items of [%s] %s set back", sec, ",".join(opts))
 
     def cmd_INDX_LC_SET_CPG(self, gcmd):
         lc = getattr(self, "lc", None)
@@ -4312,11 +4376,18 @@ class IndxClog:
         sv = self.save_vars.allVariables if self.save_vars is not None else {}
         rec = {"type": "event", "v": TELEMETRY_VERSION, "id": sv.get("indx_telemetry_id", ""), "at": round(now),
                "kind": kind, "level": level, "text": text,
-               "state": self.print_stats.get_status(0.0).get("state") if self.print_stats is not None else None,
+               "state": self._ps_now().get("state"),
                "tool": self._active()}
         if kind == "error":
             rec.update(self._motion_state())
         rec.update(extra)
+        # the records a load cell zero is read or judged by: the temperatures
+        # the printer has and the last stall reading, from memory, nothing
+        # read for them; never over a field the record set itself
+        # [EL-DATA-018]
+        if kind in CONTEXT_KINDS:
+            for k, v in self._record_context().items():
+                rec.setdefault(k, v)
         # every line names the INDX version (read once, then cached) and
         # whether its tool had filament recorded (ld 1, empty 0; none without
         # a tool) [EL-DATA-008]
@@ -4330,6 +4401,101 @@ class IndxClog:
         if t >= 0:
             rec["ld"] = 1 if str(sv.get("t%d_material" % t) or "").strip() else 0
         self._log_append([json.dumps(rec, separators=(",", ":"), default=str)])
+
+    def _context_sources(self):
+        """The temperature sensors a record carries, found once from the
+        config (names are the user's own, none is assumed): bed_c the bed
+        heater; chamber_c the sensor park cooling names, else one whose name
+        says chamber; coil_c an INDX sensor on the scanner coil (indx_sensor
+        ldc_coil), else one whose name says coil; board_c an INDX sensor on
+        the tool board (indx_sensor board), else the MCU sensor of the
+        latch's MCU, else one named for a tool board. Absent: left out.
+        [EL-DATA-018]"""
+        out = []
+        pr = self.printer
+        try:
+            cf = pr.lookup_object("configfile").get_status(None).get("settings", {})
+        except Exception:
+            cf = {}
+        if not isinstance(cf, dict):
+            cf = {}
+        sensors = []
+        for prefix in ("temperature_sensor", "heater_generic"):
+            try:
+                sensors.extend(pr.lookup_objects(prefix))
+            except Exception:
+                pass
+
+        def opt(full, name):
+            return str((cf.get(full.lower()) or {}).get(name, "")).strip().lower()
+
+        def pick(test):
+            for full, obj in sensors:
+                if " " in full and test(full, full.split(" ", 1)[1].strip().lower()):
+                    return obj
+            return None
+        bed = pr.lookup_object("heater_bed", None)
+        if bed is not None:
+            out.append(("bed_c", bed))
+        want = ""
+        try:
+            pk = pr.lookup_object("gcode_macro _INDX_PARK_COOL", None)
+            want = str(getattr(pk, "variables", {}).get("sensor") or "").strip().lower()
+        except Exception:
+            pass
+        cham = pick(lambda full, n: n == want) if want else None
+        if cham is None:
+            cham = pick(lambda full, n: "chamber" in n)
+        if cham is not None:
+            out.append(("chamber_c", cham))
+        coil = pick(lambda full, n: opt(full, "sensor_type") == "indx" and opt(full, "indx_sensor") == "ldc_coil")
+        if coil is None:
+            coil = pick(lambda full, n: "coil" in n)
+        if coil is not None:
+            out.append(("coil_c", coil))
+        board = pick(lambda full, n: opt(full, "sensor_type") == "indx" and opt(full, "indx_sensor") == "board")
+        if board is None:
+            mcu = (str((cf.get("tmc_sg_log") or {}).get("trigger_mcu", "")).strip().lower() or "indxmcu")
+            board = pick(lambda full, n: opt(full, "sensor_type") == "temperature_mcu" and opt(full, "sensor_mcu") == mcu)
+        if board is None:
+            board = pick(lambda full, n: any(w in n for w in ("tool_board", "toolboard", "indx_board")))
+        if board is not None:
+            out.append(("board_c", board))
+        return out
+
+    def _record_context(self):
+        """bed_c, chamber_c, coil_c, board_c (each when the printer has that
+        sensor and it reads a plausible value) and the last stall reading
+        of a latch move that stopped on StallGuard: sg (the reading at the
+        stop), sg_mean (the mean at speed before it) and sg_s (seconds
+        since). At most seven numbers, from statuses already in memory: no
+        sensor or driver read, no G-code [EL-DATA-018]"""
+        out = {}
+        pr = getattr(self, "printer", None)
+        if pr is None:
+            return out
+        try:
+            if getattr(self, "_ctx_src", None) is None:
+                self._ctx_src = self._context_sources()
+            now = pr.get_reactor().monotonic()
+            for key, obj in self._ctx_src:
+                try:
+                    t = obj.get_status(now).get("temperature")
+                except Exception:
+                    continue
+                if isinstance(t, (int, float)) and not isinstance(t, bool) and -40.0 < t < 400.0:
+                    out[key] = round(float(t), 1)
+            tsl = pr.lookup_object("tmc_sg_log", None)
+            st = getattr(tsl, "last_stall", None) if tsl is not None else None
+            if isinstance(st, dict) and st.get("sg") is not None:
+                out["sg"] = st["sg"]
+                if st.get("mean") is not None:
+                    out["sg_mean"] = st["mean"]
+                if st.get("at") is not None:
+                    out["sg_s"] = max(0, int(round(now - st["at"])))
+        except Exception:
+            logging.exception("INDX log: record context")
+        return out
 
     def _motion_state(self):
         # The motion state at an error, for the support log [EL-CLOG-022]: a "Move out of
@@ -4727,7 +4893,7 @@ class IndxClog:
             # [EL-CLOG-023] INDX_PRINT_START's FLOWS=: the slicer's flow ratio per
             # tool (dock), into this print's line. Only during a print; a
             # value that is not a list of numbers is left out, no error
-            st = self.print_stats.get_status(0.0).get("state") if self.print_stats is not None else None
+            st = self._ps_now().get("state")
             self.print_flows = parse_flows(flows) if st in ("printing", "paused") else None
             return
         if gcmd.get_int("SETUP_MARK", 0):
@@ -4912,15 +5078,46 @@ class IndxClog:
                            base=gcmd.get_int("BASE", 0), weak=gcmd.get_int("WEAK", 0))
             return
         if gcmd.get_int("HOME_SEAT", 0):
-            # G28's seat read that passed: the force and the level [EL-DATA-008];
-            # counted from a recent park's empty head: the reading against the
-            # calibration, that zero and its age [EL-HOM-044]
-            zero = {}
+            # every seat read of G28 (and of a tool change or park with Z not
+            # homed) that had a reading: the force, the level and what it
+            # read as (ok 1 seated against every zero used) [EL-DATA-008];
+            # against a recent park's empty head: the reading against the
+            # calibration, that zero and its age [EL-HOM-044]; strict 1 when
+            # that zero only made it stricter (a tool recorded), forced 1
+            # when it turned a pass into the push test [EL-HOM-048]; the
+            # lock mark as it stood (lock_short saved, the mark's short and
+            # cleared, lock_pos). The text says what the read found, never
+            # "passed" for a read that stops (OK= absent: a macro before
+            # this one, which logged passes only)
+            tool = gcmd.get_int("TOOL", -1)
+            ok = gcmd.get_int("OK", 1)
+            forced = gcmd.get_int("FORCED", 0)
+            more = {"ok": ok}
             if gcmd.get("ZERO", None) is not None:
-                zero = {"cal_g": gcmd.get_float("CAL", 0.0), "zero_g": gcmd.get_float("ZERO", 0.0),
-                        "zero_s": gcmd.get_float("ZERO_S", 0.0)}
-            self.log_event("home_seat", "G28 seat read passed", force=True, tool=gcmd.get_int("TOOL", -1),
-                           seat_g=gcmd.get_float("G", 0.0), min_g=gcmd.get_float("MIN", 0.0), **zero)
+                more.update({"cal_g": gcmd.get_float("CAL", 0.0), "zero_g": gcmd.get_float("ZERO", 0.0),
+                             "zero_s": gcmd.get_float("ZERO_S", 0.0)})
+                if gcmd.get_int("STRICT", 0):
+                    more["strict"] = 1
+            if forced:
+                more["forced"] = 1
+            if gcmd.get("LSHORT", None) is not None:
+                more.update({"lock_short": gcmd.get_int("LSHORT", 0), "mark_short": gcmd.get_int("MSHORT", 0),
+                             "mark_cleared": gcmd.get_int("MCLEARED", 0), "lock_pos": gcmd.get_float("LPOS", -1.0)})
+            if tool < 0:
+                text = "G28 seat read: like a tool held, no tool recorded" if ok else "G28 seat read: empty head"
+            elif forced:
+                text = "G28 seat read: T%d seated against the calibration, not against the park's empty head (push test next)" % tool
+            else:
+                text = ("G28 seat read: T%d seated" % tool) if ok else ("G28 seat read: T%d under the seated level (push test next)" % tool)
+            self.log_event("home_seat", text, level="warning" if (tool < 0 and ok) else "info", force=True,
+                           tool=tool, seat_g=gcmd.get_float("G", 0.0), min_g=gcmd.get_float("MIN", 0.0), **more)
+            return
+        if gcmd.get_int("CONFIRM_EMPTY", 0):
+            # INDX_CONFIRM_EMPTY used by a seat check: what the load cell read
+            # against the calibration and how old the confirm was. A person's
+            # word stood in for the weight once [EL-HOM-049]
+            self.log_event("confirm_empty", "head confirmed empty by hand for one seat check", level="warning", force=True,
+                           tool=-1, seat_g=gcmd.get_float("G", 0.0), age_s=gcmd.get_float("AGE", 0.0))
             return
         if gcmd.get_int("LCW", 0):
             # a weight calibration (INDX_CAL_LOADCELL_WEIGHT): the weight, every
@@ -5038,6 +5235,29 @@ class IndxClog:
                 fed_mm=gcmd.get_float("FED", 0.0), material=str(sv.get("t%d_material" % tool) or "")[:20],
                 nozzle=str(sv.get("t%d_nozzle" % tool) or "")[:12], cht=1 if sv.get("t%d_cht" % tool) else 0)
             return
+        if gcmd.get_int("PRIME_LOW", 0):
+            # [EL-PRI-076] a purge lane that read more than 0.5 mm lower than
+            # Z0 says, and the tap beside the Z homing spot that tells a low
+            # lane from a wrong Z0 (_PRIME_HOME_TAP_JUDGE), whatever was
+            # decided, so the limits come from real ones: the taps in mm
+            # against the expected contact (second: the wipe tap, or the line
+            # start for a tool that is only primed; left out when the coast
+            # tap alone was under max_mm), the mesh's Z at the extra tap and
+            # the limits in force. One line per such tap
+            tool = gcmd.get_int("TOOL", -1)
+            verdict = str(gcmd.get("VERDICT", "?"))[:10]
+            coast, home = gcmd.get_float("COAST", 0.0), gcmd.get_float("HOME", 0.0)
+            more = {}
+            if gcmd.get("SECOND", None) is not None:
+                more["second_mm"] = gcmd.get_float("SECOND")
+            self.log_event("prime_low", "T%d purge lane %+.2f mm, beside the Z homing spot %+.2f mm: %s" % (
+                tool, coast, home, {"follow": "the lane is low, followed", "zero": "Z homed wrong, stopped",
+                                    "lane": "the lane is too low, stopped", "high": "high there, stopped",
+                                    "unusable": "tap not usable, stopped"}.get(verdict, verdict)),
+                force=True, tool=tool, one=gcmd.get_int("ONE", 0), coast_mm=coast, home_mm=home,
+                good=gcmd.get_int("GOOD", 0), mesh_mm=gcmd.get_float("MESH", 0.0), ok_mm=gcmd.get_float("OK_MM", 0.0),
+                max_mm=gcmd.get_float("MAX_MM", 0.0), verdict=verdict, **more)
+            return
         if gcmd.get_int("FIL_MEASURE", 0):
             # [EL-DATA-013] a filament measurement (LOAD_FILAMENT MEASURE=1):
             # the material it measured (mat_src: type when TYPE= named it,
@@ -5054,8 +5274,12 @@ class IndxClog:
                 more["fil_density"] = gcmd.get_float("DENSITY")
             if "fil_hc" in more and "fil_density" in more:
                 more["fil_dhc"] = round(more["fil_hc"] * more["fil_density"], 4)
-            self.log_event("fil_measure", "T%d %s measured%s" % (
-                gcmd.get_int("TOOL", -1), mat, (", heat capacity %.3f J/g/K applied" % more["fil_hc"]) if "fil_hc" in more else ", not read back"),
+            # rejected: outside the plausible range, not saved [EL-HEAT-017]
+            if gcmd.get_int("REJECTED", 0):
+                more["rejected"] = 1
+            self.log_event("fil_measure", "T%d %s measured%s%s" % (
+                gcmd.get_int("TOOL", -1), mat, (", heat capacity %.3f J/g/K applied" % more["fil_hc"]) if "fil_hc" in more else ", not read back",
+                ", rejected as implausible" if more.get("rejected") else ""),
                 force=True, tool=gcmd.get_int("TOOL", -1), material=mat, mat_src=str(gcmd.get("MAT_SRC", "none"))[:10],
                 temp_c=gcmd.get_float("TEMP", 0.0), applied=applied, tool_changes_total=self._tc_count(), **more)
             return
@@ -5088,6 +5312,14 @@ class IndxClog:
             (" Copies of errors, stops and print starts: %d kB in logs/%s (kept past a long print's rotation, cleared with the log)." % (
                 round(i["kept"] / 1024.0), os.path.basename(self._keep_path()))) if i.get("kept") else ""))
 
+    def _ps_now(self):
+        """print_stats' status at the time now, {} without one. Its get_status
+        keeps the time before the first extrusion from the time it is given:
+        with 0.0 the print's own time (print_duration) came out too long by
+        the time the host has been up. Never call it with 0.0 [EL-PY-044]."""
+        ps = self.print_stats
+        return ps.get_status(self.printer.get_reactor().monotonic()) if ps is not None else {}
+
     # ---- nozzle taps: hot cleaning and hand steps ----
     def _tap_clear(self):
         self.tap_raw_said = getattr(self, "tap_raw_said", False)
@@ -5116,7 +5348,7 @@ class IndxClog:
 
     def _tap_batch(self, data):
         c = self.tap_cfg
-        if self.print_stats is not None and self.print_stats.get_status(0.0).get("state") in ("printing", "paused"):
+        if self._ps_now().get("state") in ("printing", "paused"):
             return self._tap_stop("a print is running")
         if self.tap_mode == "confirm" and time.time() - self.tap_since > TAP_CONFIRM_S:
             return self._tap_stop("no taps for 10 min")
@@ -5435,7 +5667,7 @@ class IndxClog:
         # a print an in-context question; during a setup step the step's own
         # question at its end covers it
         msg = self._fb_clean(msg)
-        st = self.print_stats.get_status(0.0) if self.print_stats is not None else {}
+        st = self._ps_now()
         if st.get("state") in ("printing", "paused"):
             if self.fb_print is None:
                 self._fb_print_start(st)
@@ -5610,7 +5842,7 @@ class IndxClog:
                 logging.exception("indx_clog: feedback stop")
             return
         gcode = self.printer.lookup_object("gcode")
-        st = self.print_stats.get_status(0.0) if self.print_stats is not None else {}
+        st = self._ps_now()
         printing = st.get("state") in ("printing", "paused")
         note = gcmd.get("NOTE", None)
         if note is not None:
@@ -6030,7 +6262,7 @@ class IndxClog:
         lines.append("main loop holds of %.2f s or more since Klipper started: %s"
                      % (st.holds.min_s, st.holds.describe()))
         if gcmd.get_int("TYPES", 0):
-            st = self.print_stats.get_status(0.0).get("state") if self.print_stats is not None else None
+            st = self._ps_now().get("state")
             if st in ("printing", "paused"):
                 raise gcmd.error("INDX_MEM TYPES=1 walks every object (a pause of a second or more on a Pi): not during a print")
             objs = gc.get_objects()
